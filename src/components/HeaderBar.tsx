@@ -8,7 +8,7 @@ import {
   TrendingUp,
   Trophy,
 } from 'lucide-react';
-import { calculateRunwayMonths } from '../engine/simulation';
+import { calculateRunwayMonths, formatCurrency } from '../engine/simulation';
 
 interface HeaderBarProps {
   quarter: number;
@@ -16,9 +16,10 @@ interface HeaderBarProps {
   cash: number;
   revenue: number;
   burnRate: number;
+  valuation: number;
   equity: number;
   companyName: string;
-  industry: string;
+  industryName: string;
   activeView: 'dashboard' | 'leaderboard';
   onChangeView: (view: 'dashboard' | 'leaderboard') => void;
   onReset: () => void;
@@ -30,9 +31,10 @@ export function HeaderBar({
   cash,
   revenue,
   burnRate,
+  valuation,
   equity,
   companyName,
-  industry,
+  industryName,
   activeView,
   onChangeView,
   onReset,
@@ -73,8 +75,8 @@ export function HeaderBar({
   const RunwayIcon = runwayConfig.Icon;
 
   return (
-    <header className="border-b border-zinc-800 bg-zinc-900/80 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+    <header className="border-b border-slate-800/90 bg-slate-900/85 backdrop-blur-sm">
+      <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-3.5 sm:px-6 xl:flex-row xl:items-center xl:justify-between">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
             <TrendingUp className="h-5 w-5" aria-hidden="true" />
@@ -84,22 +86,22 @@ export function HeaderBar({
               <h1 className="text-lg font-semibold tracking-tight text-zinc-50">
                 Zero-to-Exit
               </h1>
-              <span className="rounded border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-xs font-medium text-zinc-200">
+              <span className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-xs font-medium text-zinc-200">
                 {companyName}
               </span>
               <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
-                {industry}
+                {industryName}
               </span>
             </div>
-            <p className="text-xs text-zinc-400">
-              Mô phỏng chiến thuật khởi nghiệp · Trụ vững 16 quý để Exit
+            <p className="text-xs text-slate-400">
+              Financial Terminal · Trụ vững 16 quý để Exit
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
           <nav
-            className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5"
+            className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5"
             aria-label="Chế độ xem"
           >
             <button
@@ -108,8 +110,8 @@ export function HeaderBar({
               onClick={() => onChangeView('dashboard')}
               className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 activeView === 'dashboard'
-                  ? 'bg-zinc-800 text-zinc-100'
-                  : 'text-zinc-400 hover:text-zinc-200'
+                  ? 'bg-slate-800 text-zinc-100'
+                  : 'text-slate-400 hover:text-zinc-200'
               }`}
             >
               <LayoutDashboard className="h-3.5 w-3.5" aria-hidden="true" />
@@ -121,8 +123,8 @@ export function HeaderBar({
               onClick={() => onChangeView('leaderboard')}
               className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 activeView === 'leaderboard'
-                  ? 'bg-zinc-800 text-zinc-100'
-                  : 'text-zinc-400 hover:text-zinc-200'
+                  ? 'bg-slate-800 text-zinc-100'
+                  : 'text-slate-400 hover:text-zinc-200'
               }`}
             >
               <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
@@ -130,17 +132,17 @@ export function HeaderBar({
             </button>
           </nav>
 
-          <div className="flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2">
+          <div className="flex items-center gap-2.5 rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5">
             <div>
-              <div className="text-[11px] uppercase tracking-wider text-zinc-400">
+              <div className="text-[10px] uppercase tracking-wider text-slate-400">
                 Tiến độ
               </div>
-              <div className="tabular-nums text-sm font-semibold text-zinc-100">
+              <div className="font-mono tabular-nums text-xs font-semibold text-zinc-100">
                 Quý {quarter} / {maxQuarters}
               </div>
             </div>
             <div
-              className="h-2 w-16 overflow-hidden rounded-full bg-zinc-800"
+              className="h-1.5 w-14 overflow-hidden rounded-full bg-slate-800"
               role="progressbar"
               aria-valuenow={quarter}
               aria-valuemin={1}
@@ -155,27 +157,38 @@ export function HeaderBar({
           </div>
 
           <div
-            className={`flex items-center gap-2 rounded-lg border px-3 py-2 ${runwayConfig.badgeClass}`}
+            className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 ${runwayConfig.badgeClass}`}
             aria-label={`Runway: ${runwayConfig.label} (${runwayConfig.statusText})`}
           >
             <RunwayIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
             <div>
-              <div className="text-[11px] uppercase tracking-wider opacity-80">
+              <div className="text-[10px] uppercase tracking-wider opacity-80">
                 Runway ({runwayConfig.statusText})
               </div>
-              <div className="tabular-nums text-sm font-semibold">
+              <div className="font-mono tabular-nums text-xs font-semibold">
                 {runwayConfig.label}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2">
-            <PieChart className="h-4 w-4 text-zinc-400" aria-hidden="true" />
+          <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5">
             <div>
-              <div className="text-[11px] uppercase tracking-wider text-zinc-400">
+              <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                Định giá ước tính
+              </div>
+              <div className="font-mono tabular-nums text-xs font-semibold text-cyan-300">
+                {formatCurrency(valuation)}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5">
+            <PieChart className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+            <div>
+              <div className="text-[10px] uppercase tracking-wider text-slate-400">
                 Cổ phần
               </div>
-              <div className="tabular-nums text-sm font-semibold text-zinc-100">
+              <div className="font-mono tabular-nums text-xs font-semibold text-zinc-100">
                 {equity}%
               </div>
             </div>
@@ -184,7 +197,7 @@ export function HeaderBar({
           <button
             type="button"
             onClick={onReset}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:border-zinc-600 hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:border-slate-600 hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Chơi lại</span>

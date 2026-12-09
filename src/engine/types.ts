@@ -1,3 +1,5 @@
+export type IndustryId = 'fintech' | 'saas_ai' | 'commerce' | 'edtech_health';
+
 export type ActionId =
   | 'product_sprint'
   | 'growth_campaign'
@@ -12,6 +14,24 @@ export type ExitTier = 'ipo' | 'acquisition' | 'sme';
 
 export type FailureReason = 'bankruptcy' | 'burnout';
 
+export type EventCategory = 'Thị trường' | 'Đối thủ' | 'Khách hàng' | 'Nội bộ';
+
+export interface IndustryConfig {
+  id: IndustryId;
+  name: string;
+  badge: string;
+  description: string;
+  initialCash: number;
+  initialBaseBurnRate: number;
+  initialProductScore: number;
+  initialUsers: number;
+  initialArpu: number;
+  initialMorale: number;
+  revenueBias: number;
+  burnBias: number;
+  preferredEventCategories: EventCategory[];
+}
+
 export interface FundingRoundConfig {
   level: number;
   name: string;
@@ -19,6 +39,7 @@ export interface FundingRoundConfig {
   equityDilution: number;
   baseBurnIncrease: number;
   moraleBonus: number;
+  valuationMultiplierBonus: number;
   requirementText: string;
   isUnlocked: (state: GameState) => boolean;
 }
@@ -50,6 +71,8 @@ export interface EventChoiceEffect {
   usersDelta?: number;
   moraleDelta?: number;
   arpuMultiplier?: number;
+  equityDelta?: number;
+  valuationMultiplierDelta?: number;
 }
 
 export interface EventChoice {
@@ -59,8 +82,6 @@ export interface EventChoice {
   impactHint: string;
   effect: EventChoiceEffect;
 }
-
-export type EventCategory = 'Thị trường' | 'Đối thủ' | 'Khách hàng' | 'Nội bộ';
 
 export interface MarketEvent {
   id: string;
@@ -76,6 +97,7 @@ export interface QuarterSnapshot {
   revenue: number;
   burnRate: number;
   netCashFlow: number;
+  valuation: number;
   productScore: number;
   users: number;
   morale: number;
@@ -89,6 +111,7 @@ export interface MetricDelta {
   cash: number;
   revenue: number;
   burnRate: number;
+  valuation: number;
   productScore: number;
   users: number;
   morale: number;
@@ -110,6 +133,7 @@ export interface EndgameReport {
 }
 
 export interface GameState {
+  industry: IndustryId;
   quarter: number;
   maxQuarters: number;
   phase: GamePhase;
@@ -117,6 +141,8 @@ export interface GameState {
   revenue: number;
   baseBurnRate: number;
   lastQuarterBurn: number;
+  valuation: number;
+  valuationMultiplierBonus: number;
   productScore: number;
   users: number;
   arpu: number;

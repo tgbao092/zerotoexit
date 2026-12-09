@@ -38,22 +38,23 @@ import {
 const sampleProfile: RunProfile = {
   founderName: '  Minh Nguyen  ',
   companyName: '  NovaFlow AI  ',
-  industry: 'AI',
+  industry: 'saas_ai',
 };
 
 function makeCompletedGame(): GameState {
   return {
-    ...createInitialState(),
+    ...createInitialState('saas_ai'),
     phase: 'gameover',
     equity: 73,
     history: [
-      createInitialState().history[0],
+      createInitialState('saas_ai').history[0],
       {
         quarter: 1,
         cash: 215_000,
         revenue: 22_000,
         burnRate: 57_000,
         netCashFlow: -35_000,
+        valuation: 620_000,
         productScore: 35,
         users: 210,
         morale: 78,
@@ -108,7 +109,7 @@ describe('Supabase telemetry service', () => {
     expect(buildRunPayload(sampleProfile, state)).toEqual({
       founder_name: 'Minh Nguyen',
       company_name: 'NovaFlow AI',
-      industry: 'AI',
+      industry: 'SaaS / AI',
       quarters_survived: 16,
       ending_status: 'ipo',
       final_valuation: 24_500_000,
@@ -118,11 +119,15 @@ describe('Supabase telemetry service', () => {
     const blankProfile: RunProfile = {
       founderName: '   ',
       companyName: 'X'.repeat(120),
-      industry: 'SaaS',
+      industry: 'fintech',
     };
-    const sanitized = buildRunPayload(blankProfile, state);
+    const sanitized = buildRunPayload(blankProfile, {
+      ...state,
+      industry: 'fintech',
+    });
     expect(sanitized.founder_name).toBe('Founder');
     expect(sanitized.company_name).toHaveLength(80);
+    expect(sanitized.industry).toBe('FinTech');
 
     expect(() => buildRunPayload(sampleProfile, createInitialState())).toThrow();
   });
@@ -136,6 +141,7 @@ describe('Supabase telemetry service', () => {
         revenue: 22_000,
         burnRate: 57_000,
         netCashFlow: -35_000,
+        valuation: 620_000,
         productScore: 35,
         users: 210,
         morale: 78,
@@ -150,6 +156,7 @@ describe('Supabase telemetry service', () => {
         revenue: 25_000,
         burnRate: 50_000,
         netCashFlow: 5_000,
+        valuation: 760_000,
         productScore: 40,
         users: 230,
         morale: 80,

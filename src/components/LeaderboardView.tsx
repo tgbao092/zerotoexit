@@ -70,7 +70,7 @@ export function LeaderboardView() {
 
   return (
     <section
-      className="rounded-lg border border-zinc-800 bg-zinc-900 p-5"
+      className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-5"
       aria-label="Bảng xếp hạng Top định giá công ty"
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -92,7 +92,7 @@ export function LeaderboardView() {
           type="button"
           onClick={() => void loadData()}
           disabled={status === 'loading'}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-700 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-slate-700 disabled:opacity-50"
         >
           <RefreshCw
             className={`h-3.5 w-3.5 ${status === 'loading' ? 'animate-spin' : ''}`}

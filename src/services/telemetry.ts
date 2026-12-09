@@ -1,19 +1,19 @@
+import { INDUSTRIES } from '../engine/constants';
 import type {
   ActionId,
   EndgameReport,
   GameState,
+  IndustryId,
   QuarterSnapshot,
 } from '../engine/types';
 import { isSupabaseConfigured, supabase } from './supabase';
-
-export type IndustryOption = 'SaaS' | 'FinTech' | 'AI' | 'E-commerce' | 'EdTech';
 
 export type EndingStatus = 'bankrupt' | 'burnout' | 'sme' | 'acquired' | 'ipo';
 
 export interface RunProfile {
   founderName: string;
   companyName: string;
-  industry: IndustryOption;
+  industry: IndustryId;
 }
 
 export interface StartupRunInsert {
@@ -91,13 +91,18 @@ export function buildRunPayload(
     throw new Error('Cannot build run payload before endgame is reached.');
   }
 
+  const industryName =
+    INDUSTRIES[game.industry]?.name ??
+    INDUSTRIES[profile.industry]?.name ??
+    'SaaS / AI';
+
   return {
     founder_name: sanitizeText(profile.founderName, 80, 'Founder'),
     company_name: sanitizeText(profile.companyName, 80, 'Zero-to-Exit Startup'),
-    industry: sanitizeText(profile.industry, 50, 'SaaS'),
+    industry: sanitizeText(industryName, 50, 'SaaS / AI'),
     quarters_survived: Math.max(1, Math.min(16, game.endgame.quartersSurvived)),
     ending_status: mapEndingStatus(game.endgame),
-    final_valuation: Math.max(0, Math.round(game.endgame.valuation)),
+    final_valuation: Math.max(0, Math.min(1_000_000_000_000, Math.round(game.endgame.valuation))),
     founder_equity_pct: Number(Math.max(0, Math.min(100, game.equity)).toFixed(2)),
   };
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import { ActionDeck } from './components/ActionDeck';
 import { EndgameModal, type SyncStatus } from './components/EndgameModal';
 import { EventModal } from './components/EventModal';
@@ -9,7 +10,9 @@ import { LeaderboardView } from './components/LeaderboardView';
 import { QuarterLog } from './components/QuarterLog';
 import { RunSetupModal } from './components/RunSetupModal';
 import { getAvailableActions } from './engine/actions';
+import { INDUSTRIES } from './engine/constants';
 import {
+  calculateRunwayMonths,
   createInitialState,
   resolveQuarterEvent,
   submitQuarterActions,
@@ -18,7 +21,7 @@ import type { ActionId, GameState } from './engine/types';
 import { saveCompletedRun, type RunProfile } from './services/telemetry';
 
 export default function App() {
-  const [game, setGame] = useState<GameState>(() => createInitialState());
+  const [game, setGame] = useState<GameState>(() => createInitialState('saas_ai'));
   const [selectedActions, setSelectedActions] = useState<ActionId[]>([]);
   const [runProfile, setRunProfile] = useState<RunProfile | null>(null);
   const [showSetupModal, setShowSetupModal] = useState(true);
@@ -74,7 +77,7 @@ export default function App() {
     runSessionIdRef.current += 1;
     setRunProfile(profile);
     setShowSetupModal(false);
-    setGame(createInitialState());
+    setGame(createInitialState(profile.industry));
     setSelectedActions([]);
     setActiveView('dashboard');
     setSyncStatus('idle');
@@ -119,7 +122,7 @@ export default function App() {
 
   const handleReset = () => {
     runSessionIdRef.current += 1;
-    setGame(createInitialState());
+    setGame(createInitialState(runProfile?.industry ?? 'saas_ai'));
     setSelectedActions([]);
     setSyncStatus('idle');
     setSyncError(null);
@@ -142,8 +145,28 @@ export default function App() {
   const hasBlockingModal =
     showSetupModal || isEventModalOpen || isEndgameModalOpen;
 
+  const runwayMonths = calculateRunwayMonths(
+    game.cash,
+    game.revenue,
+    game.lastQuarterBurn,
+  );
+  const riskWarnings: string[] = [];
+  if (runwayMonths < 3) {
+    riskWarnings.push(`Runway nguy cấp (${runwayMonths.toFixed(1)} tháng)`);
+  } else if (runwayMonths < 6) {
+    riskWarnings.push(`Runway thấp (${runwayMonths.toFixed(1)} tháng)`);
+  }
+  if (game.cash <= 50_000) {
+    riskWarnings.push('Tiền mặt xuống ngưỡng báo động');
+  }
+  if (game.morale <= 25) {
+    riskWarnings.push(`Tinh thần đội ngũ thấp (${game.morale}/100)`);
+  }
+
+  const industryName = INDUSTRIES[game.industry]?.name ?? 'SaaS / AI';
+
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100">
+    <div className="min-h-screen bg-[var(--color-terminal-bg)] text-zinc-100">
       <div inert={hasBlockingModal || undefined}>
         <HeaderBar
           quarter={game.quarter}
@@ -151,9 +174,10 @@ export default function App() {
           cash={game.cash}
           revenue={game.revenue}
           burnRate={game.lastQuarterBurn}
+          valuation={game.valuation}
           equity={game.equity}
           companyName={runProfile?.companyName ?? 'NovaFlow AI'}
-          industry={runProfile?.industry ?? 'SaaS'}
+          industryName={industryName}
           activeView={activeView}
           onChangeView={setActiveView}
           onReset={handleReset}
@@ -164,6 +188,27 @@ export default function App() {
             <LeaderboardView />
           ) : (
             <>
+              {riskWarnings.length > 0 && game.phase !== 'gameover' && (
+                <div
+                  role="status"
+                  className="flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200"
+                >
+                  <AlertTriangle
+                    className="mt-0.5 h-4 w-4 shrink-0 text-rose-400"
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <span className="font-semibold text-rose-100">
+                      Cảnh báo rủi ro vận hành:{' '}
+                    </span>
+                    <span>{riskWarnings.join(' · ')}.</span>{' '}
+                    <span className="text-rose-300">
+                      Ưu tiên tối ưu chi phí, gọi vốn hoặc chăm sóc đội ngũ ngay trong quý này.
+                    </span>
+                  </div>
+                </div>
+              )}
+
               <KpiGrid
                 cash={game.cash}
                 revenue={game.revenue}

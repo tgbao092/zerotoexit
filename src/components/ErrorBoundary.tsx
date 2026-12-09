@@ -37,10 +37,10 @@ export class ErrorBoundary extends Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-zinc-950 p-4 text-zinc-100">
+        <div className="flex min-h-screen items-center justify-center bg-[var(--color-terminal-bg)] p-4 text-zinc-100">
           <div
             role="alert"
-            className="w-full max-w-md rounded-xl border border-rose-500/40 bg-zinc-900 p-6 text-center"
+            className="w-full max-w-md rounded-xl border border-rose-500/40 bg-slate-900 p-6 text-center"
           >
             <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/15 text-rose-400">
               <AlertTriangle className="h-6 w-6" aria-hidden="true" />

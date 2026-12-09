@@ -1,19 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Rocket } from 'lucide-react';
-import type { IndustryOption, RunProfile } from '../services/telemetry';
+import { Check, Rocket } from 'lucide-react';
+import { INDUSTRY_LIST } from '../engine/constants';
+import { formatCurrency } from '../engine/simulation';
+import type { IndustryId } from '../engine/types';
+import type { RunProfile } from '../services/telemetry';
 
 interface RunSetupModalProps {
   initialProfile: RunProfile | null;
   onStart: (profile: RunProfile) => void;
 }
-
-const INDUSTRIES: IndustryOption[] = [
-  'SaaS',
-  'FinTech',
-  'AI',
-  'E-commerce',
-  'EdTech',
-];
 
 export function RunSetupModal({ initialProfile, onStart }: RunSetupModalProps) {
   const [founderName, setFounderName] = useState(
@@ -22,8 +17,8 @@ export function RunSetupModal({ initialProfile, onStart }: RunSetupModalProps) {
   const [companyName, setCompanyName] = useState(
     initialProfile?.companyName ?? 'NovaFlow AI',
   );
-  const [industry, setIndustry] = useState<IndustryOption>(
-    initialProfile?.industry ?? 'SaaS',
+  const [industry, setIndustry] = useState<IndustryId>(
+    initialProfile?.industry ?? 'saas_ai',
   );
   const [error, setError] = useState<string | null>(null);
   const founderInputRef = useRef<HTMLInputElement>(null);
@@ -57,14 +52,14 @@ export function RunSetupModal({ initialProfile, onStart }: RunSetupModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/85 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/85 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="run-setup-title"
     >
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-md rounded-xl border border-zinc-700 bg-zinc-900 p-6"
+        className="my-auto w-full max-w-2xl rounded-xl border border-slate-700/80 bg-slate-900 p-5 sm:p-6"
       >
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
@@ -77,17 +72,17 @@ export function RunSetupModal({ initialProfile, onStart }: RunSetupModalProps) {
             >
               Khởi tạo Startup mới
             </h2>
-            <p className="text-xs text-zinc-400">
-              Thông tin dùng để ghi nhận bảng xếp hạng &amp; nhật ký chiến thuật.
+            <p className="text-xs text-slate-400">
+              Chọn ngành nghề chiến lược, nhập thông tin để ghi nhận bảng xếp hạng &amp; nhật ký 16 quý.
             </p>
           </div>
         </div>
 
-        <div className="mt-5 space-y-4">
+        <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label
               htmlFor="founder-name-input"
-              className="block text-xs font-medium text-zinc-300"
+              className="block text-xs font-medium text-slate-300"
             >
               Tên Founder
             </label>
@@ -99,14 +94,14 @@ export function RunSetupModal({ initialProfile, onStart }: RunSetupModalProps) {
               value={founderName}
               onChange={(e) => setFounderName(e.target.value)}
               placeholder="Ví dụ: Minh Nguyễn"
-              className="mt-1.5 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+              className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
             />
           </div>
 
           <div>
             <label
               htmlFor="company-name-input"
-              className="block text-xs font-medium text-zinc-300"
+              className="block text-xs font-medium text-slate-300"
             >
               Tên Startup
             </label>
@@ -117,41 +112,77 @@ export function RunSetupModal({ initialProfile, onStart }: RunSetupModalProps) {
               value={companyName}
               onChange={(e) => setCompanyName(e.target.value)}
               placeholder="Ví dụ: NovaFlow AI"
-              className="mt-1.5 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+              className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
             />
           </div>
-
-          <div>
-            <label
-              htmlFor="industry-select"
-              className="block text-xs font-medium text-zinc-300"
-            >
-              Ngành nghề
-            </label>
-            <select
-              id="industry-select"
-              value={industry}
-              onChange={(e) => setIndustry(e.target.value as IndustryOption)}
-              className="mt-1.5 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-emerald-500 focus:outline-none"
-            >
-              {INDUSTRIES.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {error && (
-            <p role="alert" className="text-xs font-medium text-rose-400">
-              {error}
-            </p>
-          )}
         </div>
+
+        <fieldset className="mt-5">
+          <legend className="text-xs font-medium text-slate-300">
+            Chọn ngành khởi nghiệp
+          </legend>
+          <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {INDUSTRY_LIST.map((item) => {
+              const isSelected = industry === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => setIndustry(item.id)}
+                  className={`flex flex-col justify-between rounded-lg border p-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 ${
+                    isSelected
+                      ? 'border-emerald-500 bg-emerald-500/10'
+                      : 'border-slate-800 bg-slate-950/90 hover:border-slate-600'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-zinc-100">
+                        {item.name}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-300">
+                          {item.badge}
+                        </span>
+                        {isSelected && (
+                          <span className="flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500 text-slate-950">
+                            <Check className="h-3 w-3" aria-hidden="true" />
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
+                      {item.description}
+                    </p>
+                  </div>
+
+                  <div className="mt-2.5 flex flex-wrap gap-2 border-t border-slate-800/80 pt-2 font-mono text-[11px] tabular-nums text-slate-300">
+                    <span className="text-emerald-400">
+                      Vốn: {formatCurrency(item.initialCash)}
+                    </span>
+                    <span className="text-amber-400">
+                      Burn: {formatCurrency(Math.round(item.initialBaseBurnRate * item.burnBias))}
+                    </span>
+                    <span className="text-sky-400">
+                      Users: {item.initialUsers}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        {error && (
+          <p role="alert" className="mt-3 text-xs font-medium text-rose-400">
+            {error}
+          </p>
+        )}
 
         <button
           type="submit"
-          className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+          className="mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
         >
           Bắt đầu Quý 1
         </button>

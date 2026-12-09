@@ -105,6 +105,7 @@ export function getAvailableActions(state: GameState): ActionAvailability[] {
       dynamicTags: [
         `+${formatShortUsd(nextRound.cashGain)} Tiền mặt`,
         `-${nextRound.equityDilution}% Cổ phần`,
+        `+${nextRound.valuationMultiplierBonus}x Bội số định giá`,
         `+${formatShortUsd(nextRound.baseBurnIncrease)} Burn nền`,
       ],
     };

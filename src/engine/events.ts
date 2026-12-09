@@ -1,4 +1,4 @@
-import type { MarketEvent } from './types';
+import type { EventCategory, MarketEvent } from './types';
 
 export const MARKET_EVENTS: MarketEvent[] = [
   {
@@ -231,14 +231,128 @@ export const MARKET_EVENTS: MarketEvent[] = [
       },
     ],
   },
+  {
+    id: 'bridge_round_offer',
+    title: 'Đề nghị vòng gọi vốn cầu nối (Bridge Round)',
+    category: 'Thị trường',
+    description:
+      'Nhà đầu tư cũ đề nghị rót thêm vốn cầu nối nhanh gọn trước khi bước vào vòng gọi vốn lớn.',
+    choices: [
+      {
+        id: 'accept_bridge',
+        label: 'Nhận vốn cầu nối để tăng đệm an toàn',
+        description: 'Tăng ngay tiền mặt và bội số định giá nhưng pha loãng thêm cổ phần.',
+        impactHint: '+$120K Tiền mặt, -6% Cổ phần, +0.3x Định giá',
+        effect: {
+          cashDelta: 120_000,
+          equityDelta: -6,
+          valuationMultiplierDelta: 0.3,
+        },
+      },
+      {
+        id: 'bootstrap_discipline',
+        label: 'Từ chối để giữ tối đa cổ phần sáng lập',
+        description: 'Đội ngũ tự tin vào dòng tiền hiện tại, tinh thần tự chủ tăng cao.',
+        impactHint: '+5 Tinh thần, -$15K Tiền mặt tối ưu',
+        effect: { moraleDelta: 5, cashDelta: -15_000 },
+      },
+    ],
+  },
+  {
+    id: 'regulatory_compliance_wave',
+    title: 'Siết chặt quy định tuân thủ & pháp lý',
+    category: 'Khách hàng',
+    description:
+      'Cơ quan quản lý ban hành tiêu chuẩn dữ liệu mới cho các nền tảng số.',
+    choices: [
+      {
+        id: 'invest_compliance',
+        label: 'Đầu tư chuẩn hóa pháp lý & quy trình',
+        description: 'Tăng chi phí quý nhưng nâng độ tin cậy và định giá doanh nghiệp.',
+        impactHint: '+$18K Chi phí quý, +6 Chất lượng SP, +0.4x Định giá',
+        effect: {
+          burnDelta: 18_000,
+          productDelta: 6,
+          valuationMultiplierDelta: 0.4,
+        },
+      },
+      {
+        id: 'narrow_scope',
+        label: 'Thu hẹp phạm vi tính năng nhạy cảm',
+        description: 'Không tốn chi phí tuân thủ nhưng mất một nhóm khách hàng.',
+        impactHint: '-10% Người dùng, -4 Tinh thần',
+        effect: { usersMultiplier: 0.9, moraleDelta: -4 },
+      },
+    ],
+  },
+  {
+    id: 'payment_supply_disruption',
+    title: 'Biến động đối tác vận hành & thanh toán',
+    category: 'Đối thủ',
+    description:
+      'Đối tác cổng thanh toán/vận chuyển tăng phí đột ngột khiến trải nghiệm đơn hàng bị nghẽn.',
+    choices: [
+      {
+        id: 'premium_partner',
+        label: 'Chuyển sang đối tác hạ tầng cao cấp',
+        description: 'Chi phí quý tăng nhẹ nhưng nâng tỷ lệ chốt đơn và ARPU.',
+        impactHint: '+$14K Chi phí quý, +5% ARPU',
+        effect: { burnDelta: 14_000, arpuMultiplier: 1.05 },
+      },
+      {
+        id: 'absorb_delay',
+        label: 'Giữ đối tác cũ để bảo toàn tiền mặt',
+        description: 'Doanh thu quý chịu ảnh hưởng do gián đoạn xử lý giao dịch.',
+        impactHint: '-12% Doanh thu quý, -5 Tinh thần',
+        effect: { revenueMultiplier: 0.88, moraleDelta: -5 },
+      },
+    ],
+  },
+  {
+    id: 'strategic_investor_buyin',
+    title: 'Quỹ chiến lược đề nghị mua cổ phần sớm',
+    category: 'Thị trường',
+    description:
+      'Một quỹ đầu tư chiến lược muốn tham gia sớm để mở rộng mạng lưới đối tác cho bạn.',
+    choices: [
+      {
+        id: 'take_strategic_stake',
+        label: 'Chấp nhận đầu tư chiến lược',
+        description: 'Bơm tiền mặt lớn và nâng bội số định giá, đổi lại giảm cổ phần.',
+        impactHint: '+$180K Tiền mặt, -8% Cổ phần, +0.6x Định giá, +4 Tinh thần',
+        effect: {
+          cashDelta: 180_000,
+          equityDelta: -8,
+          valuationMultiplierDelta: 0.6,
+          moraleDelta: 4,
+        },
+      },
+      {
+        id: 'stay_independent',
+        label: 'Từ chối để giữ quyền tự quyết 100%',
+        description: 'Dồn toàn lực cải tiến sản phẩm cốt lõi.',
+        impactHint: '+3 Chất lượng SP',
+        effect: { productDelta: 3 },
+      },
+    ],
+  },
 ];
 
 export function pickMarketEvent(
   seenEventIds: string[],
+  preferredCategories: EventCategory[] = [],
   rng: () => number = Math.random,
 ): { event: MarketEvent; nextSeenIds: string[] } {
   const unseen = MARKET_EVENTS.filter((e) => !seenEventIds.includes(e.id));
-  const pool = unseen.length > 0 ? unseen : MARKET_EVENTS;
+  const basePool = unseen.length > 0 ? unseen : MARKET_EVENTS;
+
+  const preferredPool =
+    preferredCategories.length > 0
+      ? basePool.filter((e) => preferredCategories.includes(e.category))
+      : [];
+
+  const usePreferred = preferredPool.length > 0 && rng() < 0.6;
+  const pool = usePreferred ? preferredPool : basePool;
   const index = Math.min(pool.length - 1, Math.floor(rng() * pool.length));
   const chosen = pool[index];
   const nextSeenIds =
