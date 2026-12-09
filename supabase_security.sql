@@ -149,3 +149,109 @@ begin
     grant execute on function public.submit_completed_run(jsonb, jsonb) to anon, authenticated;
   end if;
 end $$;
+
+-- ============================================================================
+-- Đợt 3: Multiplayer Realtime RLS Policies (strictly isolated from Đợt 1-2)
+-- ============================================================================
+
+alter table public.multiplayer_rooms enable row level security;
+alter table public.multiplayer_players enable row level security;
+
+grant select, insert, update, delete on table public.multiplayer_rooms to anon, authenticated;
+grant select, insert, update, delete on table public.multiplayer_players to anon, authenticated;
+
+drop policy if exists "Allow public read multiplayer_rooms" on public.multiplayer_rooms;
+create policy "Allow public read multiplayer_rooms"
+  on public.multiplayer_rooms
+  for select
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "Allow public insert multiplayer_rooms" on public.multiplayer_rooms;
+create policy "Allow public insert multiplayer_rooms"
+  on public.multiplayer_rooms
+  for insert
+  to anon, authenticated
+  with check (
+    room_code ~ '^[A-Z0-9]{6}$'
+    and char_length(trim(host_player_id)) between 1 and 80
+    and char_length(trim(host_name)) between 1 and 80
+    and status = 'lobby'
+    and max_quarters between 1 and 16
+  );
+
+drop policy if exists "Allow public update multiplayer_rooms" on public.multiplayer_rooms;
+create policy "Allow public update multiplayer_rooms"
+  on public.multiplayer_rooms
+  for update
+  to anon, authenticated
+  using (true)
+  with check (
+    room_code ~ '^[A-Z0-9]{6}$'
+    and char_length(trim(host_player_id)) between 1 and 80
+    and char_length(trim(host_name)) between 1 and 80
+    and status in ('lobby', 'playing', 'finished')
+    and max_quarters between 1 and 16
+  );
+
+drop policy if exists "Allow public delete multiplayer_rooms" on public.multiplayer_rooms;
+create policy "Allow public delete multiplayer_rooms"
+  on public.multiplayer_rooms
+  for delete
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "Allow public read multiplayer_players" on public.multiplayer_players;
+create policy "Allow public read multiplayer_players"
+  on public.multiplayer_players
+  for select
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "Allow public insert multiplayer_players" on public.multiplayer_players;
+create policy "Allow public insert multiplayer_players"
+  on public.multiplayer_players
+  for insert
+  to anon, authenticated
+  with check (
+    char_length(trim(player_id)) between 1 and 80
+    and (user_id is null or user_id = auth.uid())
+    and char_length(trim(display_name)) between 1 and 80
+    and char_length(trim(company_name)) between 1 and 80
+    and char_length(trim(industry)) between 1 and 50
+    and quarter between 1 and 16
+    and revenue >= 0
+    and valuation >= 0
+    and valuation <= 1000000000000
+    and equity >= 0
+    and equity <= 100
+    and (ending_status is null or ending_status in ('bankrupt', 'burnout', 'sme', 'acquired', 'ipo'))
+  );
+
+drop policy if exists "Allow public update multiplayer_players" on public.multiplayer_players;
+create policy "Allow public update multiplayer_players"
+  on public.multiplayer_players
+  for update
+  to anon, authenticated
+  using (user_id is null or user_id = auth.uid())
+  with check (
+    char_length(trim(player_id)) between 1 and 80
+    and (user_id is null or user_id = auth.uid())
+    and char_length(trim(display_name)) between 1 and 80
+    and char_length(trim(company_name)) between 1 and 80
+    and char_length(trim(industry)) between 1 and 50
+    and quarter between 1 and 16
+    and revenue >= 0
+    and valuation >= 0
+    and valuation <= 1000000000000
+    and equity >= 0
+    and equity <= 100
+    and (ending_status is null or ending_status in ('bankrupt', 'burnout', 'sme', 'acquired', 'ipo'))
+  );
+
+drop policy if exists "Allow public delete multiplayer_players" on public.multiplayer_players;
+create policy "Allow public delete multiplayer_players"
+  on public.multiplayer_players
+  for delete
+  to anon, authenticated
+  using (user_id is null or user_id = auth.uid());

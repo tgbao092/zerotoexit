@@ -143,3 +143,68 @@ grant execute on function public.submit_completed_run(jsonb, jsonb) to anon, aut
 
 -- Note: Run supabase_security.sql right after this file to enable RLS,
 -- grant SELECT/INSERT to anon & authenticated, and revoke UPDATE/DELETE.
+
+-- ============================================================================
+-- Đợt 3: Multiplayer Realtime Tables & Publication
+-- ============================================================================
+
+create table if not exists public.multiplayer_rooms (
+  id uuid primary key default gen_random_uuid(),
+  room_code text unique not null check (room_code ~ '^[A-Z0-9]{6}$'),
+  host_player_id text not null check (char_length(trim(host_player_id)) between 1 and 80),
+  host_name text not null check (char_length(trim(host_name)) between 1 and 80),
+  status text not null default 'lobby' check (status in ('lobby', 'playing', 'finished')),
+  max_quarters integer not null default 16 check (max_quarters between 1 and 16),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.multiplayer_players (
+  id uuid primary key default gen_random_uuid(),
+  room_id uuid not null references public.multiplayer_rooms (id) on delete cascade,
+  player_id text not null check (char_length(trim(player_id)) between 1 and 80),
+  user_id uuid references auth.users (id) on delete set null,
+  display_name text not null check (char_length(trim(display_name)) between 1 and 80),
+  company_name text not null check (char_length(trim(company_name)) between 1 and 80),
+  industry text not null check (char_length(trim(industry)) between 1 and 50),
+  quarter integer not null default 1 check (quarter between 1 and 16),
+  cash numeric not null default 0,
+  revenue numeric not null default 0 check (revenue >= 0),
+  valuation numeric not null default 0 check (valuation >= 0 and valuation <= 1000000000000),
+  equity numeric not null default 100 check (equity >= 0 and equity <= 100),
+  ending_status text check (ending_status is null or ending_status in ('bankrupt', 'burnout', 'sme', 'acquired', 'ipo')),
+  is_finished boolean not null default false,
+  updated_at timestamptz not null default now(),
+  unique (room_id, player_id)
+);
+
+create index if not exists idx_multiplayer_rooms_code
+  on public.multiplayer_rooms (room_code);
+
+create index if not exists idx_multiplayer_players_room_rank
+  on public.multiplayer_players (room_id, valuation desc, quarter desc);
+
+-- Enable Supabase Realtime idempotently for multiplayer tables
+alter table public.multiplayer_players replica identity full;
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'multiplayer_rooms'
+  ) then
+    alter publication supabase_realtime add table public.multiplayer_rooms;
+  end if;
+
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'multiplayer_players'
+  ) then
+    alter publication supabase_realtime add table public.multiplayer_players;
+  end if;
+end $$;

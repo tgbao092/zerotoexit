@@ -11,6 +11,7 @@ import {
   TrendingUp,
   Trophy,
   User,
+  Users,
 } from 'lucide-react';
 import { calculateRunwayMonths, formatCurrency } from '../engine/simulation';
 import type { AuthUser } from '../services/auth';
@@ -29,7 +30,9 @@ interface HeaderBarProps {
   industryName: string;
   activeView: ActiveView;
   authUser: AuthUser | null;
+  activeRoomCode?: string | null;
   onChangeView: (view: ActiveView) => void;
+  onOpenMultiplayer: () => void;
   onOpenAuth: () => void;
   onSignOut: () => void;
   onReset: () => void;
@@ -47,7 +50,9 @@ export function HeaderBar({
   industryName,
   activeView,
   authUser,
+  activeRoomCode,
   onChangeView,
+  onOpenMultiplayer,
   onOpenAuth,
   onSignOut,
   onReset,
@@ -221,6 +226,19 @@ export function HeaderBar({
               </div>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={onOpenMultiplayer}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs font-medium text-sky-300 transition-colors hover:bg-sky-500/20"
+          >
+            <Users className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>
+              {activeRoomCode
+                ? `Phòng ${activeRoomCode}`
+                : 'Chơi nhiều người'}
+            </span>
+          </button>
 
           {authUser ? (
             <div className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs">

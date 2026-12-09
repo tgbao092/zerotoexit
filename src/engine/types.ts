@@ -156,3 +156,33 @@ export interface GameState {
   lastQuarterDelta: MetricDelta | null;
   endgame: EndgameReport | null;
 }
+
+export type RoomStatus = 'lobby' | 'playing' | 'finished';
+
+export interface MultiplayerRoom {
+  id: string;
+  room_code: string;
+  host_player_id: string;
+  host_name: string;
+  status: RoomStatus;
+  max_quarters: number;
+  created_at: string;
+}
+
+export interface MultiplayerPlayer {
+  id: string;
+  room_id: string;
+  player_id: string;
+  user_id: string | null;
+  display_name: string;
+  company_name: string;
+  industry: string;
+  quarter: number;
+  cash: number;
+  revenue: number;
+  valuation: number;
+  equity: number;
+  ending_status: string | null;
+  is_finished: boolean;
+  updated_at: string;
+}

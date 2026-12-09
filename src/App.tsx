@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { ActionDeck } from './components/ActionDeck';
 import { AuthModal } from './components/AuthModal';
@@ -8,6 +8,8 @@ import { FinancialChart } from './components/FinancialChart';
 import { HeaderBar, type ActiveView } from './components/HeaderBar';
 import { KpiGrid } from './components/KpiGrid';
 import { LeaderboardView } from './components/LeaderboardView';
+import { LiveRoomPanel } from './components/LiveRoomPanel';
+import { MultiplayerModal } from './components/MultiplayerModal';
 import { QuarterLog } from './components/QuarterLog';
 import { RunHistoryView } from './components/RunHistoryView';
 import { RunSetupModal } from './components/RunSetupModal';
@@ -19,13 +21,24 @@ import {
   resolveQuarterEvent,
   submitQuarterActions,
 } from './engine/simulation';
-import type { ActionId, GameState } from './engine/types';
+import type {
+  ActionId,
+  GameState,
+  MultiplayerPlayer,
+  MultiplayerRoom,
+} from './engine/types';
 import {
   getCurrentAuthUser,
   signOut,
   subscribeAuthState,
   type AuthUser,
 } from './services/auth';
+import {
+  getOrCreatePlayerId,
+  leaveRoom,
+  subscribeToRoom,
+  syncPlayerProgress,
+} from './services/multiplayer';
 import { saveCompletedRun, type RunProfile } from './services/telemetry';
 
 export default function App() {
@@ -34,16 +47,27 @@ export default function App() {
   const [runProfile, setRunProfile] = useState<RunProfile | null>(null);
   const [showSetupModal, setShowSetupModal] = useState(true);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [showMultiplayerModal, setShowMultiplayerModal] = useState(false);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [activeView, setActiveView] = useState<ActiveView>('dashboard');
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
   const [syncError, setSyncError] = useState<string | null>(null);
 
+  const [mpRoom, setMpRoom] = useState<MultiplayerRoom | null>(null);
+  const [mpPlayers, setMpPlayers] = useState<MultiplayerPlayer[]>([]);
+
   const quarterStartRef = useRef<number>(Date.now());
   const decisionTimesRef = useRef<Record<number, number>>({});
   const hasSavedRunRef = useRef<boolean>(false);
   const runSessionIdRef = useRef<number>(1);
+  const mpStartedRef = useRef<boolean>(false);
+  const runProfileRef = useRef<RunProfile | null>(runProfile);
 
+  useEffect(() => {
+    runProfileRef.current = runProfile;
+  }, [runProfile]);
+
+  const localPlayerId = useMemo(() => getOrCreatePlayerId(authUser), [authUser]);
   const availableActions = getAvailableActions(game);
 
   useEffect(() => {
@@ -64,6 +88,47 @@ export default function App() {
       unsubscribe();
     };
   }, []);
+
+  const startFreshGame = useCallback((profile: RunProfile) => {
+    runSessionIdRef.current += 1;
+    setRunProfile(profile);
+    setShowSetupModal(false);
+    setGame(createInitialState(profile.industry));
+    setSelectedActions([]);
+    setActiveView('dashboard');
+    setSyncStatus('idle');
+    setSyncError(null);
+    decisionTimesRef.current = {};
+    hasSavedRunRef.current = false;
+    quarterStartRef.current = Date.now();
+  }, []);
+
+  useEffect(() => {
+    if (!mpRoom) return;
+    const unsubscribe = subscribeToRoom(mpRoom.id, {
+      onRoomUpdate: (updated) => {
+        setMpRoom(updated);
+        if (updated.status === 'playing' && !mpStartedRef.current) {
+          mpStartedRef.current = true;
+          setShowMultiplayerModal(false);
+          setShowSetupModal(false);
+          if (runProfileRef.current) {
+            startFreshGame(runProfileRef.current);
+          }
+        }
+      },
+      onRoomDeleted: () => {
+        mpStartedRef.current = false;
+        setMpRoom(null);
+        setMpPlayers([]);
+        setShowMultiplayerModal(false);
+      },
+      onPlayersChange: (players) => {
+        setMpPlayers(players);
+      },
+    });
+    return unsubscribe;
+  }, [mpRoom?.id, startFreshGame]);
 
   const persistRun = useCallback(
     async (
@@ -111,18 +176,26 @@ export default function App() {
     }
   }, [authUser?.id, game, persistRun, runProfile]);
 
-  const handleStartRun = (profile: RunProfile) => {
-    runSessionIdRef.current += 1;
+  const handleRoomJoined = (
+    room: MultiplayerRoom,
+    players: MultiplayerPlayer[],
+    profile: RunProfile,
+  ) => {
+    mpStartedRef.current = room.status === 'playing';
     setRunProfile(profile);
-    setShowSetupModal(false);
-    setGame(createInitialState(profile.industry));
-    setSelectedActions([]);
-    setActiveView('dashboard');
-    setSyncStatus('idle');
-    setSyncError(null);
-    decisionTimesRef.current = {};
-    hasSavedRunRef.current = false;
-    quarterStartRef.current = Date.now();
+    setMpRoom(room);
+    setMpPlayers(players);
+  };
+
+  const handleLeaveRoom = () => {
+    const activeRoom = mpRoom;
+    mpStartedRef.current = false;
+    setMpRoom(null);
+    setMpPlayers([]);
+    setShowMultiplayerModal(false);
+    if (activeRoom) {
+      void leaveRoom(activeRoom, localPlayerId);
+    }
   };
 
   const handleToggleAction = (id: ActionId) => {
@@ -156,9 +229,15 @@ export default function App() {
     if (nextState.phase === 'planning') {
       quarterStartRef.current = Date.now();
     }
+    if (mpRoom && mpRoom.status === 'playing') {
+      void syncPlayerProgress(mpRoom.id, localPlayerId, nextState);
+    }
   };
 
   const handleReset = () => {
+    if (mpRoom) {
+      handleLeaveRoom();
+    }
     runSessionIdRef.current += 1;
     setGame(createInitialState(runProfile?.industry ?? 'saas_ai'));
     setSelectedActions([]);
@@ -189,15 +268,21 @@ export default function App() {
   const isEventModalOpen =
     !showSetupModal &&
     !showAuthModal &&
+    !showMultiplayerModal &&
     game.phase === 'event' &&
     Boolean(game.activeEvent);
   const isEndgameModalOpen =
     !showAuthModal &&
+    !showMultiplayerModal &&
     game.phase === 'gameover' &&
     Boolean(game.endgame) &&
     activeView === 'dashboard';
   const hasBlockingModal =
-    showSetupModal || showAuthModal || isEventModalOpen || isEndgameModalOpen;
+    showSetupModal ||
+    showAuthModal ||
+    showMultiplayerModal ||
+    isEventModalOpen ||
+    isEndgameModalOpen;
 
   const runwayMonths = calculateRunwayMonths(
     game.cash,
@@ -234,7 +319,15 @@ export default function App() {
           industryName={industryName}
           activeView={activeView}
           authUser={authUser}
+          activeRoomCode={mpRoom?.room_code ?? null}
           onChangeView={setActiveView}
+          onOpenMultiplayer={() => {
+            if (mpRoom && mpRoom.status !== 'lobby') {
+              setActiveView('dashboard');
+            } else {
+              setShowMultiplayerModal(true);
+            }
+          }}
           onOpenAuth={() => setShowAuthModal(true)}
           onSignOut={handleSignOut}
           onReset={handleReset}
@@ -247,6 +340,15 @@ export default function App() {
             <RunHistoryView userId={authUser.id} />
           ) : (
             <>
+              {mpRoom && mpRoom.status !== 'lobby' && (
+                <LiveRoomPanel
+                  room={mpRoom}
+                  players={mpPlayers}
+                  localPlayerId={localPlayerId}
+                  onLeaveRoom={handleLeaveRoom}
+                />
+              )}
+
               {riskWarnings.length > 0 && game.phase !== 'gameover' && (
                 <div
                   role="status"
@@ -304,14 +406,35 @@ export default function App() {
         <RunSetupModal
           initialProfile={runProfile}
           authUser={authUser}
-          isInert={showAuthModal}
+          isInert={showAuthModal || showMultiplayerModal}
           onOpenAuth={() => setShowAuthModal(true)}
+          onOpenMultiplayer={() => {
+            if (mpRoom && mpRoom.status !== 'lobby') {
+              setActiveView('dashboard');
+            } else {
+              setShowMultiplayerModal(true);
+            }
+          }}
           onSignOut={handleSignOut}
-          onStart={handleStartRun}
+          onStart={startFreshGame}
         />
       )}
 
       {showAuthModal && <AuthModal onClose={() => setShowAuthModal(false)} />}
+
+      {showMultiplayerModal && (
+        <MultiplayerModal
+          playerId={localPlayerId}
+          userId={authUser?.id ?? null}
+          defaultFounderName={authUser?.displayName}
+          initialProfile={runProfile}
+          room={mpRoom}
+          players={mpPlayers}
+          onRoomJoined={handleRoomJoined}
+          onLeaveRoom={handleLeaveRoom}
+          onClose={() => setShowMultiplayerModal(false)}
+        />
+      )}
 
       {isEventModalOpen && game.activeEvent && (
         <EventModal
