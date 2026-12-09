@@ -17,6 +17,7 @@ export interface RunProfile {
 }
 
 export interface StartupRunInsert {
+  user_id: string | null;
   founder_name: string;
   company_name: string;
   industry: string;
@@ -28,6 +29,7 @@ export interface StartupRunInsert {
 
 export interface QuarterlyLogInsert {
   run_id: string;
+  user_id: string | null;
   founder_name: string;
   quarter_number: number;
   cash_balance: number;
@@ -45,6 +47,7 @@ export interface QuarterlyLogInsert {
 
 export interface LeaderboardEntry {
   id: string;
+  user_id?: string | null;
   founder_name: string;
   company_name: string;
   industry: string;
@@ -53,6 +56,23 @@ export interface LeaderboardEntry {
   final_valuation: number;
   founder_equity_pct: number;
   created_at: string;
+}
+
+export interface QuarterlyLogEntry {
+  id: string;
+  run_id: string;
+  quarter_number: number;
+  cash_balance: number;
+  revenue: number;
+  burn_rate: number;
+  product_score: number;
+  morale: number;
+  decisions_made: {
+    actions?: ActionId[];
+    event_choice?: string;
+  };
+  event_triggered: string;
+  decision_time_ms: number;
 }
 
 export type SaveRunResult =
@@ -66,6 +86,15 @@ export type FetchLeaderboardResult =
       reason: 'not_configured' | 'error';
       message?: string;
       data: LeaderboardEntry[];
+    };
+
+export type FetchQuarterlyLogsResult =
+  | { ok: true; data: QuarterlyLogEntry[] }
+  | {
+      ok: false;
+      reason: 'not_configured' | 'error';
+      message?: string;
+      data: QuarterlyLogEntry[];
     };
 
 function sanitizeText(value: string, maxLen: number, fallback: string): string {
@@ -86,6 +115,7 @@ export function mapEndingStatus(endgame: EndgameReport): EndingStatus {
 export function buildRunPayload(
   profile: RunProfile,
   game: GameState,
+  userId: string | null = null,
 ): StartupRunInsert {
   if (!game.endgame) {
     throw new Error('Cannot build run payload before endgame is reached.');
@@ -97,13 +127,19 @@ export function buildRunPayload(
     'SaaS / AI';
 
   return {
+    user_id: userId,
     founder_name: sanitizeText(profile.founderName, 80, 'Founder'),
     company_name: sanitizeText(profile.companyName, 80, 'Zero-to-Exit Startup'),
     industry: sanitizeText(industryName, 50, 'SaaS / AI'),
     quarters_survived: Math.max(1, Math.min(16, game.endgame.quartersSurvived)),
     ending_status: mapEndingStatus(game.endgame),
-    final_valuation: Math.max(0, Math.min(1_000_000_000_000, Math.round(game.endgame.valuation))),
-    founder_equity_pct: Number(Math.max(0, Math.min(100, game.equity)).toFixed(2)),
+    final_valuation: Math.max(
+      0,
+      Math.min(1_000_000_000_000, Math.round(game.endgame.valuation)),
+    ),
+    founder_equity_pct: Number(
+      Math.max(0, Math.min(100, game.equity)).toFixed(2),
+    ),
   };
 }
 
@@ -114,6 +150,7 @@ export function buildQuarterlyLogPayloads(
   profile: RunProfile,
   history: QuarterSnapshot[],
   decisionTimesMs: Record<number, number>,
+  userId: string | null = null,
 ): QuarterlyLogInsert[] {
   const founderName = sanitizeText(profile.founderName, 80, 'Founder');
 
@@ -128,6 +165,7 @@ export function buildQuarterlyLogPayloads(
 
       return {
         run_id: runId,
+        user_id: userId,
         founder_name: founderName,
         quarter_number: snap.quarter,
         cash_balance: Math.round(snap.cash),
@@ -149,6 +187,7 @@ export async function saveCompletedRun(
   profile: RunProfile,
   game: GameState,
   decisionTimesMs: Record<number, number>,
+  userId: string | null = null,
 ): Promise<SaveRunResult> {
   if (!isSupabaseConfigured || !supabase) {
     return { ok: false, reason: 'not_configured' };
@@ -162,12 +201,13 @@ export async function saveCompletedRun(
   }
 
   try {
-    const runPayload = buildRunPayload(profile, game);
+    const runPayload = buildRunPayload(profile, game, userId);
     const logPayloads = buildQuarterlyLogPayloads(
       'pending-tx',
       profile,
       game.history,
       decisionTimesMs,
+      userId,
     ).map(({ run_id: _unused, ...rest }) => rest);
 
     const { data: runId, error } = await supabase.rpc('submit_completed_run', {
@@ -208,7 +248,7 @@ export async function fetchLeaderboard(
     const { data, error } = await supabase
       .from('startup_runs')
       .select(
-        'id, founder_name, company_name, industry, quarters_survived, ending_status, final_valuation, founder_equity_pct, created_at',
+        'id, user_id, founder_name, company_name, industry, quarters_survived, ending_status, final_valuation, founder_equity_pct, created_at',
       )
       .order('final_valuation', { ascending: false })
       .order('created_at', { ascending: false })
@@ -229,6 +269,84 @@ export async function fetchLeaderboard(
       ok: false,
       reason: 'error',
       message: err instanceof Error ? err.message : 'Lỗi tải bảng xếp hạng.',
+      data: [],
+    };
+  }
+}
+
+export async function fetchUserRuns(
+  userId: string,
+  limit = 30,
+): Promise<FetchLeaderboardResult> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: false, reason: 'not_configured', data: [] };
+  }
+
+  const safeLimit = Number.isFinite(limit)
+    ? Math.max(1, Math.min(100, Math.round(limit)))
+    : 30;
+
+  try {
+    const { data, error } = await supabase
+      .from('startup_runs')
+      .select(
+        'id, user_id, founder_name, company_name, industry, quarters_survived, ending_status, final_valuation, founder_equity_pct, created_at',
+      )
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(safeLimit);
+
+    if (error) {
+      return {
+        ok: false,
+        reason: 'error',
+        message: error.message,
+        data: [],
+      };
+    }
+
+    return { ok: true, data: (data ?? []) as LeaderboardEntry[] };
+  } catch (err) {
+    return {
+      ok: false,
+      reason: 'error',
+      message: err instanceof Error ? err.message : 'Lỗi tải lịch sử ván chơi.',
+      data: [],
+    };
+  }
+}
+
+export async function fetchRunQuarterlyLogs(
+  runId: string,
+): Promise<FetchQuarterlyLogsResult> {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: false, reason: 'not_configured', data: [] };
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('quarterly_logs')
+      .select(
+        'id, run_id, quarter_number, cash_balance, revenue, burn_rate, product_score, morale, decisions_made, event_triggered, decision_time_ms',
+      )
+      .eq('run_id', runId)
+      .order('quarter_number', { ascending: true });
+
+    if (error) {
+      return {
+        ok: false,
+        reason: 'error',
+        message: error.message,
+        data: [],
+      };
+    }
+
+    return { ok: true, data: (data ?? []) as QuarterlyLogEntry[] };
+  } catch (err) {
+    return {
+      ok: false,
+      reason: 'error',
+      message: err instanceof Error ? err.message : 'Lỗi tải chi tiết các quý.',
       data: [],
     };
   }

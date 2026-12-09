@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { ActionDeck } from './components/ActionDeck';
+import { AuthModal } from './components/AuthModal';
 import { EndgameModal, type SyncStatus } from './components/EndgameModal';
 import { EventModal } from './components/EventModal';
 import { FinancialChart } from './components/FinancialChart';
-import { HeaderBar } from './components/HeaderBar';
+import { HeaderBar, type ActiveView } from './components/HeaderBar';
 import { KpiGrid } from './components/KpiGrid';
 import { LeaderboardView } from './components/LeaderboardView';
 import { QuarterLog } from './components/QuarterLog';
+import { RunHistoryView } from './components/RunHistoryView';
 import { RunSetupModal } from './components/RunSetupModal';
 import { getAvailableActions } from './engine/actions';
 import { INDUSTRIES } from './engine/constants';
@@ -18,6 +20,12 @@ import {
   submitQuarterActions,
 } from './engine/simulation';
 import type { ActionId, GameState } from './engine/types';
+import {
+  getCurrentAuthUser,
+  signOut,
+  subscribeAuthState,
+  type AuthUser,
+} from './services/auth';
 import { saveCompletedRun, type RunProfile } from './services/telemetry';
 
 export default function App() {
@@ -25,9 +33,9 @@ export default function App() {
   const [selectedActions, setSelectedActions] = useState<ActionId[]>([]);
   const [runProfile, setRunProfile] = useState<RunProfile | null>(null);
   const [showSetupModal, setShowSetupModal] = useState(true);
-  const [activeView, setActiveView] = useState<'dashboard' | 'leaderboard'>(
-    'dashboard',
-  );
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [activeView, setActiveView] = useState<ActiveView>('dashboard');
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
   const [syncError, setSyncError] = useState<string | null>(null);
 
@@ -38,14 +46,39 @@ export default function App() {
 
   const availableActions = getAvailableActions(game);
 
+  useEffect(() => {
+    let mounted = true;
+    let hasAuthEvent = false;
+    void getCurrentAuthUser().then((user) => {
+      if (mounted && !hasAuthEvent) setAuthUser(user);
+    });
+    const unsubscribe = subscribeAuthState((user) => {
+      hasAuthEvent = true;
+      setAuthUser(user);
+      if (!user) {
+        setActiveView((prev) => (prev === 'history' ? 'dashboard' : prev));
+      }
+    });
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, []);
+
   const persistRun = useCallback(
-    async (profile: RunProfile, finishedGame: GameState, sessionId: number) => {
+    async (
+      profile: RunProfile,
+      finishedGame: GameState,
+      sessionId: number,
+      userId: string | null,
+    ) => {
       setSyncStatus('saving');
       setSyncError(null);
       const res = await saveCompletedRun(
         profile,
         finishedGame,
         decisionTimesRef.current,
+        userId,
       );
       if (runSessionIdRef.current !== sessionId) return;
 
@@ -69,9 +102,14 @@ export default function App() {
       !hasSavedRunRef.current
     ) {
       hasSavedRunRef.current = true;
-      void persistRun(runProfile, game, runSessionIdRef.current);
+      void persistRun(
+        runProfile,
+        game,
+        runSessionIdRef.current,
+        authUser?.id ?? null,
+      );
     }
-  }, [game, persistRun, runProfile]);
+  }, [authUser?.id, game, persistRun, runProfile]);
 
   const handleStartRun = (profile: RunProfile) => {
     runSessionIdRef.current += 1;
@@ -133,17 +171,33 @@ export default function App() {
 
   const handleRetrySync = () => {
     if (!runProfile || game.phase !== 'gameover') return;
-    void persistRun(runProfile, game, runSessionIdRef.current);
+    void persistRun(
+      runProfile,
+      game,
+      runSessionIdRef.current,
+      authUser?.id ?? null,
+    );
+  };
+
+  const handleSignOut = () => {
+    void signOut().then(() => {
+      setAuthUser(null);
+      setActiveView((prev) => (prev === 'history' ? 'dashboard' : prev));
+    });
   };
 
   const isEventModalOpen =
-    !showSetupModal && game.phase === 'event' && Boolean(game.activeEvent);
+    !showSetupModal &&
+    !showAuthModal &&
+    game.phase === 'event' &&
+    Boolean(game.activeEvent);
   const isEndgameModalOpen =
+    !showAuthModal &&
     game.phase === 'gameover' &&
     Boolean(game.endgame) &&
     activeView === 'dashboard';
   const hasBlockingModal =
-    showSetupModal || isEventModalOpen || isEndgameModalOpen;
+    showSetupModal || showAuthModal || isEventModalOpen || isEndgameModalOpen;
 
   const runwayMonths = calculateRunwayMonths(
     game.cash,
@@ -179,13 +233,18 @@ export default function App() {
           companyName={runProfile?.companyName ?? 'NovaFlow AI'}
           industryName={industryName}
           activeView={activeView}
+          authUser={authUser}
           onChangeView={setActiveView}
+          onOpenAuth={() => setShowAuthModal(true)}
+          onSignOut={handleSignOut}
           onReset={handleReset}
         />
 
         <main className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6">
           {activeView === 'leaderboard' ? (
             <LeaderboardView />
+          ) : activeView === 'history' && authUser ? (
+            <RunHistoryView userId={authUser.id} />
           ) : (
             <>
               {riskWarnings.length > 0 && game.phase !== 'gameover' && (
@@ -242,8 +301,17 @@ export default function App() {
       </div>
 
       {showSetupModal && (
-        <RunSetupModal initialProfile={runProfile} onStart={handleStartRun} />
+        <RunSetupModal
+          initialProfile={runProfile}
+          authUser={authUser}
+          isInert={showAuthModal}
+          onOpenAuth={() => setShowAuthModal(true)}
+          onSignOut={handleSignOut}
+          onStart={handleStartRun}
+        />
       )}
+
+      {showAuthModal && <AuthModal onClose={() => setShowAuthModal(false)} />}
 
       {isEventModalOpen && game.activeEvent && (
         <EventModal

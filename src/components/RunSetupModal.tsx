@@ -1,18 +1,30 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Check, Rocket } from 'lucide-react';
+import { Check, LogIn, LogOut, Rocket, User } from 'lucide-react';
 import { INDUSTRY_LIST } from '../engine/constants';
 import { formatCurrency } from '../engine/simulation';
 import type { IndustryId } from '../engine/types';
+import type { AuthUser } from '../services/auth';
 import type { RunProfile } from '../services/telemetry';
 
 interface RunSetupModalProps {
   initialProfile: RunProfile | null;
+  authUser: AuthUser | null;
+  isInert?: boolean;
+  onOpenAuth: () => void;
+  onSignOut: () => void;
   onStart: (profile: RunProfile) => void;
 }
 
-export function RunSetupModal({ initialProfile, onStart }: RunSetupModalProps) {
+export function RunSetupModal({
+  initialProfile,
+  authUser,
+  isInert = false,
+  onOpenAuth,
+  onSignOut,
+  onStart,
+}: RunSetupModalProps) {
   const [founderName, setFounderName] = useState(
-    initialProfile?.founderName ?? 'Founder',
+    initialProfile?.founderName ?? authUser?.displayName ?? 'Founder',
   );
   const [companyName, setCompanyName] = useState(
     initialProfile?.companyName ?? 'NovaFlow AI',
@@ -22,6 +34,17 @@ export function RunSetupModal({ initialProfile, onStart }: RunSetupModalProps) {
   );
   const [error, setError] = useState<string | null>(null);
   const founderInputRef = useRef<HTMLInputElement>(null);
+  const hasEditedFounderRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (
+      !initialProfile &&
+      !hasEditedFounderRef.current &&
+      authUser?.displayName
+    ) {
+      setFounderName(authUser.displayName);
+    }
+  }, [authUser?.displayName, initialProfile]);
 
   useEffect(() => {
     founderInputRef.current?.focus();
@@ -52,6 +75,7 @@ export function RunSetupModal({ initialProfile, onStart }: RunSetupModalProps) {
 
   return (
     <div
+      inert={isInert || undefined}
       className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/85 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
@@ -61,7 +85,50 @@ export function RunSetupModal({ initialProfile, onStart }: RunSetupModalProps) {
         onSubmit={handleSubmit}
         className="my-auto w-full max-w-2xl rounded-xl border border-slate-700/80 bg-slate-900 p-5 sm:p-6"
       >
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/90 px-3.5 py-2.5 text-xs">
+          {authUser ? (
+            <>
+              <div className="flex items-center gap-2 text-emerald-300">
+                <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  Đang đăng nhập:{' '}
+                  <strong className="font-semibold text-zinc-100">
+                    {authUser.displayName}
+                  </strong>
+                  {authUser.email ? (
+                    <span className="ml-1.5 text-slate-400">
+                      ({authUser.email})
+                    </span>
+                  ) : null}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-300 transition-colors hover:bg-slate-700 hover:text-zinc-100"
+              >
+                <LogOut className="h-3 w-3" aria-hidden="true" />
+                <span>Đăng xuất</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="text-slate-400">
+                Chế độ Khách (Guest) — kết quả chỉ lên Bảng xếp hạng chung.
+              </span>
+              <button
+                type="button"
+                onClick={onOpenAuth}
+                className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300 transition-colors hover:bg-emerald-500/20"
+              >
+                <LogIn className="h-3 w-3" aria-hidden="true" />
+                <span>Đăng nhập để lưu lịch sử ván chơi</span>
+              </button>
+            </>
+          )}
+        </div>
+
+        <div className="mt-4 flex items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
             <Rocket className="h-5 w-5" aria-hidden="true" />
           </div>
@@ -92,7 +159,10 @@ export function RunSetupModal({ initialProfile, onStart }: RunSetupModalProps) {
               type="text"
               maxLength={80}
               value={founderName}
-              onChange={(e) => setFounderName(e.target.value)}
+              onChange={(e) => {
+                hasEditedFounderRef.current = true;
+                setFounderName(e.target.value);
+              }}
               placeholder="Ví dụ: Minh Nguyễn"
               className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
             />

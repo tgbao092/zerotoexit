@@ -1,10 +1,11 @@
--- Zero-to-Exit Supabase Schema, Atomic RPC & RLS Policies
+-- Zero-to-Exit Supabase Schema, Atomic RPC & User Ownership
 -- Paste and run in Supabase SQL Editor.
 
 create extension if not exists pgcrypto;
 
 create table if not exists public.startup_runs (
   id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users (id) on delete set null,
   founder_name text not null check (char_length(trim(founder_name)) between 1 and 80),
   company_name text not null check (char_length(trim(company_name)) between 1 and 80),
   industry text not null check (char_length(trim(industry)) between 1 and 50),
@@ -18,6 +19,7 @@ create table if not exists public.startup_runs (
 create table if not exists public.quarterly_logs (
   id uuid primary key default gen_random_uuid(),
   run_id uuid not null references public.startup_runs (id) on delete cascade,
+  user_id uuid references auth.users (id) on delete set null,
   founder_name text not null check (char_length(trim(founder_name)) between 1 and 80),
   quarter_number integer not null check (quarter_number between 1 and 16),
   cash_balance bigint not null,
@@ -35,13 +37,28 @@ create table if not exists public.quarterly_logs (
   unique (run_id, quarter_number)
 );
 
+-- Idempotent column upgrades for existing deployments
+alter table public.startup_runs
+  add column if not exists user_id uuid references auth.users (id) on delete set null;
+
+alter table public.quarterly_logs
+  add column if not exists user_id uuid references auth.users (id) on delete set null;
+
 create index if not exists idx_startup_runs_leaderboard
   on public.startup_runs (final_valuation desc, created_at desc);
+
+create index if not exists idx_startup_runs_user_id
+  on public.startup_runs (user_id, created_at desc);
 
 create index if not exists idx_quarterly_logs_run_id
   on public.quarterly_logs (run_id, quarter_number);
 
--- Atomic RPC: inserts startup_runs + quarterly_logs in a single transaction
+create index if not exists idx_quarterly_logs_user_id
+  on public.quarterly_logs (user_id, run_id, quarter_number);
+
+-- Atomic RPC: inserts startup_runs + quarterly_logs in a single transaction.
+-- Server-side derives effective_user_id from auth.uid() so authenticated callers
+-- cannot spoof another user's ID, while anon guests store user_id = null.
 create or replace function public.submit_completed_run(
   run_data jsonb,
   logs_data jsonb
@@ -54,13 +71,21 @@ as $$
 declare
   new_run_id uuid;
   logs_count integer;
+  effective_user_id uuid := auth.uid();
+  claimed_user_id text := nullif(trim(coalesce(run_data->>'user_id', '')), '');
 begin
   logs_count := jsonb_array_length(coalesce(logs_data, '[]'::jsonb));
   if logs_count is null or logs_count < 1 or logs_count > 16 then
     raise exception 'logs_data must contain between 1 and 16 quarters';
   end if;
 
+  if effective_user_id is not null and claimed_user_id is not null
+     and claimed_user_id <> effective_user_id::text then
+    raise exception 'user_id mismatch with authenticated session';
+  end if;
+
   insert into public.startup_runs (
+    user_id,
     founder_name,
     company_name,
     industry,
@@ -70,6 +95,7 @@ begin
     founder_equity_pct
   )
   values (
+    effective_user_id,
     run_data->>'founder_name',
     run_data->>'company_name',
     run_data->>'industry',
@@ -82,6 +108,7 @@ begin
 
   insert into public.quarterly_logs (
     run_id,
+    user_id,
     founder_name,
     quarter_number,
     cash_balance,
@@ -95,6 +122,7 @@ begin
   )
   select
     new_run_id,
+    effective_user_id,
     log_item->>'founder_name',
     (log_item->>'quarter_number')::integer,
     (log_item->>'cash_balance')::bigint,

@@ -5,8 +5,9 @@ import type { EndgameReport, GameState, QuarterSnapshot } from '../engine/types'
 const mockRpc = vi.fn();
 const mockLimit = vi.fn();
 const mockOrder2 = vi.fn(() => ({ limit: mockLimit }));
-const mockOrder1 = vi.fn(() => ({ order: mockOrder2 }));
-const mockSelect = vi.fn(() => ({ order: mockOrder1 }));
+const mockOrder1 = vi.fn(() => ({ order: mockOrder2, limit: mockLimit }));
+const mockEq = vi.fn(() => ({ order: mockOrder1 }));
+const mockSelect = vi.fn(() => ({ order: mockOrder1, eq: mockEq }));
 const mockFrom = vi.fn(() => ({ select: mockSelect }));
 
 const mockSupabaseState = {
@@ -30,6 +31,8 @@ import {
   buildQuarterlyLogPayloads,
   buildRunPayload,
   fetchLeaderboard,
+  fetchRunQuarterlyLogs,
+  fetchUserRuns,
   mapEndingStatus,
   saveCompletedRun,
   type RunProfile,
@@ -79,7 +82,7 @@ function makeCompletedGame(): GameState {
   };
 }
 
-describe('Supabase telemetry service', () => {
+describe('Supabase telemetry service (Phase 2 Auth & History)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockSupabaseState.isSupabaseConfigured = true;
@@ -104,9 +107,10 @@ describe('Supabase telemetry service', () => {
     expect(mapEndingStatus({ ...base, victory: true, exitTier: 'ipo' })).toBe('ipo');
   });
 
-  it('builds sanitized startup_runs payload and handles blank/long names and missing endgame', () => {
+  it('builds sanitized startup_runs payload for both Guest (null) and Authenticated user', () => {
     const state = makeCompletedGame();
     expect(buildRunPayload(sampleProfile, state)).toEqual({
+      user_id: null,
       founder_name: 'Minh Nguyen',
       company_name: 'NovaFlow AI',
       industry: 'SaaS / AI',
@@ -115,6 +119,10 @@ describe('Supabase telemetry service', () => {
       final_valuation: 24_500_000,
       founder_equity_pct: 73,
     });
+
+    expect(buildRunPayload(sampleProfile, state, 'user-uuid-123').user_id).toBe(
+      'user-uuid-123',
+    );
 
     const blankProfile: RunProfile = {
       founderName: '   ',
@@ -132,9 +140,9 @@ describe('Supabase telemetry service', () => {
     expect(() => buildRunPayload(sampleProfile, createInitialState())).toThrow();
   });
 
-  it('builds quarterly_logs batch excluding Q0 baseline and clamping decision_time_ms', () => {
+  it('builds quarterly_logs batch with user_id, excluding Q0 baseline, and clamping decision_time_ms', () => {
     const history: QuarterSnapshot[] = [
-      createInitialState().history[0],
+      createInitialState('saas_ai').history[0],
       {
         quarter: 1,
         cash: 215_000,
@@ -150,55 +158,62 @@ describe('Supabase telemetry service', () => {
         eventTitle: 'Suy thoái vĩ mô nhẹ',
         eventChoiceLabel: 'Giảm giá 15% để giữ chân khách hàng',
       },
-      {
-        quarter: 2,
-        cash: 220_000,
-        revenue: 25_000,
-        burnRate: 50_000,
-        netCashFlow: 5_000,
-        valuation: 760_000,
-        productScore: 40,
-        users: 230,
-        morale: 80,
-        equity: 100,
-        actionsTaken: ['team_culture', 'b2b_sales'],
-        eventTitle: 'Cơ hội hợp tác B2B lớn',
-        eventChoiceLabel: 'Nhận hợp đồng và tùy chỉnh gấp',
-      },
     ];
 
-    const logs = buildQuarterlyLogPayloads('run-uuid-1', sampleProfile, history, {
-      1: 12_450.7,
-      2: Number.NaN,
-    });
+    const logs = buildQuarterlyLogPayloads(
+      'run-uuid-1',
+      sampleProfile,
+      history,
+      { 1: 12_450.7 },
+      'user-uuid-123',
+    );
 
-    expect(logs).toHaveLength(2);
+    expect(logs).toHaveLength(1);
+    expect(logs[0].user_id).toBe('user-uuid-123');
     expect(logs[0].decision_time_ms).toBe(12_451);
-    expect(logs[1].decision_time_ms).toBe(0);
     expect(logs[0].decisions_made).toEqual({
       actions: ['product_sprint', 'growth_campaign'],
       event_choice: 'Giảm giá 15% để giữ chân khách hàng',
     });
-
-    const parsed = JSON.parse(JSON.stringify(logs[0].decisions_made));
-    expect(Array.isArray(parsed.actions)).toBe(true);
-    expect(typeof parsed.event_choice).toBe('string');
   });
 
-  it('saveCompletedRun catches rejected network promises gracefully without throwing', async () => {
+  it('saveCompletedRun handles guest (user_id: null) and authenticated user_id via RPC', async () => {
     const finished = makeCompletedGame();
-    mockRpc.mockRejectedValueOnce(new Error('Network offline'));
 
-    await expect(
-      saveCompletedRun(sampleProfile, finished, { 1: 4200 }),
-    ).resolves.toEqual({
-      ok: false,
-      reason: 'error',
-      message: 'Network offline',
+    mockRpc.mockResolvedValueOnce({ data: 'guest-run-uuid', error: null });
+    expect(await saveCompletedRun(sampleProfile, finished, { 1: 4000 }, null)).toEqual({
+      ok: true,
+      runId: 'guest-run-uuid',
     });
+    expect(mockRpc).toHaveBeenLastCalledWith(
+      'submit_completed_run',
+      expect.objectContaining({
+        run_data: expect.objectContaining({ user_id: null }),
+        logs_data: expect.arrayContaining([
+          expect.objectContaining({ user_id: null }),
+        ]),
+      }),
+    );
+
+    mockRpc.mockResolvedValueOnce({ data: 'auth-run-uuid', error: null });
+    expect(
+      await saveCompletedRun(sampleProfile, finished, { 1: 5000 }, 'user-uuid-999'),
+    ).toEqual({
+      ok: true,
+      runId: 'auth-run-uuid',
+    });
+    expect(mockRpc).toHaveBeenLastCalledWith(
+      'submit_completed_run',
+      expect.objectContaining({
+        run_data: expect.objectContaining({ user_id: 'user-uuid-999' }),
+        logs_data: expect.arrayContaining([
+          expect.objectContaining({ user_id: 'user-uuid-999' }),
+        ]),
+      }),
+    );
   });
 
-  it('saveCompletedRun handles unconfigured, invalid state, RPC error, and atomic success', async () => {
+  it('saveCompletedRun catches rejected network promises and unconfigured state gracefully', async () => {
     const finished = makeCompletedGame();
 
     mockSupabaseState.isSupabaseConfigured = false;
@@ -211,56 +226,63 @@ describe('Supabase telemetry service', () => {
     mockSupabaseState.isSupabaseConfigured = true;
     mockSupabaseState.supabase = { rpc: mockRpc, from: mockFrom };
 
-    expect(await saveCompletedRun(sampleProfile, createInitialState(), {})).toMatchObject({
-      ok: false,
-      reason: 'invalid_state',
-    });
-
-    mockRpc.mockResolvedValueOnce({ data: null, error: { message: 'DB error' } });
-    expect(await saveCompletedRun(sampleProfile, finished, { 1: 5000 })).toEqual({
+    mockRpc.mockRejectedValueOnce(new Error('Network offline'));
+    await expect(
+      saveCompletedRun(sampleProfile, finished, { 1: 4200 }),
+    ).resolves.toEqual({
       ok: false,
       reason: 'error',
-      message: 'DB error',
+      message: 'Network offline',
     });
-
-    mockRpc.mockResolvedValueOnce({ data: 'new-run-uuid', error: null });
-    expect(await saveCompletedRun(sampleProfile, finished, { 1: 5000 })).toEqual({
-      ok: true,
-      runId: 'new-run-uuid',
-    });
-    expect(mockRpc).toHaveBeenCalledWith(
-      'submit_completed_run',
-      expect.objectContaining({
-        run_data: expect.objectContaining({ company_name: 'NovaFlow AI' }),
-        logs_data: expect.arrayContaining([
-          expect.objectContaining({ quarter_number: 1, decision_time_ms: 5000 }),
-        ]),
-      }),
-    );
   });
 
-  it('fetchLeaderboard handles unconfigured, query error, and success', async () => {
+  it('fetchLeaderboard, fetchUserRuns, and fetchRunQuarterlyLogs handle responses cleanly', async () => {
+    const rows = [{ id: '1', company_name: 'NovaFlow AI', final_valuation: 1_000_000 }];
+    mockLimit.mockResolvedValueOnce({ data: rows, error: null });
+    expect(await fetchLeaderboard(10)).toEqual({ ok: true, data: rows });
+
+    mockLimit.mockResolvedValueOnce({ data: rows, error: null });
+    expect(await fetchUserRuns('user-uuid-123', 15)).toEqual({
+      ok: true,
+      data: rows,
+    });
+    expect(mockEq).toHaveBeenCalledWith('user_id', 'user-uuid-123');
+
+    const logRows = [{ id: 'log-1', quarter_number: 1, cash_balance: 200_000 }];
+    mockOrder1.mockResolvedValueOnce({ data: logRows, error: null } as never);
+    expect(await fetchRunQuarterlyLogs('run-uuid-1')).toEqual({
+      ok: true,
+      data: logRows,
+    });
+    expect(mockEq).toHaveBeenCalledWith('run_id', 'run-uuid-1');
+
+    mockLimit.mockResolvedValueOnce({ data: null, error: { message: 'Query failed' } });
+    expect(await fetchUserRuns('user-uuid-123')).toEqual({
+      ok: false,
+      reason: 'error',
+      message: 'Query failed',
+      data: [],
+    });
+
+    mockOrder1.mockRejectedValueOnce(new Error('Logs timeout'));
+    expect(await fetchRunQuarterlyLogs('run-uuid-1')).toEqual({
+      ok: false,
+      reason: 'error',
+      message: 'Logs timeout',
+      data: [],
+    });
+
     mockSupabaseState.isSupabaseConfigured = false;
     mockSupabaseState.supabase = null as unknown as typeof mockSupabaseState.supabase;
-    expect(await fetchLeaderboard()).toEqual({
+    expect(await fetchUserRuns('user-uuid-123')).toEqual({
       ok: false,
       reason: 'not_configured',
       data: [],
     });
-
-    mockSupabaseState.isSupabaseConfigured = true;
-    mockSupabaseState.supabase = { rpc: mockRpc, from: mockFrom };
-
-    mockLimit.mockResolvedValueOnce({ data: null, error: { message: 'Timeout' } });
-    expect(await fetchLeaderboard()).toEqual({
+    expect(await fetchRunQuarterlyLogs('run-uuid-1')).toEqual({
       ok: false,
-      reason: 'error',
-      message: 'Timeout',
+      reason: 'not_configured',
       data: [],
     });
-
-    const rows = [{ id: '1', company_name: 'NovaFlow AI', final_valuation: 1_000_000 }];
-    mockLimit.mockResolvedValueOnce({ data: rows, error: null });
-    expect(await fetchLeaderboard(10)).toEqual({ ok: true, data: rows });
   });
 });

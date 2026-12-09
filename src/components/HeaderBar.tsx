@@ -1,14 +1,21 @@
 import {
   AlertTriangle,
   Clock,
+  History,
   LayoutDashboard,
+  LogIn,
+  LogOut,
   PieChart,
   RotateCcw,
   ShieldCheck,
   TrendingUp,
   Trophy,
+  User,
 } from 'lucide-react';
 import { calculateRunwayMonths, formatCurrency } from '../engine/simulation';
+import type { AuthUser } from '../services/auth';
+
+export type ActiveView = 'dashboard' | 'leaderboard' | 'history';
 
 interface HeaderBarProps {
   quarter: number;
@@ -20,8 +27,11 @@ interface HeaderBarProps {
   equity: number;
   companyName: string;
   industryName: string;
-  activeView: 'dashboard' | 'leaderboard';
-  onChangeView: (view: 'dashboard' | 'leaderboard') => void;
+  activeView: ActiveView;
+  authUser: AuthUser | null;
+  onChangeView: (view: ActiveView) => void;
+  onOpenAuth: () => void;
+  onSignOut: () => void;
   onReset: () => void;
 }
 
@@ -36,7 +46,10 @@ export function HeaderBar({
   companyName,
   industryName,
   activeView,
+  authUser,
   onChangeView,
+  onOpenAuth,
+  onSignOut,
   onReset,
 }: HeaderBarProps) {
   const runway = calculateRunwayMonths(cash, revenue, burnRate);
@@ -76,7 +89,7 @@ export function HeaderBar({
 
   return (
     <header className="border-b border-slate-800/90 bg-slate-900/85 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-3.5 sm:px-6 xl:flex-row xl:items-center xl:justify-between">
+      <div className="mx-auto flex max-w-7xl flex-col gap-3.5 px-4 py-3.5 sm:px-6 xl:flex-row xl:items-center xl:justify-between">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
             <TrendingUp className="h-5 w-5" aria-hidden="true" />
@@ -130,6 +143,21 @@ export function HeaderBar({
               <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Bảng xếp hạng</span>
             </button>
+            {authUser && (
+              <button
+                type="button"
+                aria-current={activeView === 'history' ? 'page' : undefined}
+                onClick={() => onChangeView('history')}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  activeView === 'history'
+                    ? 'bg-slate-800 text-zinc-100'
+                    : 'text-slate-400 hover:text-zinc-200'
+                }`}
+              >
+                <History className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Lịch sử ván chơi</span>
+              </button>
+            )}
           </nav>
 
           <div className="flex items-center gap-2.5 rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5">
@@ -193,6 +221,36 @@ export function HeaderBar({
               </div>
             </div>
           </div>
+
+          {authUser ? (
+            <div className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs">
+              <User className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+              <span
+                className="max-w-28 truncate font-medium text-zinc-200"
+                title={authUser.email ?? authUser.displayName}
+              >
+                {authUser.displayName}
+              </span>
+              <button
+                type="button"
+                onClick={onSignOut}
+                aria-label="Đăng xuất"
+                className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-300 transition-colors hover:bg-slate-700 hover:text-zinc-100"
+              >
+                <LogOut className="h-3 w-3" aria-hidden="true" />
+                <span>Đăng xuất</span>
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-300 transition-colors hover:bg-emerald-500/20"
+            >
+              <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Đăng nhập / Đăng ký</span>
+            </button>
+          )}
 
           <button
             type="button"
