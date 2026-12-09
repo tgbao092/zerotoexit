@@ -1,0 +1,117 @@
+-- Zero-to-Exit Supabase Schema, Atomic RPC & RLS Policies
+-- Paste and run in Supabase SQL Editor.
+
+create extension if not exists pgcrypto;
+
+create table if not exists public.startup_runs (
+  id uuid primary key default gen_random_uuid(),
+  founder_name text not null check (char_length(trim(founder_name)) between 1 and 80),
+  company_name text not null check (char_length(trim(company_name)) between 1 and 80),
+  industry text not null check (char_length(trim(industry)) between 1 and 50),
+  quarters_survived integer not null check (quarters_survived between 1 and 16),
+  ending_status text not null check (ending_status in ('bankrupt', 'burnout', 'sme', 'acquired', 'ipo')),
+  final_valuation bigint not null check (final_valuation >= 0 and final_valuation <= 1000000000000),
+  founder_equity_pct numeric(5, 2) not null check (founder_equity_pct >= 0 and founder_equity_pct <= 100),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.quarterly_logs (
+  id uuid primary key default gen_random_uuid(),
+  run_id uuid not null references public.startup_runs (id) on delete cascade,
+  founder_name text not null check (char_length(trim(founder_name)) between 1 and 80),
+  quarter_number integer not null check (quarter_number between 1 and 16),
+  cash_balance bigint not null,
+  revenue bigint not null check (revenue >= 0),
+  burn_rate bigint not null check (burn_rate >= 0),
+  product_score integer not null check (product_score between 0 and 100),
+  morale integer not null check (morale between 0 and 100),
+  decisions_made jsonb not null check (
+    jsonb_typeof(decisions_made) = 'object'
+    and octet_length(decisions_made::text) <= 4096
+  ),
+  event_triggered text not null check (char_length(event_triggered) <= 200),
+  decision_time_ms integer not null check (decision_time_ms >= 0),
+  created_at timestamptz not null default now(),
+  unique (run_id, quarter_number)
+);
+
+create index if not exists idx_startup_runs_leaderboard
+  on public.startup_runs (final_valuation desc, created_at desc);
+
+create index if not exists idx_quarterly_logs_run_id
+  on public.quarterly_logs (run_id, quarter_number);
+
+-- Atomic RPC: inserts startup_runs + quarterly_logs in a single transaction
+create or replace function public.submit_completed_run(
+  run_data jsonb,
+  logs_data jsonb
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  new_run_id uuid;
+  logs_count integer;
+begin
+  logs_count := jsonb_array_length(coalesce(logs_data, '[]'::jsonb));
+  if logs_count is null or logs_count < 1 or logs_count > 16 then
+    raise exception 'logs_data must contain between 1 and 16 quarters';
+  end if;
+
+  insert into public.startup_runs (
+    founder_name,
+    company_name,
+    industry,
+    quarters_survived,
+    ending_status,
+    final_valuation,
+    founder_equity_pct
+  )
+  values (
+    run_data->>'founder_name',
+    run_data->>'company_name',
+    run_data->>'industry',
+    (run_data->>'quarters_survived')::integer,
+    run_data->>'ending_status',
+    (run_data->>'final_valuation')::bigint,
+    (run_data->>'founder_equity_pct')::numeric(5, 2)
+  )
+  returning id into new_run_id;
+
+  insert into public.quarterly_logs (
+    run_id,
+    founder_name,
+    quarter_number,
+    cash_balance,
+    revenue,
+    burn_rate,
+    product_score,
+    morale,
+    decisions_made,
+    event_triggered,
+    decision_time_ms
+  )
+  select
+    new_run_id,
+    log_item->>'founder_name',
+    (log_item->>'quarter_number')::integer,
+    (log_item->>'cash_balance')::bigint,
+    (log_item->>'revenue')::bigint,
+    (log_item->>'burn_rate')::bigint,
+    (log_item->>'product_score')::integer,
+    (log_item->>'morale')::integer,
+    log_item->'decisions_made',
+    log_item->>'event_triggered',
+    (log_item->>'decision_time_ms')::integer
+  from jsonb_array_elements(coalesce(logs_data, '[]'::jsonb)) as log_item;
+
+  return new_run_id;
+end;
+$$;
+
+grant execute on function public.submit_completed_run(jsonb, jsonb) to anon, authenticated;
+
+-- Note: Run supabase_security.sql right after this file to enable RLS,
+-- grant SELECT/INSERT to anon & authenticated, and revoke UPDATE/DELETE.

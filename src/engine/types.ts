@@ -1,0 +1,132 @@
+export type ActionId =
+  | 'product_sprint'
+  | 'growth_campaign'
+  | 'ops_optimization'
+  | 'team_culture'
+  | 'b2b_sales'
+  | 'fundraise';
+
+export type GamePhase = 'planning' | 'event' | 'gameover';
+
+export type ExitTier = 'ipo' | 'acquisition' | 'sme';
+
+export type FailureReason = 'bankruptcy' | 'burnout';
+
+export interface FundingRoundConfig {
+  level: number;
+  name: string;
+  cashGain: number;
+  equityDilution: number;
+  baseBurnIncrease: number;
+  moraleBonus: number;
+  requirementText: string;
+  isUnlocked: (state: GameState) => boolean;
+}
+
+export interface ActionDefinition {
+  id: ActionId;
+  title: string;
+  subtitle: string;
+  description: string;
+  oneTimeCost: number;
+  tags: string[];
+}
+
+export interface ActionAvailability {
+  definition: ActionDefinition;
+  available: boolean;
+  reason?: string;
+  dynamicCost: number;
+  dynamicTags: string[];
+}
+
+export interface EventChoiceEffect {
+  cashDelta?: number;
+  revenueMultiplier?: number;
+  burnDelta?: number;
+  baseBurnDelta?: number;
+  productDelta?: number;
+  usersMultiplier?: number;
+  usersDelta?: number;
+  moraleDelta?: number;
+  arpuMultiplier?: number;
+}
+
+export interface EventChoice {
+  id: string;
+  label: string;
+  description: string;
+  impactHint: string;
+  effect: EventChoiceEffect;
+}
+
+export type EventCategory = 'Thị trường' | 'Đối thủ' | 'Khách hàng' | 'Nội bộ';
+
+export interface MarketEvent {
+  id: string;
+  title: string;
+  category: EventCategory;
+  description: string;
+  choices: [EventChoice, EventChoice];
+}
+
+export interface QuarterSnapshot {
+  quarter: number;
+  cash: number;
+  revenue: number;
+  burnRate: number;
+  netCashFlow: number;
+  productScore: number;
+  users: number;
+  morale: number;
+  equity: number;
+  actionsTaken: ActionId[];
+  eventTitle: string;
+  eventChoiceLabel: string;
+}
+
+export interface MetricDelta {
+  cash: number;
+  revenue: number;
+  burnRate: number;
+  productScore: number;
+  users: number;
+  morale: number;
+}
+
+export interface EndgameReport {
+  victory: boolean;
+  failureReason?: FailureReason;
+  failureSummary?: string;
+  exitTier?: ExitTier;
+  exitTitle?: string;
+  exitSummary?: string;
+  valuation: number;
+  founderPayout: number;
+  finalRevenue: number;
+  annualizedRevenue: number;
+  revenueGrowthMultiple: number;
+  quartersSurvived: number;
+}
+
+export interface GameState {
+  quarter: number;
+  maxQuarters: number;
+  phase: GamePhase;
+  cash: number;
+  revenue: number;
+  baseBurnRate: number;
+  lastQuarterBurn: number;
+  productScore: number;
+  users: number;
+  arpu: number;
+  morale: number;
+  equity: number;
+  fundingRound: number;
+  activeEvent: MarketEvent | null;
+  pendingActions: [ActionId, ActionId] | null;
+  seenEventIds: string[];
+  history: QuarterSnapshot[];
+  lastQuarterDelta: MetricDelta | null;
+  endgame: EndgameReport | null;
+}

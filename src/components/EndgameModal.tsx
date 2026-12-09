@@ -1,0 +1,226 @@
+import { useEffect, useRef } from 'react';
+import {
+  Award,
+  CheckCircle2,
+  CloudOff,
+  Loader2,
+  RotateCcw,
+  Skull,
+  Trophy,
+} from 'lucide-react';
+import { formatCurrency } from '../engine/simulation';
+import type { EndgameReport } from '../engine/types';
+
+export type SyncStatus =
+  | 'idle'
+  | 'saving'
+  | 'saved'
+  | 'not_configured'
+  | 'error';
+
+interface EndgameModalProps {
+  report: EndgameReport;
+  equity: number;
+  syncStatus: SyncStatus;
+  syncError: string | null;
+  onRetrySync: () => void;
+  onOpenLeaderboard: () => void;
+  onRestart: () => void;
+}
+
+export function EndgameModal({
+  report,
+  equity,
+  syncStatus,
+  syncError,
+  onRetrySync,
+  onOpenLeaderboard,
+  onRestart,
+}: EndgameModalProps) {
+  const restartRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    restartRef.current?.focus();
+  }, []);
+
+  const isVictory = report.victory;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/85 p-4 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="endgame-modal-title"
+    >
+      <div className="w-full max-w-lg rounded-xl border border-zinc-700 bg-zinc-900 p-6">
+        <div className="flex items-center gap-3">
+          <div
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border ${
+              isVictory
+                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400'
+                : 'border-rose-500/40 bg-rose-500/15 text-rose-400'
+            }`}
+          >
+            {isVictory ? (
+              <Award className="h-6 w-6" aria-hidden="true" />
+            ) : (
+              <Skull className="h-6 w-6" aria-hidden="true" />
+            )}
+          </div>
+          <div>
+            <div className="text-xs font-medium uppercase tracking-wider text-zinc-400">
+              {isVictory
+                ? 'Hoàn thành 16 Quý — Phá đảo'
+                : `Thất bại tại Quý ${report.quartersSurvived}`}
+            </div>
+            <h2
+              id="endgame-modal-title"
+              className="text-lg font-semibold text-zinc-50"
+            >
+              {isVictory
+                ? report.exitTitle
+                : report.failureReason === 'bankruptcy'
+                  ? 'Phá sản — Cạn kiệt tiền mặt'
+                  : 'Tan rã — Đội ngũ kiệt sức'}
+            </h2>
+          </div>
+        </div>
+
+        <p className="mt-3 text-sm leading-relaxed text-zinc-300">
+          {isVictory ? report.exitSummary : report.failureSummary}
+        </p>
+
+        <div className="mt-4 grid grid-cols-2 gap-3 rounded-lg border border-zinc-800 bg-zinc-950 p-4">
+          {isVictory ? (
+            <>
+              <div>
+                <div className="text-[11px] uppercase tracking-wider text-zinc-400">
+                  Định giá công ty
+                </div>
+                <div className="mt-1 tabular-nums text-lg font-semibold text-emerald-400">
+                  {formatCurrency(report.valuation)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] uppercase tracking-wider text-zinc-400">
+                  Giá trị cổ phần ({equity}%)
+                </div>
+                <div className="mt-1 tabular-nums text-lg font-semibold text-sky-400">
+                  {formatCurrency(report.founderPayout)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] uppercase tracking-wider text-zinc-400">
+                  Doanh thu Quý 16
+                </div>
+                <div className="mt-1 tabular-nums text-sm font-semibold text-zinc-100">
+                  {formatCurrency(report.finalRevenue)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] uppercase tracking-wider text-zinc-400">
+                  Tăng trưởng doanh thu
+                </div>
+                <div className="mt-1 tabular-nums text-sm font-semibold text-zinc-100">
+                  {report.revenueGrowthMultiple}x so với khởi điểm
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <div className="text-[11px] uppercase tracking-wider text-zinc-400">
+                  Số quý trụ vững
+                </div>
+                <div className="mt-1 tabular-nums text-lg font-semibold text-zinc-100">
+                  {report.quartersSurvived} / 16
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] uppercase tracking-wider text-zinc-400">
+                  Doanh thu cuối cùng
+                </div>
+                <div className="mt-1 tabular-nums text-lg font-semibold text-sky-400">
+                  {formatCurrency(report.finalRevenue)}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
+        <div
+          className="mt-4 rounded-lg border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-xs"
+          aria-live="polite"
+        >
+          {syncStatus === 'saving' && (
+            <div className="flex items-center gap-2 text-zinc-300">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-400" />
+              <span>Đang lưu kết quả &amp; nhật ký quyết định lên Supabase...</span>
+            </div>
+          )}
+          {syncStatus === 'saved' && (
+            <div className="flex items-center justify-between gap-2 text-emerald-300">
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Đã lưu vào Bảng xếp hạng &amp; phân tích dữ liệu.
+              </span>
+              <button
+                type="button"
+                onClick={onOpenLeaderboard}
+                className="inline-flex items-center gap-1 font-medium underline hover:text-emerald-200"
+              >
+                <Trophy className="h-3 w-3" />
+                Xem BXH
+              </button>
+            </div>
+          )}
+          {syncStatus === 'not_configured' && (
+            <div className="flex items-center gap-2 text-zinc-400">
+              <CloudOff className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                Chưa cấu hình Supabase (.env) — kết quả chỉ hiển thị cục bộ.
+              </span>
+            </div>
+          )}
+          {syncStatus === 'error' && (
+            <div className="flex items-center justify-between gap-2 text-rose-300">
+              <span
+                className="truncate"
+                title={syncError ?? 'Không xác định'}
+              >
+                Lỗi đồng bộ Supabase: {syncError ?? 'Không xác định'}
+              </span>
+              <button
+                type="button"
+                onClick={onRetrySync}
+                className="shrink-0 font-medium underline hover:text-rose-200"
+              >
+                Thử lại
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="mt-5 flex gap-2.5">
+          <button
+            type="button"
+            onClick={onOpenLeaderboard}
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-4 py-2.5 text-sm font-medium text-zinc-200 transition-colors hover:bg-zinc-700"
+          >
+            <Trophy className="h-4 w-4 text-amber-400" aria-hidden="true" />
+            <span>Bảng xếp hạng</span>
+          </button>
+          <button
+            ref={restartRef}
+            type="button"
+            onClick={onRestart}
+            className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+          >
+            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            <span>Khởi nghiệp lại</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,248 @@
+import type { MarketEvent } from './types';
+
+export const MARKET_EVENTS: MarketEvent[] = [
+  {
+    id: 'macro_slowdown',
+    title: 'Suy thoái vĩ mô nhẹ',
+    category: 'Thị trường',
+    description:
+      'Doanh nghiệp thắt chặt chi tiêu phần mềm, tỷ lệ gia hạn hợp đồng chậm lại trong quý này.',
+    choices: [
+      {
+        id: 'discount_retention',
+        label: 'Giảm giá 15% để giữ chân khách hàng',
+        description: 'Chấp nhận giảm doanh thu quý này nhưng bảo toàn tập người dùng.',
+        impactHint: '-15% Doanh thu quý, +3 Tinh thần',
+        effect: { revenueMultiplier: 0.85, moraleDelta: 3 },
+      },
+      {
+        id: 'hold_pricing',
+        label: 'Giữ nguyên bảng giá, tập trung khách VIP',
+        description: 'Bảo vệ biên lợi nhuận nhưng mất một phần khách hàng nhỏ.',
+        impactHint: '-12% Người dùng, +5% ARPU',
+        effect: { usersMultiplier: 0.88, arpuMultiplier: 1.05 },
+      },
+    ],
+  },
+  {
+    id: 'competitor_feature',
+    title: 'Đối thủ tung tính năng AI đột phá',
+    category: 'Đối thủ',
+    description:
+      'Đối thủ trực tiếp vừa ra mắt tính năng tự động hóa mới và chạy truyền thông rầm rộ.',
+    choices: [
+      {
+        id: 'crunch_response',
+        label: 'Huy động đội ngũ làm thêm giờ đáp trả',
+        description: 'Ra mắt bản vá nhanh để bắt kịp thị trường ngay trong quý.',
+        impactHint: '+8 Chất lượng SP, +$12K Chi phí, -10 Tinh thần',
+        effect: { productDelta: 8, burnDelta: 12_000, moraleDelta: -10 },
+      },
+      {
+        id: 'niche_focus',
+        label: 'Bỏ qua cuộc đua, tập trung phân khúc ngách',
+        description: 'Giữ nhịp độ ổn định và chiều sâu phục vụ khách hàng hiện tại.',
+        impactHint: '-8% Người dùng, +4 Tinh thần',
+        effect: { usersMultiplier: 0.92, moraleDelta: 4 },
+      },
+    ],
+  },
+  {
+    id: 'b2b_enterprise_deal',
+    title: 'Cơ hội hợp tác B2B lớn',
+    category: 'Khách hàng',
+    description:
+      'Một tập đoàn bán lẻ muốn ký gói doanh nghiệp lớn nhưng yêu cầu tùy chỉnh bảo mật riêng.',
+    choices: [
+      {
+        id: 'accept_custom_deal',
+        label: 'Nhận hợp đồng và tùy chỉnh gấp',
+        description: 'Thu về khoản tiền ký kết lớn nhưng đội kỹ thuật chịu áp lực cao.',
+        impactHint: '+$45K Tiền mặt, +10% ARPU, -6 Tinh thần',
+        effect: { cashDelta: 45_000, arpuMultiplier: 1.1, moraleDelta: -6 },
+      },
+      {
+        id: 'standard_plan_only',
+        label: 'Từ chối tùy chỉnh, chỉ bán gói tiêu chuẩn',
+        description: 'Giữ kiến trúc sản phẩm sạch và bảo toàn năng lượng đội ngũ.',
+        impactHint: '+4 Chất lượng SP, +3 Tinh thần',
+        effect: { productDelta: 4, moraleDelta: 3 },
+      },
+    ],
+  },
+  {
+    id: 'cloud_bill_spike',
+    title: 'Hạ tầng Cloud tăng giá đột biến',
+    category: 'Nội bộ',
+    description:
+      'Lưu lượng tăng và biểu giá GPU/Server mới khiến chi phí vận hành hàng quý đội lên.',
+    choices: [
+      {
+        id: 'absorb_cost',
+        label: 'Chấp nhận trả thêm để giữ tốc độ tối đa',
+        description: 'Trải nghiệm người dùng mượt mà giúp giữ chân khách tốt hơn.',
+        impactHint: '+$18K Chi phí quý, +5% Người dùng',
+        effect: { burnDelta: 18_000, usersMultiplier: 1.05 },
+      },
+      {
+        id: 'migrate_optimize',
+        label: 'Dành thời gian tối ưu kiến trúc server',
+        description: 'Giảm chi phí nền dài hạn nhưng tạm thời chậm tiến độ tính năng.',
+        impactHint: '-$6K Burn nền, -3 Chất lượng SP, -4 Tinh thần',
+        effect: { baseBurnDelta: -6_000, productDelta: -3, moraleDelta: -4 },
+      },
+    ],
+  },
+  {
+    id: 'viral_community',
+    title: 'Sản phẩm bất ngờ viral trên cộng đồng Tech',
+    category: 'Thị trường',
+    description:
+      'Một bài đánh giá chuyên sâu kéo hàng trăm lượt đăng ký dùng thử đổ về trong 48 giờ.',
+    choices: [
+      {
+        id: 'scale_onboarding',
+        label: 'Bơm ngân sách hỗ trợ & mở rộng server',
+        description: 'Tối đa hóa chuyển đổi người dùng mới thành khách trả phí.',
+        impactHint: '+30% Người dùng, +$15K Chi phí quý',
+        effect: { usersMultiplier: 1.3, burnDelta: 15_000 },
+      },
+      {
+        id: 'organic_capture',
+        label: 'Để tăng trưởng tự nhiên với hệ thống hiện tại',
+        description: 'Không tốn thêm chi phí nhưng một số người dùng rời bỏ vì tải chậm.',
+        impactHint: '+14% Người dùng, -2 Chất lượng SP',
+        effect: { usersMultiplier: 1.14, productDelta: -2 },
+      },
+    ],
+  },
+  {
+    id: 'key_engineer_poached',
+    title: 'Nhân sự kỹ thuật chủ chốt bị săn đón',
+    category: 'Nội bộ',
+    description:
+      'Big Tech đưa ra lời mời lương gấp đôi cho Tech Lead đang nắm toàn bộ kiến trúc hệ thống.',
+    choices: [
+      {
+        id: 'counter_offer',
+        label: 'Tăng lương giữ người bằng mọi giá',
+        description: 'Bảo toàn chất lượng kỹ thuật nhưng chi phí cố định hàng quý tăng lên.',
+        impactHint: '+$8K Burn nền, +6 Tinh thần',
+        effect: { baseBurnDelta: 8_000, moraleDelta: 6 },
+      },
+      {
+        id: 'promote_internal',
+        label: 'Để nhân sự rời đi và đôn người nội bộ',
+        description: 'Giữ vững kỷ luật tài chính nhưng sản phẩm và tinh thần bị ảnh hưởng.',
+        impactHint: '-6 Chất lượng SP, -8 Tinh thần',
+        effect: { productDelta: -6, moraleDelta: -8 },
+      },
+    ],
+  },
+  {
+    id: 'security_audit',
+    title: 'Yêu cầu kiểm toán bảo mật SOC2',
+    category: 'Khách hàng',
+    description:
+      'Nhiều khách hàng lớn yêu cầu chứng chỉ bảo mật trước khi gia hạn hợp đồng năm.',
+    choices: [
+      {
+        id: 'fast_track_soc2',
+        label: 'Thuê đơn vị kiểm toán làm nhanh trong quý',
+        description: 'Mở khóa tệp khách hàng cao cấp và nâng tầm uy tín sản phẩm.',
+        impactHint: '+$22K Chi phí quý, +6 Chất lượng SP, +8% ARPU',
+        effect: { burnDelta: 22_000, productDelta: 6, arpuMultiplier: 1.08 },
+      },
+      {
+        id: 'delay_audit',
+        label: 'Tạm hoãn sang năm sau',
+        description: 'Tiết kiệm tiền mặt ngắn hạn nhưng mất một số khách hàng lớn.',
+        impactHint: '-6% Người dùng',
+        effect: { usersMultiplier: 0.94 },
+      },
+    ],
+  },
+  {
+    id: 'strategic_partnership',
+    title: 'Đề nghị tích hợp từ nền tảng đối tác',
+    category: 'Thị trường',
+    description:
+      'Một nền tảng SaaS phổ biến mời tích hợp app lên chợ ứng dụng với lượng truy cập lớn.',
+    choices: [
+      {
+        id: 'build_integration',
+        label: 'Dồn lực xây dựng plugin tích hợp',
+        description: 'Chi phí phát triển tăng nhẹ nhưng mở ra kênh tăng trưởng mới.',
+        impactHint: '+$10K Chi phí quý, +18% Người dùng, +3 Chất lượng SP',
+        effect: { burnDelta: 10_000, usersMultiplier: 1.18, productDelta: 3 },
+      },
+      {
+        id: 'pass_integration',
+        label: 'Từ chối để giữ lộ trình sản phẩm gốc',
+        description: 'Không phân tán nguồn lực, đội ngũ tập trung tối đa vào khách hiện tại.',
+        impactHint: '+4 Tinh thần',
+        effect: { moraleDelta: 4 },
+      },
+    ],
+  },
+  {
+    id: 'pr_crisis_bug',
+    title: 'Sự cố gián đoạn dịch vụ 4 giờ',
+    category: 'Khách hàng',
+    description:
+      'Lỗi cấu hình database khiến hệ thống gián đoạn trong giờ cao điểm làm khách hàng phàn nàn.',
+    choices: [
+      {
+        id: 'public_postmortem_credit',
+        label: 'Xin lỗi công khai và đền bù credit tháng',
+        description: 'Tốn doanh thu ngắn hạn nhưng củng cố niềm tin và sự minh bạch.',
+        impactHint: '-10% Doanh thu quý, +4 Chất lượng SP, +2 Tinh thần',
+        effect: { revenueMultiplier: 0.9, productDelta: 4, moraleDelta: 2 },
+      },
+      {
+        id: 'silent_fix',
+        label: 'Âm thầm khắc phục và không đền bù',
+        description: 'Giữ nguyên doanh thu quý nhưng một lượng khách hàng rời bỏ.',
+        impactHint: '-10% Người dùng, -5 Tinh thần',
+        effect: { usersMultiplier: 0.9, moraleDelta: -5 },
+      },
+    ],
+  },
+  {
+    id: 'ai_productivity_boom',
+    title: 'Ứng dụng công cụ AI nội bộ hiệu quả',
+    category: 'Nội bộ',
+    description:
+      'Quy trình làm việc mới giúp đội ngũ tự động hóa kiểm thử và chăm sóc khách hàng.',
+    choices: [
+      {
+        id: 'reinvest_speed',
+        label: 'Dồn thời gian dư để cải tiến sản phẩm',
+        description: 'Nâng chất lượng sản phẩm rõ rệt mà không tốn thêm ngân sách.',
+        impactHint: '+7 Chất lượng SP, +4 Tinh thần',
+        effect: { productDelta: 7, moraleDelta: 4 },
+      },
+      {
+        id: 'cut_contractor_cost',
+        label: 'Cắt giảm thuê ngoài để hạ chi phí nền',
+        description: 'Giảm áp lực đốt tiền hàng quý ngay lập tức.',
+        impactHint: '-$8K Burn nền, +2 Tinh thần',
+        effect: { baseBurnDelta: -8_000, moraleDelta: 2 },
+      },
+    ],
+  },
+];
+
+export function pickMarketEvent(
+  seenEventIds: string[],
+  rng: () => number = Math.random,
+): { event: MarketEvent; nextSeenIds: string[] } {
+  const unseen = MARKET_EVENTS.filter((e) => !seenEventIds.includes(e.id));
+  const pool = unseen.length > 0 ? unseen : MARKET_EVENTS;
+  const index = Math.min(pool.length - 1, Math.floor(rng() * pool.length));
+  const chosen = pool[index];
+  const nextSeenIds =
+    unseen.length > 0 ? [...seenEventIds, chosen.id] : [chosen.id];
+
+  return { event: chosen, nextSeenIds };
+}
