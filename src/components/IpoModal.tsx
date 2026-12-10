@@ -7,9 +7,9 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { IPO_THRESHOLDS } from '../engine/constants';
+import { getIpoCriteria } from '../engine/difficulty';
 import { formatCurrency, generateStockTicker } from '../engine/simulation';
-import type { GamePhase, IpoStrategy } from '../engine/types';
+import type { DifficultyLevel, GamePhase, IpoStrategy } from '../engine/types';
 
 interface IpoModalProps {
   companyName: string;
@@ -20,6 +20,9 @@ interface IpoModalProps {
   quarter: number;
   revenue: number;
   lastQuarterBurn: number;
+  morale?: number;
+  techDebt?: number;
+  difficulty?: DifficultyLevel;
   phase: GamePhase;
   isMultiplayer?: boolean;
   onExecuteIpo: (strategy: IpoStrategy, continueEndless: boolean) => void;
@@ -35,6 +38,9 @@ export function IpoModal({
   quarter,
   revenue,
   lastQuarterBurn,
+  morale = 80,
+  techDebt = 0,
+  difficulty = 'standard',
   phase,
   isMultiplayer = false,
   onExecuteIpo,
@@ -44,33 +50,17 @@ export function IpoModal({
   const [continueEndless, setContinueEndless] = useState(false);
 
   const ticker = generateStockTicker(companyName);
-  const annualizedRevenue = revenue * 4;
-  const isCashflowPositiveOrMature =
-    revenue >= lastQuarterBurn ||
-    quarter >= IPO_THRESHOLDS.minQuarterIfUnprofitable;
-
-  const criteria = [
-    {
-      label: `Doanh thu quy năm (ARR) ≥ ${formatCurrency(IPO_THRESHOLDS.minAnnualizedRevenue)}`,
-      met: annualizedRevenue >= IPO_THRESHOLDS.minAnnualizedRevenue,
-      currentText: `${formatCurrency(annualizedRevenue)} / ${formatCurrency(IPO_THRESHOLDS.minAnnualizedRevenue)}`,
-    },
-    {
-      label: `Định giá công ty ≥ ${formatCurrency(IPO_THRESHOLDS.minValuation)}`,
-      met: valuation >= IPO_THRESHOLDS.minValuation,
-      currentText: `${formatCurrency(valuation)} / ${formatCurrency(IPO_THRESHOLDS.minValuation)}`,
-    },
-    {
-      label: `Chất lượng sản phẩm ≥ ${IPO_THRESHOLDS.minProductScore}`,
-      met: productScore >= IPO_THRESHOLDS.minProductScore,
-      currentText: `${productScore}/100`,
-    },
-    {
-      label: `Dòng tiền dương hoặc từ Quý ${IPO_THRESHOLDS.minQuarterIfUnprofitable} trở đi`,
-      met: isCashflowPositiveOrMature,
-      currentText: `Quý ${quarter} · ${revenue >= lastQuarterBurn ? 'Có lãi' : 'Đang đốt tiền'}`,
-    },
-  ];
+  const { criteria } = getIpoCriteria({
+    difficulty,
+    revenue,
+    valuation,
+    productScore,
+    lastQuarterBurn,
+    quarter,
+    equity,
+    morale,
+    techDebt,
+  });
   const metCount = criteria.filter((c) => c.met).length;
 
   useEffect(() => {
@@ -138,7 +128,7 @@ export function IpoModal({
                   : 'text-amber-700 dark:text-amber-300'
               }`}
             >
-              {metCount}/4 đạt
+              {metCount}/{criteria.length} đạt
             </span>
           </div>
           <ul className="space-y-1.5 text-xs">
@@ -169,8 +159,8 @@ export function IpoModal({
           </ul>
           {!canIpo && (
             <p className="mt-2.5 rounded border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-              {phase !== 'planning' && metCount === 4
-                ? 'Đã đạt đủ 4/4 tiêu chí! Hãy xử lý xong sự kiện hiện tại để đăng ký niêm yết.'
+              {phase !== 'planning' && metCount === criteria.length
+                ? `Đã đạt đủ ${criteria.length}/${criteria.length} tiêu chí! Hãy xử lý xong sự kiện hiện tại để đăng ký niêm yết.`
                 : 'Startup chưa đủ chuẩn niêm yết. Hãy hoàn thành các tiêu chí còn thiếu ở trên để mở khóa nút rung chuông IPO.'}
             </p>
           )}

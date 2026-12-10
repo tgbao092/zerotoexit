@@ -20,6 +20,7 @@ import {
 import { MACRO_CYCLE_CONFIG, MARKET_SENTIMENT_CONFIG } from '../engine/constants';
 import { calculateRunwayMonths, formatCurrency } from '../engine/simulation';
 import type {
+  DifficultyLevel,
   GameMode,
   MacroCycle,
   MarketNewsSnapshot,
@@ -39,6 +40,7 @@ interface HeaderBarProps {
   quarter: number;
   maxQuarters: number;
   gameMode: GameMode;
+  difficulty?: DifficultyLevel;
   macroCycle: MacroCycle;
   marketSentiment?: MarketSentimentId | null;
   newsSnapshot?: MarketNewsSnapshot | null;
@@ -71,6 +73,7 @@ export function HeaderBar({
   quarter,
   maxQuarters,
   gameMode,
+  difficulty = 'standard',
   macroCycle,
   marketSentiment,
   newsSnapshot,
@@ -159,6 +162,11 @@ export function HeaderBar({
               <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
                 {industryName}
               </span>
+              {difficulty === 'hard' && (
+                <span className="rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300">
+                  Hard
+                </span>
+              )}
               {ipoTicker && (
                 <span className="rounded border border-cyan-200 bg-cyan-50 px-2 py-0.5 font-mono text-[11px] font-bold text-cyan-700 dark:border-cyan-500/40 dark:bg-cyan-500/15 dark:text-cyan-300">
                   IPO: {ipoTicker}

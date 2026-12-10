@@ -6,6 +6,7 @@ import {
 } from '../src/engine/daily';
 import { replayGameRun } from '../src/engine/simulation';
 import type {
+  DifficultyLevel,
   GameMode,
   IndustryId,
   MarketSentimentId,
@@ -18,9 +19,11 @@ interface SubmitRunRequestBody {
     companyName?: string;
     industry?: IndustryId;
     gameMode?: GameMode;
+    difficulty?: DifficultyLevel;
   };
   seed?: string;
   initialGameMode?: GameMode;
+  difficulty?: DifficultyLevel;
   initialMarketSentiment?: MarketSentimentId | null;
   challengeDate?: string | null;
   commands?: ReplayCommand[];
@@ -116,6 +119,10 @@ export default async function handler(
       : body.profile?.gameMode === 'endless'
         ? 'endless'
         : 'standard';
+  let effectiveDifficulty: DifficultyLevel =
+    body.difficulty === 'hard' || body.profile?.difficulty === 'hard'
+      ? 'hard'
+      : 'standard';
   let effectiveSeed = typeof body.seed === 'string' ? body.seed.trim() : '';
   let effectiveSentiment: MarketSentimentId | null =
     body.initialMarketSentiment &&
@@ -137,6 +144,7 @@ export default async function handler(
     validatedChallengeDate = daily.challengeDate;
     effectiveIndustry = daily.industry;
     effectiveGameMode = 'standard';
+    effectiveDifficulty = 'standard';
     effectiveSeed = daily.seed;
     effectiveSentiment = daily.marketSentiment;
   }
@@ -156,6 +164,7 @@ export default async function handler(
     verifiedGame = replayGameRun({
       industry: effectiveIndustry,
       gameMode: effectiveGameMode,
+      difficulty: effectiveDifficulty,
       seed: effectiveSeed,
       marketSentiment: effectiveSentiment,
       challengeDate: validatedChallengeDate,

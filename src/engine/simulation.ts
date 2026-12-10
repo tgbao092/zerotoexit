@@ -16,7 +16,6 @@ import {
   INDUSTRIES,
   INITIAL_COMPETITORS_BY_INDUSTRY,
   INITIAL_EXECUTIVE_POOL,
-  IPO_THRESHOLDS,
   MACRO_CYCLE_CONFIG,
   MAX_ENDLESS_QUARTERS,
   MAX_QUARTERS,
@@ -24,11 +23,23 @@ import {
   MIN_BASE_BURN_RATE,
 } from './constants';
 
+import {
+  computeActiveRivalPressure,
+  computeBurnEscalation,
+  computeCompoundRisk,
+  computeScalingTrap,
+  DIFFICULTY_CONFIG,
+  evaluateEndgameExit,
+  getIpoCriteria,
+} from './difficulty';
+
 export {
   computeCompetitorUsers,
   computeEffectiveCac,
   computeFundingDilution,
   computeMarketSaturation,
+  DIFFICULTY_CONFIG,
+  getIpoCriteria,
 };
 import { buildConsequenceEvent, pickMarketEvent } from './events';
 import { createSeededRng, generateRunSeed } from './rng';
@@ -37,6 +48,7 @@ import type {
   Competitor,
   DepartmentHeadcount,
   DepartmentId,
+  DifficultyLevel,
   EndgameReport,
   Executive,
   ExecutiveRole,
@@ -160,6 +172,11 @@ export function normalizeGameState(state: GameState): GameState {
     ...state,
     seed,
     initialGameMode: state.initialGameMode ?? state.gameMode,
+    difficulty: state.difficulty === 'hard' ? 'hard' : 'standard',
+    techDebt:
+      typeof state.techDebt === 'number' && Number.isFinite(state.techDebt)
+        ? clamp(Math.round(state.techDebt), 0, 100)
+        : 0,
     initialMarketSentiment:
       state.initialMarketSentiment ?? state.marketSentiment ?? null,
     challengeDate: state.challengeDate ?? null,
@@ -284,16 +301,7 @@ export function generateStockTicker(companyName: string): string {
 
 export function isEligibleForIpo(state: GameState): boolean {
   if (state.hasIpoed || state.phase !== 'planning') return false;
-  const annualizedRevenue = state.revenue * 4;
-  const isCashflowPositiveOrMature =
-    state.revenue >= state.lastQuarterBurn ||
-    state.quarter >= IPO_THRESHOLDS.minQuarterIfUnprofitable;
-  return (
-    annualizedRevenue >= IPO_THRESHOLDS.minAnnualizedRevenue &&
-    state.productScore >= IPO_THRESHOLDS.minProductScore &&
-    state.valuation >= IPO_THRESHOLDS.minValuation &&
-    isCashflowPositiveOrMature
-  );
+  return getIpoCriteria(state).eligible;
 }
 
 export function createInitialState(
@@ -304,10 +312,13 @@ export function createInitialState(
     marketSentiment?: MarketSentimentId | null;
     newsSnapshot?: MarketNewsSnapshot | null;
     challengeDate?: string | null;
+    difficulty?: DifficultyLevel;
   },
 ): GameState {
   const config = INDUSTRIES[industry] ?? INDUSTRIES.saas_ai;
   const seed = options?.seed?.trim() || generateRunSeed();
+  const difficulty: DifficultyLevel =
+    options?.difficulty === 'hard' ? 'hard' : 'standard';
   const initialMarketSentiment =
     options?.newsSnapshot?.sentiment ?? options?.marketSentiment ?? null;
   const newsSnapshot = options?.newsSnapshot ?? null;
@@ -369,6 +380,7 @@ export function createInitialState(
     industry: config.id,
     gameMode,
     initialGameMode: gameMode,
+    difficulty,
     macroCycle,
     seed,
     initialMarketSentiment,
@@ -385,6 +397,7 @@ export function createInitialState(
     valuation: initialValuation,
     valuationMultiplierBonus: 0,
     productScore: config.initialProductScore,
+    techDebt: 0,
     users: config.initialUsers,
     arpu: config.initialArpu,
     morale: config.initialMorale,
@@ -856,7 +869,11 @@ export function submitQuarterActions(
     const remainingConsequences = normalized.pendingConsequences.filter(
       (_, i) => i !== dueIdx,
     );
-    const event = buildConsequenceEvent(due, normalized.competitors);
+    const event = buildConsequenceEvent(
+      due,
+      normalized.competitors,
+      normalized.difficulty,
+    );
     return {
       ...normalized,
       phase: 'event',
@@ -906,55 +923,27 @@ function buildEndgameVictory(
   forcedTier?: ExitTier,
   quartersSurvived?: number,
   fundingRoundsOverride?: FundingRoundRecord[],
+  lastQuarterBurnOverride?: number,
+  moraleOverride?: number,
 ): EndgameReport {
   const initialRevenue = state.history[0]?.revenue || 1;
-  const revenueGrowthMultiple = Number((finalRevenue / initialRevenue).toFixed(1));
-  const annualizedRevenue = finalRevenue * 4;
   const waterfall = computeExitWaterfall(
     valuation,
     equity,
     fundingRoundsOverride ?? state.fundingRounds ?? [],
   );
-  const founderPayout = waterfall.founderPayout;
-
-  let exitTier: ExitTier = forcedTier ?? 'sme';
-  let exitTitle = 'SME — Công ty vừa và nhỏ bền vững';
-  let exitSummary =
-    'Startup của bạn sống sót qua sóng gió, tạo dòng tiền ổn định và vận hành độc lập sinh lời.';
-
-  if (
-    exitTier === 'ipo' ||
-    (!forcedTier &&
-      valuation >= IPO_THRESHOLDS.endgameIpoValuation &&
-      finalRevenue >= IPO_THRESHOLDS.endgameIpoQuarterlyRevenue)
-  ) {
-    exitTier = 'ipo';
-    exitTitle = 'IPO — Niêm yết đại chúng thành công';
-    exitSummary =
-      'Doanh thu bùng nổ cùng chất lượng sản phẩm vượt trội đưa công ty lên sàn chứng khoán với định giá hàng chục triệu USD!';
-  } else if (
-    exitTier === 'acquisition' ||
-    (!forcedTier && valuation >= IPO_THRESHOLDS.endgameAcquisitionValuation)
-  ) {
-    exitTier = 'acquisition';
-    exitTitle = 'M&A — Thương vụ bán lại giá trị cao';
-    exitSummary =
-      'Một tập đoàn công nghệ lớn đã thâu tóm startup của bạn, mang lại khoản thoái vốn hấp dẫn cho nhà sáng lập.';
-  }
-
-  return {
-    victory: true,
-    exitTier,
-    exitTitle,
-    exitSummary,
-    valuation,
-    founderPayout,
+  return evaluateEndgameExit({
+    difficulty: state.difficulty,
     finalRevenue,
-    annualizedRevenue,
-    revenueGrowthMultiple,
+    initialRevenue,
+    valuation,
+    equity,
+    lastQuarterBurn: lastQuarterBurnOverride ?? state.lastQuarterBurn,
+    morale: moraleOverride ?? state.morale,
     quartersSurvived: quartersSurvived ?? state.maxQuarters,
     waterfall,
-  };
+    forcedTier,
+  });
 }
 
 function advanceCompetitors(
@@ -962,6 +951,7 @@ function advanceCompetitors(
   macroCycle: MacroCycle,
   hitLeader: boolean,
   predatoryHitAll = false,
+  rivalReactions: Record<string, string> = {},
 ): Competitor[] {
   const active = competitors.filter((c) => !c.isAcquired);
   const leaderId =
@@ -1014,11 +1004,12 @@ function advanceCompetitors(
         productScore: nextProd,
         valuation: nextVal,
         lastReaction:
-          personality === 'aggressive'
+          rivalReactions[c.id] ??
+          (personality === 'aggressive'
             ? 'Đáp trả chiến tranh giá quyết liệt'
             : personality === 'deep_pocket'
               ? 'Bơm vốn bảo vệ thị phần'
-              : 'Nhường giá thấp, giữ biên lợi nhuận',
+              : 'Nhường giá thấp, giữ biên lợi nhuận'),
       };
     }
 
@@ -1051,11 +1042,12 @@ function advanceCompetitors(
       productScore: nextProd,
       valuation: nextVal,
       lastReaction:
-        personality === 'aggressive'
+        rivalReactions[c.id] ??
+        (personality === 'aggressive'
           ? 'Đẩy mạnh đốt tiền mở rộng thị phần'
           : personality === 'deep_pocket'
             ? 'Tích lũy vốn, theo dõi cơ hội M&A'
-            : 'Tăng trưởng chắc chắn, tối ưu sản phẩm',
+            : 'Tăng trưởng chắc chắn, tối ưu sản phẩm'),
     };
   });
 }
@@ -1085,6 +1077,11 @@ export function resolveQuarterEvent(
   const { effectiveTam, saturation } = computeMarketSaturation(state);
   const growthSaturationFactor = Math.max(0.08, saturation);
   const effectiveCac = computeEffectiveCac(state);
+  const preQuarterRunwayMonths = calculateRunwayMonths(
+    state.cash,
+    state.revenue,
+    state.lastQuarterBurn,
+  );
 
   let cash = state.cash;
   let baseBurnRate = state.baseBurnRate;
@@ -1327,7 +1324,20 @@ export function resolveQuarterEvent(
     }
   }
 
-  // Competitive pressure: strong active rivals slightly dampen organic user growth (CMO mitigates)
+  // Competitive pressure: strong active rivals & reactive personalities dampen organic growth
+  const playerGrowthRatio =
+    (users - state.users) / Math.max(100, state.users);
+  const rivalPressure = computeActiveRivalPressure({
+    competitors: state.competitors ?? [],
+    playerGrowthRatio,
+    playerPriceWar: predatoryHitRivals || state.predatoryPricingQuarters > 0,
+    playerProductScore: productScore,
+    playerMorale: morale,
+    preQuarterRunwayMonths,
+    cmoPower: cmo?.power ?? 0,
+    difficulty: state.difficulty,
+  });
+
   const activeRivals = (state.competitors ?? []).filter((c) => !c.isAcquired);
   const maxRivalScore =
     activeRivals.length > 0
@@ -1336,7 +1346,8 @@ export function resolveQuarterEvent(
   const rawRivalDrag =
     maxRivalScore > productScore ? (maxRivalScore - productScore) * 0.001 : 0;
   const rivalDragMitigation = cmo ? Math.max(0.25, 1 - cmo.power * 0.25) : 1;
-  const rivalDrag = rawRivalDrag * rivalDragMitigation;
+  const rivalDrag =
+    rawRivalDrag * rivalDragMitigation + rivalPressure.extraRivalDrag;
 
   const cmoOrganicBonus = cmo ? cmo.power * 0.03 : 0;
   const organicRate =
@@ -1388,6 +1399,34 @@ export function resolveQuarterEvent(
     users += Math.round((users - state.users) * 0.15 * growthSaturationFactor);
   }
 
+  const opsCostFactor = Math.max(0.65, 1 - opsCount * 0.035);
+  const scalingTrap = computeScalingTrap({
+    prevUsers: state.users,
+    newUsers: users,
+    saturation,
+    effectiveCac,
+    grossMargin: industryConfig.grossMargin,
+    opsCostFactor,
+    preQuarterRunwayMonths,
+    difficulty: state.difficulty,
+  });
+
+  const baseCompoundRisk = computeCompoundRisk({
+    currentTechDebt:
+      state.activeEvent.id === 'consequence_tech_debt_outage' &&
+      choiceId === 'emergency_refactor_freeze'
+        ? Math.max(0, state.techDebt - 25)
+        : state.techDebt,
+    actionsTaken: state.pendingActions,
+    gambleOutcomes,
+    users,
+    ctoPower: cto?.power ?? 0,
+    engCount,
+    morale,
+    scalingTechDebtDelta: scalingTrap.techDebtDelta,
+    difficulty: state.difficulty,
+  });
+
   // Tech debt decay, ops morale stability & user churn
   const hasProductSprint = state.pendingActions.includes('product_sprint');
   const techDebtDecay = Math.max(
@@ -1397,15 +1436,17 @@ export function resolveQuarterEvent(
       (cto ? 1 : 0) -
       (engCount >= 5 ? 1 : 0),
   );
-  productScore -= techDebtDecay;
+  productScore -= techDebtDecay + baseCompoundRisk.extraProductDecay;
   morale += Math.min(4, Math.floor(opsCount / 2));
 
   const churnRate = clamp(
     0.03 +
       ((100 - clamp(productScore, 0, 100)) / 100) * 0.045 +
-      ((100 - clamp(morale, 0, 100)) / 100) * 0.025,
+      ((100 - clamp(morale, 0, 100)) / 100) * 0.025 +
+      baseCompoundRisk.extraMoraleChurn +
+      rivalPressure.extraChurn,
     0.03,
-    0.1,
+    0.16,
   );
   users = Math.max(0, Math.round(users * (1 - churnRate)));
   users = Math.min(effectiveTam, users);
@@ -1476,7 +1517,9 @@ export function resolveQuarterEvent(
   users = Math.max(0, users);
 
   const isPredatoryActive = predatoryPricingQuarters > 0;
-  const effectiveArpu = isPredatoryActive ? Math.round(arpu * 0.7) : arpu;
+  const effectiveArpu = Math.round(
+    (isPredatoryActive ? arpu * 0.7 : arpu) * rivalPressure.arpuPenaltyFactor,
+  );
   if (isPredatoryActive) {
     extraBurnFromActions += 18_000;
     predatoryPricingQuarters -= 1;
@@ -1501,17 +1544,28 @@ export function resolveQuarterEvent(
     0,
   );
   const deptPayroll = computeDepartmentPayroll(state.departments);
-  const opsCostFactor = Math.max(0.65, 1 - opsCount * 0.035);
   const variableCost = Math.round(
     (Math.round(quarterRevenue * (1 - industryConfig.grossMargin)) +
       Math.round(users * 4.5)) *
       opsCostFactor,
   );
+  const burnEscalation = computeBurnEscalation({
+    departments: state.departments,
+    executivesCount: nextExecutives.length,
+    users,
+    fundingRound,
+    quarter: state.quarter,
+    burnBias: industryConfig.burnBias,
+    cfoBurnFactor,
+    difficulty: state.difficulty,
+  });
   let totalQuarterBurn = Math.max(
     0,
     Math.round(baseBurnRate * industryConfig.burnBias * cfoBurnFactor) +
       deptPayroll +
       variableCost +
+      scalingTrap.scalingCost +
+      burnEscalation.escalationCost +
       execSalaries +
       oneTimeActionCost +
       extraBurnFromActions +
@@ -1574,6 +1628,7 @@ export function resolveQuarterEvent(
     state.macroCycle,
     hitLeader,
     predatoryHitRivals,
+    rivalPressure.rivalReactions,
   );
   if (poachedCompetitorId) {
     nextCompetitors = nextCompetitors.map((c) => {
@@ -1594,6 +1649,13 @@ export function resolveQuarterEvent(
     nextCompetitors,
   );
 
+  const pressureNotes = [
+    scalingTrap.note,
+    burnEscalation.note,
+    rivalPressure.note,
+    ...baseCompoundRisk.notes,
+  ].filter((note): note is string => Boolean(note));
+
   const snapshot: QuarterSnapshot = {
     quarter: state.quarter,
     cash: newCash,
@@ -1610,6 +1672,7 @@ export function resolveQuarterEvent(
     ...(state.activeEvent.causalLink
       ? { causalLink: state.activeEvent.causalLink }
       : {}),
+    ...(pressureNotes.length > 0 ? { pressureNotes } : {}),
     eventTitle: state.activeEvent.title,
     eventChoiceLabel: choice.label,
   };
@@ -1625,7 +1688,7 @@ export function resolveQuarterEvent(
   };
 
   for (const outcome of gambleOutcomes) {
-    if (!outcome.success) continue;
+    if (!outcome.success && state.difficulty !== 'hard') continue;
     if (
       outcome.actionId === 'regulatory_arbitrage' ||
       outcome.actionId === 'aggressive_data_monetization'
@@ -1646,7 +1709,7 @@ export function resolveQuarterEvent(
         sourceQuarter: state.quarter,
         sourceLabel: outcome.actionTitle,
       });
-    } else if (outcome.actionId === 'all_in_ai_pivot') {
+    } else if (outcome.success && outcome.actionId === 'all_in_ai_pivot') {
       queueConsequence({
         id: 'consequence_ai_breakthrough_reward',
         triggerQuarter: state.quarter + 2,
@@ -1654,6 +1717,24 @@ export function resolveQuarterEvent(
         sourceLabel: outcome.actionTitle,
       });
     }
+  }
+
+  if (baseCompoundRisk.shouldQueueTechDebtOutage) {
+    queueConsequence({
+      id: 'consequence_tech_debt_outage',
+      triggerQuarter: state.quarter + 1,
+      sourceQuarter: state.quarter,
+      sourceLabel: `Nợ kỹ thuật chạm ${baseCompoundRisk.nextTechDebt}/100`,
+    });
+  }
+
+  if (baseCompoundRisk.shouldQueueLayoffExodus) {
+    queueConsequence({
+      id: 'consequence_layoff_exodus',
+      triggerQuarter: state.quarter + 1,
+      sourceQuarter: state.quarter,
+      sourceLabel: 'Sa thải sốc khi tinh thần đội ngũ yếu',
+    });
   }
 
   const deepPocketRival = advancedCompetitors.find(
@@ -1665,14 +1746,15 @@ export function resolveQuarterEvent(
   if (
     deepPocketRival &&
     newCash > 0 &&
-    newCash < totalQuarterBurn * 2.5 &&
+    (newCash < totalQuarterBurn * 2.5 ||
+      (state.difficulty === 'hard' && morale < 40)) &&
     state.quarter >= 3
   ) {
     queueConsequence({
       id: 'consequence_distressed_buyout',
       triggerQuarter: state.quarter + 1,
       sourceQuarter: state.quarter,
-      sourceLabel: `Quỹ tiền mặt mỏng trước ${deepPocketRival.name}`,
+      sourceLabel: `Thanh khoản/tinh thần yếu trước ${deepPocketRival.name}`,
       rivalId: deepPocketRival.id,
     });
   }
@@ -1722,15 +1804,22 @@ export function resolveQuarterEvent(
   } else if (eff.immediateExitTier === 'acquisition') {
     nextPhase = 'gameover';
     nextQuarter = state.quarter;
+    const exitDiscount = eff.exitValuationDiscount ?? 1;
+    const discountedVal = Math.round(quarterValuation * exitDiscount);
     endgame = buildEndgameVictory(
       state,
       quarterRevenue,
-      quarterValuation,
+      discountedVal,
       equity,
       'acquisition',
       state.quarter,
       nextFundingRounds,
+      totalQuarterBurn,
+      morale,
     );
+    if (!endgame.victory) {
+      nextPhase = 'gameover';
+    }
   } else if (
     state.gameMode === 'standard' &&
     state.quarter >= MAX_QUARTERS
@@ -1745,6 +1834,8 @@ export function resolveQuarterEvent(
       undefined,
       MAX_QUARTERS,
       nextFundingRounds,
+      totalQuarterBurn,
+      morale,
     );
   } else if (
     state.gameMode === 'endless' &&
@@ -1760,6 +1851,8 @@ export function resolveQuarterEvent(
       undefined,
       MAX_ENDLESS_QUARTERS,
       nextFundingRounds,
+      totalQuarterBurn,
+      morale,
     );
   }
 
@@ -1787,6 +1880,7 @@ export function resolveQuarterEvent(
     valuation: quarterValuation,
     valuationMultiplierBonus,
     productScore,
+    techDebt: baseCompoundRisk.nextTechDebt,
     users,
     arpu,
     morale,
@@ -1811,6 +1905,7 @@ export function resolveQuarterEvent(
 export function replayGameRun(params: {
   industry: IndustryId;
   gameMode: GameMode;
+  difficulty?: DifficultyLevel;
   seed: string;
   marketSentiment: MarketSentimentId | null;
   newsSnapshot?: MarketNewsSnapshot | null;
@@ -1822,6 +1917,7 @@ export function replayGameRun(params: {
     marketSentiment: params.marketSentiment,
     newsSnapshot: params.newsSnapshot ?? null,
     challengeDate: params.challengeDate ?? null,
+    difficulty: params.difficulty,
   });
 
   for (const cmd of params.commands) {

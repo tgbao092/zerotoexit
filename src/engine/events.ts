@@ -1,5 +1,6 @@
 import type {
   Competitor,
+  DifficultyLevel,
   EventCategory,
   Executive,
   MarketEvent,
@@ -527,6 +528,7 @@ export function buildCLevelConflictEvent(
 export function buildConsequenceEvent(
   consequence: PendingConsequence,
   competitors: Competitor[],
+  difficulty: DifficultyLevel = 'standard',
 ): MarketEvent {
   const causalLink = `Hệ quả từ Quý ${consequence.sourceQuarter}: ${consequence.sourceLabel}`;
   const rival =
@@ -618,19 +620,24 @@ export function buildConsequenceEvent(
 
     case 'consequence_distressed_buyout': {
       const buyerName = rival?.name ?? 'Tập đoàn dẫn đầu';
+      const discountFactor = difficulty === 'hard' ? 0.68 : 0.78;
+      const discountPct = Math.round((1 - discountFactor) * 100);
       return {
         id: 'consequence_distressed_buyout',
         title: `${buyerName} gửi đề nghị thâu tóm giá thấp`,
         category: 'Đối thủ',
         causalLink,
-        description: `Nhận thấy quỹ tiền mặt của bạn đang mỏng, ${buyerName} (${rival?.personality === 'deep_pocket' ? 'Giàu vốn' : 'Đối thủ lớn'}) đề nghị mua lại công ty ngay với mức giá chiết khấu.`,
+        description: `Nhận thấy quỹ tiền mặt hoặc tinh thần của bạn đang suy yếu, ${buyerName} (${rival?.personality === 'deep_pocket' ? 'Giàu vốn' : 'Đối thủ lớn'}) đề nghị mua lại công ty ngay với mức chiết khấu -${discountPct}%.`,
         choices: [
           {
             id: 'accept_distressed_exit',
-            label: 'Chấp nhận bán lại để chốt thoái vốn an toàn',
-            description: 'Kết thúc ván ngay với trạng thái M&A (Acquired).',
-            impactHint: 'Kết thúc ván ngay · M&A (Acquired)',
-            effect: { immediateExitTier: 'acquisition' },
+            label: `Chấp nhận bán lại (-${discountPct}% định giá) để chốt thoái vốn`,
+            description: `Kết thúc ván ngay với trạng thái M&A (Acquired) ở mức ${Math.round(discountFactor * 100)}% định giá hiện tại.`,
+            impactHint: `Kết thúc ván ngay · M&A (-${discountPct}% định giá)`,
+            effect: {
+              immediateExitTier: 'acquisition',
+              exitValuationDiscount: discountFactor,
+            },
           },
           {
             id: 'reject_distressed_offer',
@@ -642,6 +649,66 @@ export function buildConsequenceEvent(
         ],
       };
     }
+
+    case 'consequence_layoff_exodus':
+      return {
+        id: 'consequence_layoff_exodus',
+        title: 'Làn sóng Nghỉ việc Dây chuyền hậu Sa thải',
+        category: 'Nội bộ',
+        causalLink,
+        description:
+          'Sau đợt cắt giảm nhân sự sốc khi tinh thần đội ngũ chưa hồi phục, nhiều kỹ sư và quản lý chủ chốt nộp đơn xin nghỉ hàng loạt.',
+        choices: [
+          {
+            id: 'retention_bonus_package',
+            label: 'Chi gói thưởng giữ chân khẩn cấp',
+            description: 'Tốn tiền mặt ngay để ổn định bộ máy và ngăn sụt giảm chất lượng sản phẩm.',
+            impactHint: '-$40K Tiền mặt, +12 Tinh thần',
+            effect: { cashDelta: -40_000, moraleDelta: 12 },
+          },
+          {
+            id: 'accept_talent_drain',
+            label: 'Chấp nhận thiếu hụt nhân sự & thu hẹp roadmap',
+            description: 'Bảo toàn tiền mặt nhưng tốc độ sản phẩm và giữ chân khách bị ảnh hưởng.',
+            impactHint: '-8 Chất lượng SP, -10% Người dùng, -6 Tinh thần',
+            effect: {
+              productDelta: -8,
+              usersMultiplier: 0.9,
+              moraleDelta: -6,
+            },
+          },
+        ],
+      };
+
+    case 'consequence_tech_debt_outage':
+      return {
+        id: 'consequence_tech_debt_outage',
+        title: 'Sự cố Hệ thống Nghiêm trọng do Nợ Kỹ thuật',
+        category: 'Khách hàng',
+        causalLink,
+        description:
+          'Nợ kỹ thuật tích tụ quá lâu khiến cụm máy chủ quá tải và phát sinh lỗi dữ liệu diện rộng.',
+        choices: [
+          {
+            id: 'emergency_refactor_freeze',
+            label: 'Đóng băng tính năng & thuê chuyên gia xử lý gấp',
+            description: 'Tốn chi phí khẩn cấp trong quý nhưng vá dứt điểm lỗ hổng kỹ thuật.',
+            impactHint: '+$28K Chi phí quý, +6 Chất lượng SP, -4 Tinh thần',
+            effect: { burnDelta: 28_000, productDelta: 6, moraleDelta: -4 },
+          },
+          {
+            id: 'patch_and_pray',
+            label: 'Vá tạm thời để giữ nhịp chạy tăng trưởng',
+            description: 'Không tốn thêm chi phí quý nhưng nhiều khách hàng mất kiên nhẫn rời bỏ.',
+            impactHint: '-14% Người dùng, -6 Chất lượng SP, -6 Tinh thần',
+            effect: {
+              usersMultiplier: 0.86,
+              productDelta: -6,
+              moraleDelta: -6,
+            },
+          },
+        ],
+      };
   }
 }
 

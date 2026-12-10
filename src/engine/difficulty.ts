@@ -1,0 +1,578 @@
+import type {
+  ActionId,
+  Competitor,
+  DepartmentHeadcount,
+  DifficultyLevel,
+  EndgameReport,
+  ExitTier,
+  ExitWaterfall,
+  GambleOutcome,
+} from './types';
+
+export const IPO_THRESHOLDS = {
+  minAnnualizedRevenue: 1_600_000, // $400K/Q
+  minValuation: 12_000_000,
+  minProductScore: 70,
+  minQuarterIfUnprofitable: 6,
+  endgameIpoValuation: 14_000_000,
+  endgameIpoQuarterlyRevenue: 400_000,
+  endgameAcquisitionValuation: 4_000_000,
+} as const;
+
+export const HARD_EXIT_THRESHOLDS = {
+  minAnnualizedRevenue: 2_000_000, // $500K/Q
+  minValuation: 18_000_000,
+  minProductScore: 75,
+  minFounderEquity: 35,
+  minMorale: 50,
+  maxTechDebt: 45,
+  endgameIpoValuation: 18_000_000,
+  endgameIpoQuarterlyRevenue: 500_000,
+  endgameIpoMinPayout: 3_500_000,
+  endgameAcquisitionValuation: 6_000_000,
+  endgameAcquisitionMinPayout: 1_200_000,
+} as const;
+
+export interface DifficultyConfig {
+  id: DifficultyLevel;
+  label: string;
+  shortLabel: string;
+  description: string;
+  scalingTrapMult: number;
+  burnEscalationMult: number;
+  rivalPressureMult: number;
+  compoundRiskMult: number;
+  cacSaturationSlope: number;
+  strictExit: boolean;
+}
+
+export const DIFFICULTY_CONFIG: Record<DifficultyLevel, DifficultyConfig> = {
+  standard: {
+    id: 'standard',
+    label: 'Tiêu chuẩn (Standard)',
+    shortLabel: 'Standard',
+    description:
+      'Cân bằng chuẩn mực: các cơ chế áp lực quy mô, đối thủ AI và rủi ro tích lũy ở mức vừa phải.',
+    scalingTrapMult: 0.45,
+    burnEscalationMult: 0.45,
+    rivalPressureMult: 0.55,
+    compoundRiskMult: 0.6,
+    cacSaturationSlope: 2.5,
+    strictExit: false,
+  },
+  hard: {
+    id: 'hard',
+    label: 'Khó (Hard)',
+    shortLabel: 'Hard',
+    description:
+      'Độ khó cao: bẫy tăng trưởng nóng, đốt tiền leo thang, đối thủ ép giá/M&A và điều kiện Exit khắt khe (cổ phần & dòng tiền).',
+    scalingTrapMult: 1.35,
+    burnEscalationMult: 1.35,
+    rivalPressureMult: 1.4,
+    compoundRiskMult: 1.4,
+    cacSaturationSlope: 3.1,
+    strictExit: true,
+  },
+};
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function formatShortUsd(value: number): string {
+  const abs = Math.abs(value);
+  if (abs >= 999_950) {
+    return `$${(abs / 1_000_000).toFixed(2)}M`;
+  }
+  if (abs >= 1_000) {
+    return `$${Math.round(abs / 1_000)}K`;
+  }
+  return `$${Math.round(abs)}`;
+}
+
+// 1. Scaling Trap
+export function computeScalingTrap(params: {
+  prevUsers: number;
+  newUsers: number;
+  saturation: number;
+  effectiveCac: number;
+  grossMargin: number;
+  opsCostFactor: number;
+  preQuarterRunwayMonths: number;
+  difficulty: DifficultyLevel;
+}): { scalingCost: number; techDebtDelta: number; note: string | null } {
+  const {
+    prevUsers,
+    newUsers,
+    saturation,
+    effectiveCac,
+    grossMargin,
+    opsCostFactor,
+    preQuarterRunwayMonths,
+    difficulty,
+  } = params;
+
+  const growthRatio = (newUsers - prevUsers) / Math.max(100, prevUsers);
+  if (growthRatio <= 0.25) {
+    return { scalingCost: 0, techDebtDelta: 0, note: null };
+  }
+
+  const cfg = DIFFICULTY_CONFIG[difficulty] ?? DIFFICULTY_CONFIG.standard;
+  const excessRatio = growthRatio - 0.25;
+  const satPressure = 1 + (1 - saturation) * 1.5;
+  const marginFragility = 1 + Math.max(0, 0.7 - grossMargin);
+  const runwayFragility = preQuarterRunwayMonths < 6 ? 1.25 : 1;
+
+  const scalingCost = Math.round(
+    excessRatio *
+      Math.max(10_000, effectiveCac * 180) *
+      satPressure *
+      marginFragility *
+      runwayFragility *
+      opsCostFactor *
+      cfg.scalingTrapMult,
+  );
+  const techDebtDelta = Math.min(
+    18,
+    Math.round(excessRatio * 16 * cfg.scalingTrapMult),
+  );
+
+  const note =
+    scalingCost >= 5_000
+      ? `Bẫy tăng trưởng nóng (+${Math.round(growthRatio * 100)}% user): +${formatShortUsd(scalingCost)} chi phí mở rộng & +${techDebtDelta} nợ kỹ thuật`
+      : null;
+
+  return { scalingCost, techDebtDelta, note };
+}
+
+// 2. Burn Escalation by Scale & Stage
+export function computeBurnEscalation(params: {
+  departments: DepartmentHeadcount;
+  executivesCount: number;
+  users: number;
+  fundingRound: number;
+  quarter: number;
+  burnBias: number;
+  cfoBurnFactor: number;
+  difficulty: DifficultyLevel;
+}): { escalationCost: number; note: string | null } {
+  const {
+    departments,
+    executivesCount,
+    users,
+    fundingRound,
+    quarter,
+    burnBias,
+    cfoBurnFactor,
+    difficulty,
+  } = params;
+
+  const cfg = DIFFICULTY_CONFIG[difficulty] ?? DIFFICULTY_CONFIG.standard;
+  const totalHeadcount =
+    Math.max(0, departments.engineers) +
+    Math.max(0, departments.sales) +
+    Math.max(0, departments.ops) +
+    Math.max(0, executivesCount);
+
+  const coordOverhead =
+    Math.max(0, totalHeadcount - 5) * 1_600 +
+    Math.max(0, totalHeadcount - 10) * 2_200;
+  const stageIndex = Math.max(fundingRound, Math.floor((quarter - 1) / 4));
+  const scaleOverhead = Math.round(
+    Math.sqrt(Math.max(0, users)) * 300 + stageIndex * 6_000,
+  );
+
+  const escalationCost = Math.round(
+    (coordOverhead + scaleOverhead) *
+      burnBias *
+      cfoBurnFactor *
+      cfg.burnEscalationMult,
+  );
+
+  const note =
+    escalationCost >= 12_000
+      ? `Áp lực quy mô (GĐ ${stageIndex + 1}, ${totalHeadcount} nhân sự): +${formatShortUsd(escalationCost)} burn vận hành`
+      : null;
+
+  return { escalationCost, note };
+}
+
+// 3. Active Rival Pressure
+export function computeActiveRivalPressure(params: {
+  competitors: Competitor[];
+  playerGrowthRatio: number;
+  playerPriceWar: boolean;
+  playerProductScore: number;
+  playerMorale: number;
+  preQuarterRunwayMonths: number;
+  cmoPower: number;
+  difficulty: DifficultyLevel;
+}): {
+  extraRivalDrag: number;
+  arpuPenaltyFactor: number;
+  extraChurn: number;
+  distressedRivalId: string | null;
+  distressedDiscount: number;
+  rivalReactions: Record<string, string>;
+  note: string | null;
+} {
+  const {
+    competitors,
+    playerGrowthRatio,
+    playerPriceWar,
+    playerProductScore,
+    playerMorale,
+    preQuarterRunwayMonths,
+    cmoPower,
+    difficulty,
+  } = params;
+
+  const cfg = DIFFICULTY_CONFIG[difficulty] ?? DIFFICULTY_CONFIG.standard;
+  const activeRivals = competitors.filter((c) => !c.isAcquired);
+
+  let rawExtraDrag = 0;
+  let arpuPenaltyFactor = 1;
+  let extraChurn = 0;
+  let distressedRivalId: string | null = null;
+  const distressedDiscount = difficulty === 'hard' ? 0.68 : 0.78;
+  const rivalReactions: Record<string, string> = {};
+  const reactiveNames: string[] = [];
+
+  for (const rival of activeRivals) {
+    if (
+      rival.personality === 'aggressive' &&
+      (playerPriceWar || playerGrowthRatio > 0.25)
+    ) {
+      rawExtraDrag += 0.012 * cfg.rivalPressureMult;
+      const candidatePenalty = playerPriceWar
+        ? difficulty === 'hard'
+          ? 0.9
+          : 0.94
+        : difficulty === 'hard'
+          ? 0.95
+          : 0.97;
+      arpuPenaltyFactor = Math.min(arpuPenaltyFactor, candidatePenalty);
+      rivalReactions[rival.id] =
+        'Đáp trả phản công: ép giá & giành user';
+      reactiveNames.push(rival.name);
+    } else if (
+      rival.personality === 'cautious' &&
+      (playerProductScore < rival.productScore || playerMorale < 50)
+    ) {
+      extraChurn += 0.008 * cfg.rivalPressureMult;
+      rivalReactions[rival.id] =
+        'Lôi kéo khách hàng khi SP/tinh thần bạn suy yếu';
+      reactiveNames.push(rival.name);
+    } else if (
+      rival.personality === 'deep_pocket' &&
+      (preQuarterRunwayMonths < 4.5 || (difficulty === 'hard' && playerMorale < 40))
+    ) {
+      if (!distressedRivalId) {
+        distressedRivalId = rival.id;
+      }
+      rivalReactions[rival.id] =
+        'Chuẩn bị thâu tóm giá chiết khấu khi thanh khoản mỏng';
+      reactiveNames.push(rival.name);
+    }
+  }
+
+  const cmoMitigation = cmoPower > 0 ? Math.max(0.25, 1 - cmoPower * 0.25) : 1;
+  const extraRivalDrag = rawExtraDrag * cmoMitigation;
+
+  const note =
+    reactiveNames.length > 0
+      ? `Đối thủ phản ứng (${reactiveNames.slice(0, 2).join(', ')}): tăng ép thị phần/giá`
+      : null;
+
+  return {
+    extraRivalDrag,
+    arpuPenaltyFactor,
+    extraChurn,
+    distressedRivalId,
+    distressedDiscount,
+    rivalReactions,
+    note,
+  };
+}
+
+// 4. Compound Risk & Consequence Chains
+export function computeCompoundRisk(params: {
+  currentTechDebt: number;
+  actionsTaken: ActionId[];
+  gambleOutcomes: GambleOutcome[];
+  users: number;
+  ctoPower: number;
+  engCount: number;
+  morale: number;
+  scalingTechDebtDelta: number;
+  difficulty: DifficultyLevel;
+}): {
+  nextTechDebt: number;
+  extraProductDecay: number;
+  extraMoraleChurn: number;
+  shouldQueueTechDebtOutage: boolean;
+  shouldQueueLayoffExodus: boolean;
+  notes: string[];
+} {
+  const {
+    currentTechDebt,
+    actionsTaken,
+    gambleOutcomes,
+    users,
+    ctoPower,
+    engCount,
+    morale,
+    scalingTechDebtDelta,
+    difficulty,
+  } = params;
+
+  const cfg = DIFFICULTY_CONFIG[difficulty] ?? DIFFICULTY_CONFIG.standard;
+  let debtDelta = scalingTechDebtDelta;
+
+  for (const actionId of actionsTaken) {
+    if (actionId === 'gray_hat_viral') debtDelta += 8;
+    else if (actionId === 'hardcore_layoffs') debtDelta += 10;
+    else if (actionId === 'aggressive_data_monetization') debtDelta += 6;
+    else if (actionId === 'regulatory_arbitrage') debtDelta += 6;
+    else if (actionId === 'all_in_ai_pivot') {
+      const outcome = gambleOutcomes.find(
+        (g) => g.actionId === 'all_in_ai_pivot',
+      );
+      debtDelta += outcome && !outcome.success ? 8 : 4;
+    } else if (actionId === 'product_sprint') {
+      debtDelta -= 10 + ctoPower * 2;
+    } else if (actionId === 'ops_optimization') {
+      debtDelta -= 4;
+    }
+  }
+
+  if (users > 2_000 && !actionsTaken.includes('product_sprint')) {
+    debtDelta += 3;
+  }
+  debtDelta -= ctoPower * 2 + (engCount >= 5 ? 2 : 0);
+
+  const nextTechDebt = clamp(Math.round(currentTechDebt + debtDelta), 0, 100);
+  const extraProductDecay =
+    nextTechDebt >= 30
+      ? Math.max(
+          1,
+          Math.round(((nextTechDebt - 20) / 15) * cfg.compoundRiskMult),
+        )
+      : 0;
+  const extraMoraleChurn =
+    morale < 45 ? ((45 - morale) / 100) * 0.06 * cfg.compoundRiskMult : 0;
+
+  const outageThreshold = difficulty === 'hard' ? 50 : 65;
+  const shouldQueueTechDebtOutage = nextTechDebt >= outageThreshold;
+  const shouldQueueLayoffExodus =
+    actionsTaken.includes('hardcore_layoffs') && morale < 55;
+
+  const notes: string[] = [];
+  if (extraProductDecay > 0) {
+    notes.push(
+      `Nợ kỹ thuật (${nextTechDebt}/100) bào mòn -${extraProductDecay} Chất lượng SP`,
+    );
+  }
+  if (extraMoraleChurn > 0) {
+    notes.push(
+      `Tinh thần thấp (${morale}/100) làm tăng +${(extraMoraleChurn * 100).toFixed(1)}% churn`,
+    );
+  }
+
+  return {
+    nextTechDebt,
+    extraProductDecay,
+    extraMoraleChurn,
+    shouldQueueTechDebtOutage,
+    shouldQueueLayoffExodus,
+    notes,
+  };
+}
+
+// 5. Strict Exit Criteria (IPO & Endgame)
+export interface IpoCriterion {
+  label: string;
+  met: boolean;
+  currentText: string;
+}
+
+export function getIpoCriteria(state: {
+  difficulty?: DifficultyLevel;
+  revenue: number;
+  valuation: number;
+  productScore: number;
+  lastQuarterBurn: number;
+  quarter: number;
+  equity: number;
+  morale: number;
+  techDebt?: number;
+}): { criteria: IpoCriterion[]; eligible: boolean } {
+  const difficulty = state.difficulty ?? 'standard';
+  const annualizedRevenue = state.revenue * 4;
+  const techDebt = state.techDebt ?? 0;
+
+  if (difficulty === 'hard') {
+    const criteria: IpoCriterion[] = [
+      {
+        label: `Doanh thu quy năm (ARR) ≥ ${formatShortUsd(HARD_EXIT_THRESHOLDS.minAnnualizedRevenue)}`,
+        met: annualizedRevenue >= HARD_EXIT_THRESHOLDS.minAnnualizedRevenue,
+        currentText: `${formatShortUsd(annualizedRevenue)} / ${formatShortUsd(HARD_EXIT_THRESHOLDS.minAnnualizedRevenue)}`,
+      },
+      {
+        label: `Định giá công ty ≥ ${formatShortUsd(HARD_EXIT_THRESHOLDS.minValuation)}`,
+        met: state.valuation >= HARD_EXIT_THRESHOLDS.minValuation,
+        currentText: `${formatShortUsd(state.valuation)} / ${formatShortUsd(HARD_EXIT_THRESHOLDS.minValuation)}`,
+      },
+      {
+        label: `Chất lượng sản phẩm ≥ ${HARD_EXIT_THRESHOLDS.minProductScore}`,
+        met: state.productScore >= HARD_EXIT_THRESHOLDS.minProductScore,
+        currentText: `${state.productScore}/100`,
+      },
+      {
+        label: 'Dòng tiền dương (Doanh thu ≥ Burn quý)',
+        met: state.revenue >= state.lastQuarterBurn,
+        currentText:
+          state.revenue >= state.lastQuarterBurn ? 'Có lãi' : 'Đang đốt tiền',
+      },
+      {
+        label: `Cổ phần Founder ≥ ${HARD_EXIT_THRESHOLDS.minFounderEquity}%`,
+        met: state.equity >= HARD_EXIT_THRESHOLDS.minFounderEquity,
+        currentText: `${state.equity}% / ${HARD_EXIT_THRESHOLDS.minFounderEquity}%`,
+      },
+      {
+        label: `Vận hành khỏe (Tinh thần ≥ ${HARD_EXIT_THRESHOLDS.minMorale}, Nợ KT ≤ ${HARD_EXIT_THRESHOLDS.maxTechDebt})`,
+        met:
+          state.morale >= HARD_EXIT_THRESHOLDS.minMorale &&
+          techDebt <= HARD_EXIT_THRESHOLDS.maxTechDebt,
+        currentText: `Morale ${state.morale} · Nợ KT ${techDebt}`,
+      },
+    ];
+    return { criteria, eligible: criteria.every((c) => c.met) };
+  }
+
+  const isCashflowPositiveOrMature =
+    state.revenue >= state.lastQuarterBurn ||
+    state.quarter >= IPO_THRESHOLDS.minQuarterIfUnprofitable;
+
+  const criteria: IpoCriterion[] = [
+    {
+      label: `Doanh thu quy năm (ARR) ≥ ${formatShortUsd(IPO_THRESHOLDS.minAnnualizedRevenue)}`,
+      met: annualizedRevenue >= IPO_THRESHOLDS.minAnnualizedRevenue,
+      currentText: `${formatShortUsd(annualizedRevenue)} / ${formatShortUsd(IPO_THRESHOLDS.minAnnualizedRevenue)}`,
+    },
+    {
+      label: `Định giá công ty ≥ ${formatShortUsd(IPO_THRESHOLDS.minValuation)}`,
+      met: state.valuation >= IPO_THRESHOLDS.minValuation,
+      currentText: `${formatShortUsd(state.valuation)} / ${formatShortUsd(IPO_THRESHOLDS.minValuation)}`,
+    },
+    {
+      label: `Chất lượng sản phẩm ≥ ${IPO_THRESHOLDS.minProductScore}`,
+      met: state.productScore >= IPO_THRESHOLDS.minProductScore,
+      currentText: `${state.productScore}/100`,
+    },
+    {
+      label: `Dòng tiền dương hoặc từ Quý ${IPO_THRESHOLDS.minQuarterIfUnprofitable} trở đi`,
+      met: isCashflowPositiveOrMature,
+      currentText: `Quý ${state.quarter} · ${state.revenue >= state.lastQuarterBurn ? 'Có lãi' : 'Đang đốt tiền'}`,
+    },
+  ];
+  return { criteria, eligible: criteria.every((c) => c.met) };
+}
+
+export function evaluateEndgameExit(params: {
+  difficulty: DifficultyLevel;
+  finalRevenue: number;
+  initialRevenue: number;
+  valuation: number;
+  equity: number;
+  lastQuarterBurn: number;
+  morale: number;
+  quartersSurvived: number;
+  waterfall: ExitWaterfall;
+  forcedTier?: ExitTier;
+}): EndgameReport {
+  const {
+    difficulty,
+    finalRevenue,
+    initialRevenue,
+    valuation,
+    equity,
+    lastQuarterBurn,
+    morale,
+    quartersSurvived,
+    waterfall,
+    forcedTier,
+  } = params;
+
+  const revenueGrowthMultiple = Number(
+    (finalRevenue / Math.max(1, initialRevenue)).toFixed(1),
+  );
+  const annualizedRevenue = finalRevenue * 4;
+  const founderPayout = waterfall.founderPayout;
+
+  if (difficulty === 'hard' && founderPayout <= 0) {
+    return {
+      victory: false,
+      failureReason: 'waterfall_wipeout',
+      failureSummary: `Dù đạt định giá ${formatShortUsd(valuation)}, toàn bộ giá trị Exit đã bị trả nợ Convertible Note và Liquidation Preference. Founder thực nhận $0!`,
+      valuation,
+      founderPayout: 0,
+      finalRevenue,
+      annualizedRevenue,
+      revenueGrowthMultiple,
+      quartersSurvived,
+      waterfall,
+    };
+  }
+
+  let exitTier: ExitTier = forcedTier ?? 'sme';
+  let exitTitle = 'SME — Công ty vừa và nhỏ bền vững';
+  let exitSummary =
+    'Startup của bạn sống sót qua sóng gió, tạo dòng tiền ổn định và vận hành độc lập sinh lời.';
+
+  const qualifiesIpo =
+    difficulty === 'hard'
+      ? valuation >= HARD_EXIT_THRESHOLDS.endgameIpoValuation &&
+        finalRevenue >= HARD_EXIT_THRESHOLDS.endgameIpoQuarterlyRevenue &&
+        founderPayout >= HARD_EXIT_THRESHOLDS.endgameIpoMinPayout &&
+        equity >= HARD_EXIT_THRESHOLDS.minFounderEquity &&
+        finalRevenue >= lastQuarterBurn &&
+        morale >= HARD_EXIT_THRESHOLDS.minMorale
+      : valuation >= IPO_THRESHOLDS.endgameIpoValuation &&
+        finalRevenue >= IPO_THRESHOLDS.endgameIpoQuarterlyRevenue;
+
+  const qualifiesAcquisition =
+    difficulty === 'hard'
+      ? valuation >= HARD_EXIT_THRESHOLDS.endgameAcquisitionValuation &&
+        founderPayout >= HARD_EXIT_THRESHOLDS.endgameAcquisitionMinPayout
+      : valuation >= IPO_THRESHOLDS.endgameAcquisitionValuation;
+
+  if (exitTier === 'ipo' || (!forcedTier && qualifiesIpo)) {
+    exitTier = 'ipo';
+    exitTitle = 'IPO — Niêm yết đại chúng thành công';
+    exitSummary =
+      'Doanh thu bùng nổ cùng chất lượng sản phẩm vượt trội đưa công ty lên sàn chứng khoán với định giá hàng chục triệu USD!';
+  } else if (
+    exitTier === 'acquisition' ||
+    (!forcedTier && qualifiesAcquisition)
+  ) {
+    exitTier = 'acquisition';
+    exitTitle = 'M&A — Thương vụ bán lại giá trị cao';
+    exitSummary =
+      'Một tập đoàn công nghệ lớn đã thâu tóm startup của bạn, mang lại khoản thoái vốn hấp dẫn cho nhà sáng lập.';
+  }
+
+  return {
+    victory: true,
+    exitTier,
+    exitTitle,
+    exitSummary,
+    valuation,
+    founderPayout,
+    finalRevenue,
+    annualizedRevenue,
+    revenueGrowthMultiple,
+    quartersSurvived,
+    waterfall,
+  };
+}

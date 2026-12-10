@@ -8,7 +8,12 @@ import {
   resolveQuarterEvent,
   submitQuarterActions,
 } from './src/engine/simulation.ts';
-import type { ActionId, GameState, IndustryId } from './src/engine/types.ts';
+import type {
+  ActionId,
+  DifficultyLevel,
+  GameState,
+  IndustryId,
+} from './src/engine/types.ts';
 
 type StrategyName =
   | 'random'
@@ -132,7 +137,11 @@ function median(values: number[]): number {
     : sorted[mid];
 }
 
-function simulateRuns(strategy: StrategyName, runsPerStrategy = 400) {
+function simulateRuns(
+  strategy: StrategyName,
+  difficulty: DifficultyLevel,
+  runsPerStrategy = 400,
+) {
   const industries: IndustryId[] = INDUSTRY_LIST.map((i) => i.id);
   let wins = 0;
   let ipo = 0;
@@ -140,6 +149,7 @@ function simulateRuns(strategy: StrategyName, runsPerStrategy = 400) {
   let sme = 0;
   let bankrupt = 0;
   let burnout = 0;
+  let wipeout = 0;
   const payouts: number[] = [];
   const q16Revenues: number[] = [];
   const q16Burns: number[] = [];
@@ -147,7 +157,7 @@ function simulateRuns(strategy: StrategyName, runsPerStrategy = 400) {
   for (let idx = 0; idx < runsPerStrategy; idx += 1) {
     const rng = mulberry32(10_000 + idx * 97 + strategy.length * 13);
     const industry = industries[idx % industries.length];
-    let state = createInitialState(industry, 'standard');
+    let state = createInitialState(industry, 'standard', { difficulty });
 
     while (state.phase !== 'gameover') {
       const pair = pickTwoActions(state, strategy, rng);
@@ -172,6 +182,7 @@ function simulateRuns(strategy: StrategyName, runsPerStrategy = 400) {
     } else {
       payouts.push(0);
       if (end.failureReason === 'bankruptcy') bankrupt += 1;
+      else if (end.failureReason === 'waterfall_wipeout') wipeout += 1;
       else burnout += 1;
     }
     q16Revenues.push(end.finalRevenue);
@@ -179,6 +190,7 @@ function simulateRuns(strategy: StrategyName, runsPerStrategy = 400) {
   }
 
   return {
+    difficulty,
     strategy,
     winRate: Number(((wins / runsPerStrategy) * 100).toFixed(1)),
     ipoPct: Number(((ipo / runsPerStrategy) * 100).toFixed(1)),
@@ -186,6 +198,7 @@ function simulateRuns(strategy: StrategyName, runsPerStrategy = 400) {
     smePct: Number(((sme / runsPerStrategy) * 100).toFixed(1)),
     bankruptPct: Number(((bankrupt / runsPerStrategy) * 100).toFixed(1)),
     burnoutPct: Number(((burnout / runsPerStrategy) * 100).toFixed(1)),
+    wipeoutPct: Number(((wipeout / runsPerStrategy) * 100).toFixed(1)),
     medianPayout: median(payouts),
     medianRevenue: median(q16Revenues),
     medianBurn: median(q16Burns),
@@ -200,21 +213,29 @@ const strategies: StrategyName[] = [
   'balanced_heuristic',
 ];
 
-console.log('Zero-to-Exit Economy Balance Simulation (400 runs / strategy):');
+const difficulties: DifficultyLevel[] = ['standard', 'hard'];
+
+console.log(
+  'Zero-to-Exit Economy Balance Simulation (400 runs / strategy / difficulty):',
+);
 console.table(
-  strategies.map((s) => {
-    const r = simulateRuns(s, 400);
-    return {
-      Strategy: r.strategy,
-      'Win%': r.winRate,
-      'IPO%': r.ipoPct,
-      'M&A%': r.acqPct,
-      'SME%': r.smePct,
-      'Bankrupt%': r.bankruptPct,
-      'Burnout%': r.burnoutPct,
-      'Med Payout': formatCurrency(r.medianPayout),
-      'Med Rev': formatCurrency(r.medianRevenue),
-      'Med Burn': formatCurrency(r.medianBurn),
-    };
-  }),
+  difficulties.flatMap((difficulty) =>
+    strategies.map((s) => {
+      const r = simulateRuns(s, difficulty, 400);
+      return {
+        Difficulty: r.difficulty,
+        Strategy: r.strategy,
+        'Win%': r.winRate,
+        'IPO%': r.ipoPct,
+        'M&A%': r.acqPct,
+        'SME%': r.smePct,
+        'Bankrupt%': r.bankruptPct,
+        'Burnout%': r.burnoutPct,
+        'Wipeout%': r.wipeoutPct,
+        'Med Payout': formatCurrency(r.medianPayout),
+        'Med Rev': formatCurrency(r.medianRevenue),
+        'Med Burn': formatCurrency(r.medianBurn),
+      };
+    }),
+  ),
 );

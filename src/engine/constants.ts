@@ -1,3 +1,4 @@
+import { DIFFICULTY_CONFIG, IPO_THRESHOLDS } from './difficulty';
 import type {
   Competitor,
   CompetitorPersonality,
@@ -70,15 +71,7 @@ export function computeDepartmentPayroll(
   );
 }
 
-export const IPO_THRESHOLDS = {
-  minAnnualizedRevenue: 1_600_000, // $400K/Q
-  minValuation: 12_000_000,
-  minProductScore: 70,
-  minQuarterIfUnprofitable: 6,
-  endgameIpoValuation: 14_000_000,
-  endgameIpoQuarterlyRevenue: 400_000,
-  endgameAcquisitionValuation: 4_000_000,
-} as const;
+export { IPO_THRESHOLDS };
 
 export const MACRO_CYCLE_CONFIG: Record<
   MacroCycle,
@@ -442,7 +435,9 @@ export function computeEffectiveCac(state: GameState): number {
   const { saturation } = computeMarketSaturation(state);
   const cmo = (state.executives ?? []).find((e) => e.role === 'CMO');
   const salesCount = Math.max(0, state.departments?.sales ?? 0);
-  const saturationCacMult = 1 + (1 - saturation) * 2.5;
+  const cacSlope =
+    DIFFICULTY_CONFIG[state.difficulty ?? 'standard'].cacSaturationSlope;
+  const saturationCacMult = 1 + (1 - saturation) * cacSlope;
   const cmoCacFactor = cmo ? Math.max(0.64, 1 - cmo.power * 0.12) : 1;
   const salesCacFactor = Math.max(0.7, 1 - salesCount * 0.03);
   const sentimentCacFactor = state.marketSentiment === 'tech_wave' ? 0.85 : 1;

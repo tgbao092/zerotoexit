@@ -105,6 +105,13 @@ export function QuarterLog({ history, embedded = false }: QuarterLogProps) {
                       ↳ {item.causalLink}
                     </div>
                   )}
+                  {item.pressureNotes && item.pressureNotes.length > 0 && (
+                    <ul className="mt-1 space-y-0.5 text-[10px] text-amber-700 dark:text-amber-300/90">
+                      {item.pressureNotes.map((note) => (
+                        <li key={note}>• {note}</li>
+                      ))}
+                    </ul>
+                  )}
                 </li>
               );
             })}

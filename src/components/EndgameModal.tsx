@@ -11,7 +11,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { formatCurrency } from '../engine/simulation';
-import type { EndgameReport } from '../engine/types';
+import type { DifficultyLevel, EndgameReport } from '../engine/types';
 
 export type SyncStatus =
   | 'idle'
@@ -23,6 +23,7 @@ export type SyncStatus =
 interface EndgameModalProps {
   report: EndgameReport;
   equity: number;
+  difficulty?: DifficultyLevel;
   syncStatus: SyncStatus;
   syncError: string | null;
   onRetrySync: () => void;
@@ -33,6 +34,7 @@ interface EndgameModalProps {
 export function EndgameModal({
   report,
   equity,
+  difficulty = 'standard',
   syncStatus,
   syncError,
   onRetrySync,
@@ -48,12 +50,17 @@ export function EndgameModal({
 
   const isVictory = report.victory;
 
+  const failureHeadline =
+    report.failureReason === 'bankruptcy'
+      ? 'Phá sản — Cạn kiệt tiền mặt'
+      : report.failureReason === 'waterfall_wipeout'
+        ? 'Thoái vốn trắng tay — Bẫy Liquidation Preference / Nợ'
+        : 'Tan rã — Đội ngũ kiệt sức';
+
   const handleCopySummary = async () => {
     const headline = isVictory
       ? report.exitTitle ?? 'Hoàn thành Zero-to-Exit'
-      : report.failureReason === 'bankruptcy'
-        ? 'Phá sản — Cạn kiệt tiền mặt'
-        : 'Tan rã — Đội ngũ kiệt sức';
+      : failureHeadline;
     const text = isVictory
       ? `Zero-to-Exit | ${headline} | Trụ vững ${report.quartersSurvived} quý | Định giá: ${formatCurrency(report.valuation)} | Cổ phần: ${equity}% (${formatCurrency(report.founderPayout)})`
       : `Zero-to-Exit | ${headline} tại Quý ${report.quartersSurvived} | Doanh thu cuối: ${formatCurrency(report.finalRevenue)}`;
@@ -81,7 +88,10 @@ export function EndgameModal({
         }`}
       >
         <div className="mb-3 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5 text-[10px] font-mono uppercase tracking-widest text-[var(--text-muted)]">
-          <span>Zero-to-Exit · Chứng nhận kết quả</span>
+          <span>
+            Zero-to-Exit · Chứng nhận kết quả
+            {difficulty === 'hard' ? ' · Hard' : ''}
+          </span>
           <button
             type="button"
             onClick={() => void handleCopySummary()}
@@ -128,11 +138,7 @@ export function EndgameModal({
               id="endgame-modal-title"
               className="text-lg font-semibold text-[var(--text-primary)]"
             >
-              {isVictory
-                ? report.exitTitle
-                : report.failureReason === 'bankruptcy'
-                  ? 'Phá sản — Cạn kiệt tiền mặt'
-                  : 'Tan rã — Đội ngũ kiệt sức'}
+              {isVictory ? report.exitTitle : failureHeadline}
             </h2>
           </div>
         </div>

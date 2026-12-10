@@ -1266,3 +1266,218 @@ describe('AI Personalities, Consequence Chains & News Snapshot (feat/ai-personal
     expect(normalized.newsSnapshot).toBeNull();
   });
 });
+
+describe('Hardcore Difficulty Mechanics (feat/hardcore-difficulty-mechanics)', () => {
+  it('applies Scaling Trap with higher cost & techDebt on Hard during hyper-growth', () => {
+    const event = MARKET_EVENTS.find((e) => e.id === 'ai_productivity_boom')!;
+    const stdBase = {
+      ...createInitialState('commerce', 'standard', { difficulty: 'standard' }),
+      cash: 800_000,
+      users: 1_000,
+      productScore: 70,
+      phase: 'event' as const,
+      activeEvent: event,
+      pendingActions: ['growth_campaign', 'team_culture'] as [
+        'growth_campaign',
+        'team_culture',
+      ],
+    };
+    const hardBase = { ...stdBase, difficulty: 'hard' as const };
+
+    const stdAfter = resolveQuarterEvent(stdBase, 'ride_viral_wave' in event.choices ? 'reinvest_speed' : 'reinvest_speed');
+    const hardAfter = resolveQuarterEvent(hardBase, 'reinvest_speed');
+
+    expect(hardAfter.lastQuarterBurn).toBeGreaterThan(stdAfter.lastQuarterBurn);
+    expect(hardAfter.techDebt).toBeGreaterThanOrEqual(stdAfter.techDebt);
+  });
+
+  it('escalates Burn Rate by headcount, users, and stage (Burn Escalation)', () => {
+    const event = MARKET_EVENTS.find((e) => e.id === 'ai_productivity_boom')!;
+    const earlySmall = {
+      ...createInitialState('saas_ai', 'standard', { difficulty: 'hard' }),
+      quarter: 1,
+      users: 150,
+      cash: 800_000,
+      phase: 'event' as const,
+      activeEvent: event,
+      pendingActions: ['team_culture', 'b2b_sales'] as [
+        'team_culture',
+        'b2b_sales',
+      ],
+    };
+    const lateLarge = {
+      ...earlySmall,
+      quarter: 10,
+      fundingRound: 2,
+      users: 4_500,
+      departments: { engineers: 8, sales: 6, ops: 5 },
+    };
+
+    const smallAfter = resolveQuarterEvent(earlySmall, 'reinvest_speed');
+    const largeAfter = resolveQuarterEvent(lateLarge, 'reinvest_speed');
+    expect(largeAfter.lastQuarterBurn).toBeGreaterThan(
+      smallAfter.lastQuarterBurn + 40_000,
+    );
+  });
+
+  it('triggers Active Rival Pressure reactions and discounted distressed M&A buyouts', () => {
+    const event = MARKET_EVENTS.find((e) => e.id === 'ai_productivity_boom')!;
+    const base = {
+      ...createInitialState('saas_ai', 'standard', { difficulty: 'hard' }),
+      cash: 110_000,
+      lastQuarterBurn: 55_000,
+      users: 50,
+      quarter: 4,
+      morale: 38,
+      phase: 'event' as const,
+      activeEvent: event,
+      pendingActions: ['predatory_pricing', 'team_culture'] as [
+        'predatory_pricing',
+        'team_culture',
+      ],
+    };
+
+    const after = resolveQuarterEvent(base, 'reinvest_speed');
+    const aggressive = after.competitors.find(
+      (c) => c.personality === 'aggressive',
+    )!;
+    expect(aggressive.lastReaction?.toLowerCase()).toContain('phản công');
+    expect(
+      after.pendingConsequences.some((c) => c.id === 'consequence_distressed_buyout'),
+    ).toBe(true);
+
+    const buyoutState = submitQuarterActions(
+      { ...after, cash: 500_000, phase: 'planning' },
+      ['team_culture', 'b2b_sales'],
+    );
+    expect(buyoutState.activeEvent?.id).toBe('consequence_distressed_buyout');
+    const accepted = resolveQuarterEvent(buyoutState, 'accept_distressed_exit');
+    expect(accepted.phase).toBe('gameover');
+    expect(accepted.endgame?.exitTier).toBe('acquisition');
+    expect(accepted.endgame!.valuation).toBeLessThan(accepted.valuation);
+  });
+
+  it('accumulates Compound Risk (techDebt outage, layoff exodus, pressureNotes)', () => {
+    const event = MARKET_EVENTS.find((e) => e.id === 'ai_productivity_boom')!;
+    const base = {
+      ...createInitialState('saas_ai', 'standard', { difficulty: 'hard' }),
+      cash: 500_000,
+      techDebt: 46,
+      morale: 40,
+      phase: 'event' as const,
+      activeEvent: event,
+      pendingActions: ['hardcore_layoffs', 'gray_hat_viral'] as [
+        'hardcore_layoffs',
+        'gray_hat_viral',
+      ],
+    };
+
+    const after = resolveQuarterEvent(base, 'reinvest_speed', () => 0.1);
+    expect(after.techDebt).toBeGreaterThanOrEqual(50);
+    expect(
+      after.pendingConsequences.some((c) => c.id === 'consequence_tech_debt_outage'),
+    ).toBe(true);
+    expect(
+      after.pendingConsequences.some((c) => c.id === 'consequence_layoff_exodus'),
+    ).toBe(true);
+    const snap = after.history[after.history.length - 1];
+    expect(snap.pressureNotes && snap.pressureNotes.length).toBeGreaterThan(0);
+  });
+
+  it('enforces stricter Exit criteria and waterfall_wipeout on Hard difficulty', () => {
+    const hardIpoCandidate = {
+      ...createInitialState('saas_ai', 'standard', { difficulty: 'hard' }),
+      quarter: 8,
+      revenue: 550_000,
+      lastQuarterBurn: 300_000,
+      productScore: 80,
+      valuation: 20_000_000,
+      equity: 30, // below 35% Hard threshold
+      morale: 75,
+      techDebt: 15,
+    };
+    expect(isEligibleForIpo(hardIpoCandidate)).toBe(false);
+    expect(
+      isEligibleForIpo({ ...hardIpoCandidate, equity: 42 }),
+    ).toBe(true);
+
+    // Waterfall wipeout on Q16 Hard when 2x Liquidation Preference consumes entire exit value
+    const event = MARKET_EVENTS.find((e) => e.id === 'ai_productivity_boom')!;
+    const wipeoutQ16 = {
+      ...createInitialState('saas_ai', 'standard', { difficulty: 'hard' }),
+      quarter: 16,
+      cash: 500_000,
+      equity: 60,
+      fundingRounds: [
+        {
+          roundIndex: 0,
+          roundName: 'Series A',
+          quarter: 4,
+          termSheet: 'aggressive_2x' as const,
+          cashRaised: 20_000_000,
+          equityDiluted: 40,
+          liquidationPreferenceMultiple: 2,
+          convertibleDebt: 0,
+        },
+      ],
+      phase: 'event' as const,
+      activeEvent: event,
+      pendingActions: ['team_culture', 'b2b_sales'] as [
+        'team_culture',
+        'b2b_sales',
+      ],
+    };
+    const ended = resolveQuarterEvent(wipeoutQ16, 'reinvest_speed');
+    expect(ended.phase).toBe('gameover');
+    expect(ended.endgame?.victory).toBe(false);
+    expect(ended.endgame?.failureReason).toBe('waterfall_wipeout');
+    expect(ended.endgame?.founderPayout).toBe(0);
+  });
+
+  it('replays Hard difficulty runs deterministically by seed and backfills legacy saves', () => {
+    const snapshot = {
+      sentiment: 'macro_caution' as const,
+      headline: 'Lãi suất duy trì mức cao',
+      source: 'CafeF',
+      tag: 'Vĩ mô',
+      capturedAt: '2026-12-10T09:00:00Z',
+    };
+
+    let live = createInitialState('fintech', 'standard', {
+      seed: 'HARD-REPLAY-99',
+      difficulty: 'hard',
+      newsSnapshot: snapshot,
+    });
+    for (let i = 0; i < 4 && live.phase !== 'gameover'; i += 1) {
+      const avail = getAvailableActions(live)
+        .filter((a) => a.available)
+        .map((a) => a.definition.id);
+      live = submitQuarterActions(live, [avail[0], avail[1]]);
+      live = resolveQuarterEvent(live, live.activeEvent!.choices[0].id);
+    }
+
+    const replayed = replayGameRun({
+      industry: live.industry,
+      gameMode: live.gameMode,
+      difficulty: 'hard',
+      seed: live.seed,
+      marketSentiment: live.initialMarketSentiment,
+      newsSnapshot: live.newsSnapshot,
+      commands: live.replayLog,
+    });
+    expect(replayed.difficulty).toBe('hard');
+    expect(replayed.techDebt).toBe(live.techDebt);
+    expect(replayed.history).toEqual(live.history);
+
+    // Legacy save backfill
+    const legacy = { ...createInitialState('saas_ai') } as unknown as Record<
+      string,
+      unknown
+    >;
+    delete legacy.difficulty;
+    delete legacy.techDebt;
+    const normalized = normalizeGameState(legacy as unknown as GameState);
+    expect(normalized.difficulty).toBe('standard');
+    expect(normalized.techDebt).toBe(0);
+  });
+});

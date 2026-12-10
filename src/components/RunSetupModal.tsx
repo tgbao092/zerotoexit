@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check, LogIn, LogOut, Rocket, User, Users, X } from 'lucide-react';
 import { INDUSTRY_LIST } from '../engine/constants';
+import { DIFFICULTY_CONFIG } from '../engine/difficulty';
 import { formatCurrency } from '../engine/simulation';
-import type { GameMode, IndustryId } from '../engine/types';
+import type { DifficultyLevel, GameMode, IndustryId } from '../engine/types';
 import type { AuthUser } from '../services/auth';
 import type { RunProfile } from '../services/telemetry';
 
@@ -38,6 +39,9 @@ export function RunSetupModal({
   );
   const [gameMode, setGameMode] = useState<GameMode>(
     initialProfile?.gameMode ?? 'standard',
+  );
+  const [difficulty, setDifficulty] = useState<DifficultyLevel>(
+    initialProfile?.difficulty ?? 'standard',
   );
   const [error, setError] = useState<string | null>(null);
   const founderInputRef = useRef<HTMLInputElement>(null);
@@ -84,6 +88,7 @@ export function RunSetupModal({
       companyName: cleanCompany.slice(0, 80),
       industry,
       gameMode,
+      difficulty,
     });
   };
 
@@ -309,6 +314,47 @@ export function RunSetupModal({
                 Chơi không giới hạn quý · Chu kỳ vĩ mô xoay vòng mỗi 8 quý.
               </div>
             </button>
+          </div>
+        </fieldset>
+
+        <fieldset className="mt-4">
+          <legend className="text-xs font-medium text-[var(--text-secondary)]">
+            Mức độ khó
+          </legend>
+          <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {(['standard', 'hard'] as DifficultyLevel[]).map((level) => {
+              const cfg = DIFFICULTY_CONFIG[level];
+              const isSelected = difficulty === level;
+              return (
+                <button
+                  key={level}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => setDifficulty(level)}
+                  className={`rounded-lg border p-3 text-left transition-colors ${
+                    isSelected
+                      ? level === 'hard'
+                        ? 'border-rose-500 bg-rose-50/70 dark:bg-rose-500/10'
+                        : 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-500/10'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--border-strong)]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[var(--text-primary)]">
+                      {cfg.label}
+                    </span>
+                    {level === 'hard' && (
+                      <span className="rounded border border-rose-300 bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/20 dark:text-rose-300">
+                        Exit khắt khe
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                    {cfg.description}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </fieldset>
 

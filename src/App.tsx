@@ -248,6 +248,7 @@ export default function App() {
           marketSentiment: resolvedSentiment,
           newsSnapshot: resolvedSnapshot,
           challengeDate: options?.challengeDate ?? profile.challengeDate ?? null,
+          difficulty: profile.difficulty ?? 'standard',
         }),
       );
       setSelectedActions([]);
@@ -637,6 +638,9 @@ export default function App() {
   if (game.morale <= 25) {
     riskWarnings.push(`Tinh thần đội ngũ thấp (${game.morale}/100)`);
   }
+  if (game.techDebt >= 45) {
+    riskWarnings.push(`Nợ kỹ thuật cao (${game.techDebt}/100)`);
+  }
 
   const moodClass =
     screenMode === 'hub'
@@ -737,6 +741,7 @@ export default function App() {
               quarter={game.quarter}
               maxQuarters={game.maxQuarters}
               gameMode={game.gameMode}
+              difficulty={game.difficulty}
               macroCycle={game.macroCycle}
               marketSentiment={game.marketSentiment}
               newsSnapshot={game.newsSnapshot}
@@ -956,6 +961,9 @@ export default function App() {
           quarter={game.quarter}
           revenue={game.revenue}
           lastQuarterBurn={game.lastQuarterBurn}
+          morale={game.morale}
+          techDebt={game.techDebt}
+          difficulty={game.difficulty}
           phase={game.phase}
           isMultiplayer={Boolean(mpRoom && mpRoom.status === 'playing')}
           onExecuteIpo={handleExecuteIpo}
@@ -975,6 +983,7 @@ export default function App() {
         <EndgameModal
           report={game.endgame}
           equity={game.equity}
+          difficulty={game.difficulty}
           syncStatus={syncStatus}
           syncError={syncError}
           onRetrySync={handleRetrySync}

@@ -2,6 +2,8 @@ export type IndustryId = 'fintech' | 'saas_ai' | 'commerce' | 'edtech_health';
 
 export type GameMode = 'standard' | 'endless';
 
+export type DifficultyLevel = 'standard' | 'hard';
+
 export type MacroCycle = 'boom' | 'normal' | 'recession';
 
 export type IpoStrategy = 'conservative' | 'ambitious';
@@ -66,7 +68,7 @@ export type GamePhase = 'planning' | 'event' | 'gameover';
 
 export type ExitTier = 'ipo' | 'acquisition' | 'sme';
 
-export type FailureReason = 'bankruptcy' | 'burnout';
+export type FailureReason = 'bankruptcy' | 'burnout' | 'waterfall_wipeout';
 
 export type EventCategory = 'Thị trường' | 'Đối thủ' | 'Khách hàng' | 'Nội bộ';
 
@@ -89,7 +91,9 @@ export type ConsequenceEventId =
   | 'consequence_regulatory_crackdown'
   | 'consequence_viral_backlash'
   | 'consequence_ai_breakthrough_reward'
-  | 'consequence_distressed_buyout';
+  | 'consequence_distressed_buyout'
+  | 'consequence_layoff_exodus'
+  | 'consequence_tech_debt_outage';
 
 export interface PendingConsequence {
   id: ConsequenceEventId;
@@ -209,6 +213,7 @@ export interface EventChoiceEffect {
   equityDelta?: number;
   valuationMultiplierDelta?: number;
   immediateExitTier?: 'acquisition';
+  exitValuationDiscount?: number;
   executiveLoyaltyDeltas?: Partial<Record<ExecutiveRole, number>>;
   poachResolution?: {
     executiveId: string;
@@ -254,6 +259,7 @@ export interface QuarterSnapshot {
   actionsTaken: ActionId[];
   gambleOutcomes?: GambleOutcome[];
   causalLink?: string;
+  pressureNotes?: string[];
   eventTitle: string;
   eventChoiceLabel: string;
 }
@@ -308,6 +314,7 @@ export interface GameState {
   industry: IndustryId;
   gameMode: GameMode;
   initialGameMode: GameMode;
+  difficulty: DifficultyLevel;
   macroCycle: MacroCycle;
   seed: string;
   initialMarketSentiment: MarketSentimentId | null;
@@ -324,6 +331,7 @@ export interface GameState {
   valuation: number;
   valuationMultiplierBonus: number;
   productScore: number;
+  techDebt: number;
   users: number;
   arpu: number;
   morale: number;

@@ -1,6 +1,7 @@
 import { INDUSTRIES } from '../engine/constants';
 import type {
   ActionId,
+  DifficultyLevel,
   EndgameReport,
   GameMode,
   GameState,
@@ -16,6 +17,7 @@ export interface RunProfile {
   companyName: string;
   industry: IndustryId;
   gameMode?: GameMode;
+  difficulty?: DifficultyLevel;
   challengeDate?: string | null;
 }
 
@@ -237,6 +239,7 @@ export async function saveCompletedRun(
             seed: game.seed,
             initialGameMode:
               game.initialGameMode ?? profile.gameMode ?? 'standard',
+            difficulty: game.difficulty ?? profile.difficulty ?? 'standard',
             initialMarketSentiment: game.initialMarketSentiment,
             challengeDate: game.challengeDate ?? profile.challengeDate ?? null,
             commands: game.replayLog,
