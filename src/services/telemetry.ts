@@ -215,7 +215,9 @@ export async function saveCompletedRun(
 
   try {
     // Prefer server-side replay verification (/api/submit-run) when replayLog is available
+    // Skip deterministic single-player replay if run included live PvP multiplayer auction transfers
     if (
+      !game.hasMultiplayerInteraction &&
       Array.isArray(game.replayLog) &&
       game.replayLog.length > 0 &&
       typeof fetch === 'function'

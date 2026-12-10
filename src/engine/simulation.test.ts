@@ -20,7 +20,9 @@ import {
 } from './rng';
 import {
   acquireCompetitor,
+  buildAuctionEvent,
   calculateRunwayMonths,
+  computeAiAuctionBids,
   computeCompanyValuation,
   computeEffectiveCac,
   computeExitWaterfall,
@@ -1479,5 +1481,193 @@ describe('Hardcore Difficulty Mechanics (feat/hardcore-difficulty-mechanics)', (
     const normalized = normalizeGameState(legacy as unknown as GameState);
     expect(normalized.difficulty).toBe('standard');
     expect(normalized.techDebt).toBe(0);
+  });
+});
+
+describe('Company & Asset Auction / M&A System (feat/company-auction-ma)', () => {
+  it('resolves Distressed M&A auction win (deducts cash, gains assets/users, acquires rival) and pass (0 cash spent)', () => {
+    const base = {
+      ...createInitialState('saas_ai'),
+      quarter: 4,
+      cash: 800_000,
+    };
+    const auctionEvent = buildAuctionEvent(
+      'distressed_ma',
+      {
+        quarter: 4,
+        valuation: base.valuation,
+        cash: base.cash,
+        revenue: base.revenue,
+        competitors: base.competitors,
+        difficulty: base.difficulty,
+      },
+      () => 0.2,
+    );
+    const targetId = auctionEvent.auction!.rivalId!;
+
+    // Aggressive bid with low rng ensures player wins
+    const wonState = resolveQuarterEvent(
+      {
+        ...base,
+        phase: 'event',
+        activeEvent: auctionEvent,
+        pendingActions: ['team_culture', 'b2b_sales'],
+      },
+      'auction_bid_high',
+      () => 0.05,
+    );
+    expect(wonState.cash).toBeLessThan(base.cash);
+    expect(wonState.users).toBeGreaterThan(base.users);
+    expect(wonState.competitors.find((c) => c.id === targetId)?.isAcquired).toBe(
+      true,
+    );
+
+    // Passing spends 0 cash on the auction and leaves rival active
+    const passState = resolveQuarterEvent(
+      {
+        ...base,
+        phase: 'event',
+        activeEvent: auctionEvent,
+        pendingActions: ['team_culture', 'b2b_sales'],
+      },
+      'auction_pass',
+      () => 0.05,
+    );
+    expect(passState.competitors.find((c) => c.id === targetId)?.isAcquired).toBe(
+      false,
+    );
+    expect(passState.cash).toBeGreaterThan(wonState.cash);
+  });
+
+  it('resolves Strategic Contract auction loss (0 cash deducted, winning AI rival boosted) and AI personality ceilings', () => {
+    const base = {
+      ...createInitialState('saas_ai'),
+      quarter: 4,
+      cash: 800_000,
+    };
+    const contractEvent = buildAuctionEvent(
+      'strategic_contract',
+      {
+        quarter: 4,
+        valuation: base.valuation,
+        cash: base.cash,
+        revenue: base.revenue,
+        competitors: base.competitors,
+        difficulty: 'hard',
+      },
+      () => 0.1,
+    );
+
+    // Verify AI personality bidding: deep_pocket bids higher than cautious
+    const aiBids = computeAiAuctionBids(
+      contractEvent.auction!,
+      () => 0.5,
+      'hard',
+    );
+    const deepPocketLog = aiBids.bidLog.find(
+      (b) => b.personality === 'deep_pocket',
+    )!;
+    const cautiousLog = aiBids.bidLog.find(
+      (b) => b.personality === 'cautious',
+    )!;
+    expect(deepPocketLog.amount).toBeGreaterThan(cautiousLog.amount);
+
+    // Force AI outbid (standardBid < deep_pocket on Hard with rng=0.99)
+    const lostState = resolveQuarterEvent(
+      {
+        ...base,
+        phase: 'event',
+        activeEvent: contractEvent,
+        pendingActions: ['team_culture', 'b2b_sales'],
+      },
+      'auction_bid_standard',
+      () => 0.99,
+    );
+    const passState = resolveQuarterEvent(
+      {
+        ...base,
+        phase: 'event',
+        activeEvent: contractEvent,
+        pendingActions: ['team_culture', 'b2b_sales'],
+      },
+      'auction_pass',
+      () => 0.99,
+    );
+    // Losing an auction deducts 0 auction cash (identical cash to passing)
+    expect(lostState.cash).toBe(passState.cash);
+    expect(
+      lostState.competitors.some((c) =>
+        c.lastReaction?.includes('Thắng đấu giá'),
+      ),
+    ).toBe(true);
+  });
+
+  it('supports Hostile Takeover accept (M&A exit) vs counter-bid defense and deterministic replay', () => {
+    const base = {
+      ...createInitialState('saas_ai', 'standard', { seed: 'AUCTION-SEED-7' }),
+      quarter: 6,
+      cash: 700_000,
+      valuation: 2_000_000,
+    };
+    const takeoverEvent = buildAuctionEvent(
+      'hostile_takeover',
+      {
+        quarter: 6,
+        valuation: base.valuation,
+        cash: base.cash,
+        revenue: base.revenue,
+        competitors: base.competitors,
+        difficulty: base.difficulty,
+      },
+      () => 0.3,
+    );
+
+    const accepted = resolveQuarterEvent(
+      {
+        ...base,
+        phase: 'event',
+        activeEvent: takeoverEvent,
+        pendingActions: ['team_culture', 'b2b_sales'],
+      },
+      'auction_accept_takeover',
+    );
+    expect(accepted.phase).toBe('gameover');
+    expect(accepted.endgame?.exitTier).toBe('acquisition');
+
+    const countered = resolveQuarterEvent(
+      {
+        ...base,
+        phase: 'event',
+        activeEvent: takeoverEvent,
+        pendingActions: ['team_culture', 'b2b_sales'],
+      },
+      'auction_counter_bid',
+    );
+    expect(countered.phase).toBe('planning');
+    expect(countered.valuationMultiplierBonus).toBeGreaterThan(
+      base.valuationMultiplierBonus,
+    );
+
+    // Deterministic replay across 6 quarters including any auction turns
+    let live = createInitialState('saas_ai', 'standard', {
+      seed: 'AUCTION-REPLAY-42',
+    });
+    for (let i = 0; i < 6 && live.phase !== 'gameover'; i += 1) {
+      const avail = getAvailableActions(live)
+        .filter((a) => a.available)
+        .map((a) => a.definition.id);
+      live = submitQuarterActions(live, [avail[0], avail[1]]);
+      const choice = live.activeEvent!.choices[0].id;
+      live = resolveQuarterEvent(live, choice);
+    }
+    const replayed = replayGameRun({
+      industry: live.industry,
+      gameMode: live.gameMode,
+      difficulty: live.difficulty,
+      seed: live.seed,
+      marketSentiment: live.initialMarketSentiment,
+      commands: live.replayLog,
+    });
+    expect(replayed.history).toEqual(live.history);
   });
 });

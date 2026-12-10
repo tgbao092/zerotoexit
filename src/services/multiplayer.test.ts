@@ -15,10 +15,12 @@ const mockSelect = vi.fn(() => ({
 const mockEqChain = vi.fn();
 const mockFrom = vi.fn();
 
+const mockSend = vi.fn().mockResolvedValue('ok');
 const mockRemoveChannel = vi.fn();
 const mockChannelObj = {
   on: vi.fn(),
   subscribe: vi.fn(),
+  send: mockSend,
 };
 mockChannelObj.on.mockReturnValue(mockChannelObj);
 mockChannelObj.subscribe.mockReturnValue(mockChannelObj);
@@ -43,13 +45,17 @@ vi.mock('./supabase', () => ({
 }));
 
 import {
+  applyMultiplayerAuctionBid,
   areAllPlayersFinished,
+  broadcastRoomAuction,
+  createMultiplayerAuction,
   createRoom,
   generateRoomCode,
   getOrCreatePlayerId,
   joinRoom,
   leaveRoom,
   normalizeRoomCode,
+  settleMultiplayerAuction,
   sortRoomPlayers,
   startRoomMatch,
   subscribeToRoom,
@@ -384,5 +390,60 @@ describe('Multiplayer service (Phase 3 Realtime)', () => {
     expect(mockChannel).toHaveBeenCalledWith('room:room-1');
     unsubscribe();
     expect(mockRemoveChannel).toHaveBeenCalledWith(mockChannelObj);
+  });
+
+  it('creates, bids, settles, and broadcasts Multiplayer auctions over room channel', async () => {
+    const auction = createMultiplayerAuction({
+      roomId: 'room-auc',
+      type: 'strategic_contract',
+      title: 'Gói thầu Phòng',
+      description: 'Đấu giá gói thầu',
+      initiatorPlayerId: 'p1',
+      initiatorName: 'Alpha AI',
+      targetCompanyName: 'Enterprise IP',
+      targetValuation: 300_000,
+      startingPrice: 100_000,
+      rewardSummary: '+120 Users',
+    });
+    expect(auction.status).toBe('open');
+    expect(auction.currentBid).toBe(100_000);
+
+    const outbid = applyMultiplayerAuctionBid(
+      auction,
+      { playerId: 'p2', companyName: 'Beta Cloud' },
+      120_000,
+    );
+    expect(outbid.leaderPlayerId).toBe('p2');
+    expect(outbid.currentBid).toBe(120_000);
+    expect(outbid.bids).toHaveLength(2);
+
+    // Lower bid is ignored
+    expect(
+      applyMultiplayerAuctionBid(
+        outbid,
+        { playerId: 'p1', companyName: 'Alpha AI' },
+        110_000,
+      ).currentBid,
+    ).toBe(120_000);
+
+    const settled = settleMultiplayerAuction(outbid, 'settled', {
+      playerId: 'p2',
+      companyName: 'Beta Cloud',
+    });
+    expect(settled.status).toBe('settled');
+
+    const unsubscribe = subscribeToRoom('room-auc', {
+      onRoomUpdate: vi.fn(),
+      onRoomDeleted: vi.fn(),
+      onPlayersChange: vi.fn(),
+      onAuctionUpdate: vi.fn(),
+    });
+    await broadcastRoomAuction('room-auc', settled);
+    expect(mockSend).toHaveBeenCalledWith({
+      type: 'broadcast',
+      event: 'auction_sync',
+      payload: settled,
+    });
+    unsubscribe();
   });
 });

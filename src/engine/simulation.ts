@@ -24,6 +24,12 @@ import {
 } from './constants';
 
 import {
+  applyMultiplayerAuctionOutcome,
+  buildAuctionEvent,
+  computeAiAuctionBids,
+  resolveAuctionChoice,
+} from './auction';
+import {
   computeActiveRivalPressure,
   computeBurnEscalation,
   computeCompoundRisk,
@@ -34,12 +40,16 @@ import {
 } from './difficulty';
 
 export {
+  applyMultiplayerAuctionOutcome,
+  buildAuctionEvent,
+  computeAiAuctionBids,
   computeCompetitorUsers,
   computeEffectiveCac,
   computeFundingDilution,
   computeMarketSaturation,
   DIFFICULTY_CONFIG,
   getIpoCriteria,
+  resolveAuctionChoice,
 };
 import { buildConsequenceEvent, pickMarketEvent } from './events';
 import { createSeededRng, generateRunSeed } from './rng';
@@ -185,6 +195,7 @@ export function normalizeGameState(state: GameState): GameState {
         ? state.rngStep
         : Math.max(0, state.quarter * 10),
     replayLog: Array.isArray(state.replayLog) ? state.replayLog : [],
+    hasMultiplayerInteraction: Boolean(state.hasMultiplayerInteraction),
     departments,
     competitors,
     fundingRounds: Array.isArray(state.fundingRounds) ? state.fundingRounds : [],
@@ -896,6 +907,9 @@ export function submitQuarterActions(
       quarter: normalized.quarter,
       lastQuarterBurn: normalized.lastQuarterBurn,
       valuation: normalized.valuation,
+      cash: normalized.cash,
+      revenue: normalized.revenue,
+      difficulty: normalized.difficulty,
       executives: normalized.executives,
       competitors: normalized.competitors,
       morale: normalized.morale,
@@ -1362,6 +1376,35 @@ export function resolveQuarterEvent(
       : rawOrganicDelta;
 
   const eff = choice.effect;
+  let auctionAcquiredRivalId: string | null = null;
+  let auctionWinningRivalId: string | null = null;
+  let auctionNote: string | null = null;
+  let auctionExitTier: 'acquisition' | undefined = eff.immediateExitTier;
+  let auctionExitDiscount: number | undefined = eff.exitValuationDiscount;
+
+  if (eff.auctionAction && state.activeEvent.auction) {
+    const auctionRes = resolveAuctionChoice({
+      auction: state.activeEvent.auction,
+      action: eff.auctionAction,
+      playerCash: cash,
+      difficulty: state.difficulty,
+      rng,
+    });
+    cash += auctionRes.cashDelta;
+    users += auctionRes.usersDelta;
+    productScore += auctionRes.productDelta;
+    arpu = Math.round(arpu * auctionRes.arpuMultiplier);
+    valuationMultiplierBonus += auctionRes.valuationMultiplierDelta;
+    morale += auctionRes.moraleDelta;
+    auctionAcquiredRivalId = auctionRes.acquiredRivalId;
+    auctionWinningRivalId = auctionRes.winningRivalId;
+    auctionNote = auctionRes.summaryNote;
+    if (auctionRes.acceptedTakeover) {
+      auctionExitTier = 'acquisition';
+      auctionExitDiscount = auctionRes.exitValuationDiscount;
+    }
+  }
+
   if (eff.cashDelta) cash += eff.cashDelta;
   if (eff.baseBurnDelta) baseBurnRate += eff.baseBurnDelta;
   if (eff.productDelta) productScore += eff.productDelta;
@@ -1630,6 +1673,33 @@ export function resolveQuarterEvent(
     predatoryHitRivals,
     rivalPressure.rivalReactions,
   );
+  if (auctionAcquiredRivalId) {
+    nextCompetitors = nextCompetitors.map((c) =>
+      c.id === auctionAcquiredRivalId
+        ? {
+            ...c,
+            isAcquired: true,
+            revenue: 0,
+            lastReaction: 'Đã bị thâu tóm qua đấu giá M&A',
+          }
+        : c,
+    );
+  }
+  if (auctionWinningRivalId) {
+    nextCompetitors = nextCompetitors.map((c) => {
+      if (c.id !== auctionWinningRivalId || c.isAcquired) return c;
+      const nextRev = Math.round(c.revenue * 1.08);
+      const nextProd = clamp(c.productScore + 3, 10, 99);
+      const nextVal = Math.round(nextRev * 4 * (3 + nextProd / 25));
+      return {
+        ...c,
+        revenue: nextRev,
+        productScore: nextProd,
+        valuation: nextVal,
+        lastReaction: 'Thắng đấu giá tài sản/gói thầu chiến lược',
+      };
+    });
+  }
   if (poachedCompetitorId) {
     nextCompetitors = nextCompetitors.map((c) => {
       if (c.id !== poachedCompetitorId || c.isAcquired) return c;
@@ -1650,6 +1720,7 @@ export function resolveQuarterEvent(
   );
 
   const pressureNotes = [
+    auctionNote,
     scalingTrap.note,
     burnEscalation.note,
     rivalPressure.note,
@@ -1801,10 +1872,10 @@ export function resolveQuarterEvent(
       revenueGrowthMultiple: Number((quarterRevenue / initialRevenue).toFixed(1)),
       quartersSurvived: state.quarter,
     };
-  } else if (eff.immediateExitTier === 'acquisition') {
+  } else if (auctionExitTier === 'acquisition') {
     nextPhase = 'gameover';
     nextQuarter = state.quarter;
-    const exitDiscount = eff.exitValuationDiscount ?? 1;
+    const exitDiscount = auctionExitDiscount ?? 1;
     const discountedVal = Math.round(quarterValuation * exitDiscount);
     endgame = buildEndgameVictory(
       state,

@@ -1,13 +1,21 @@
-import { LogOut, Radio, Trophy } from 'lucide-react';
+import { Gavel, LogOut, Radio, Trophy } from 'lucide-react';
 import { getMultiplayerRoomSeed } from '../engine/rng';
 import { formatCurrency } from '../engine/simulation';
-import type { MultiplayerPlayer, MultiplayerRoom } from '../engine/types';
+import type {
+  MultiplayerAuctionState,
+  MultiplayerPlayer,
+  MultiplayerRoom,
+} from '../engine/types';
 import { sortRoomPlayers } from '../services/multiplayer';
 
 interface LiveRoomPanelProps {
   room: MultiplayerRoom;
   players: MultiplayerPlayer[];
   localPlayerId: string;
+  activeAuction?: MultiplayerAuctionState | null;
+  onStartContractAuction?: () => void;
+  onOfferTakeover?: (targetPlayer: MultiplayerPlayer) => void;
+  onOpenAuctionModal?: () => void;
   onLeaveRoom: () => void;
 }
 
@@ -56,6 +64,10 @@ export function LiveRoomPanel({
   room,
   players,
   localPlayerId,
+  activeAuction,
+  onStartContractAuction,
+  onOfferTakeover,
+  onOpenAuctionModal,
   onLeaveRoom,
 }: LiveRoomPanelProps) {
   const sorted = sortRoomPlayers(players);
@@ -91,15 +103,46 @@ export function LiveRoomPanel({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={onLeaveRoom}
-          className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-        >
-          <LogOut className="h-3 w-3" aria-hidden="true" />
-          <span>Rời phòng</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {!isFinished && onStartContractAuction && (
+            <button
+              type="button"
+              onClick={onStartContractAuction}
+              className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-800 transition-colors hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300"
+            >
+              <Gavel className="h-3 w-3" aria-hidden="true" />
+              <span>Đấu giá gói thầu</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onLeaveRoom}
+            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+          >
+            <LogOut className="h-3 w-3" aria-hidden="true" />
+            <span>Rời phòng</span>
+          </button>
+        </div>
       </div>
+
+      {activeAuction && activeAuction.status === 'open' && onOpenAuctionModal && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs dark:border-amber-500/40 dark:bg-amber-500/10">
+          <div className="text-amber-900 dark:text-amber-200">
+            <span className="font-semibold">{activeAuction.title}</span> · Giá:{' '}
+            <strong className="font-mono tabular-nums">
+              {formatCurrency(activeAuction.currentBid)}
+            </strong>{' '}
+            ({activeAuction.leaderName})
+          </div>
+          <button
+            type="button"
+            onClick={onOpenAuctionModal}
+            className="rounded border border-amber-400 bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-200 dark:border-amber-400/50 dark:bg-amber-500/20 dark:text-amber-100"
+          >
+            Mở phiên đấu giá
+          </button>
+        </div>
+      )}
 
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-left text-xs">
@@ -162,11 +205,22 @@ export function LiveRoomPanel({
                     {formatCurrency(p.valuation)}
                   </td>
                   <td className="py-2 text-right">
-                    <span
-                      className={`inline-block rounded border px-2 py-0.5 text-[10px] font-medium ${badge.cls}`}
-                    >
-                      {badge.label}
-                    </span>
+                    <div className="inline-flex items-center justify-end gap-1.5">
+                      <span
+                        className={`inline-block rounded border px-2 py-0.5 text-[10px] font-medium ${badge.cls}`}
+                      >
+                        {badge.label}
+                      </span>
+                      {!isLocal && !p.is_finished && !isFinished && onOfferTakeover && (
+                        <button
+                          type="button"
+                          onClick={() => onOfferTakeover(p)}
+                          className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300"
+                        >
+                          Chào mua
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               );

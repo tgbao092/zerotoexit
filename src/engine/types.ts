@@ -200,6 +200,76 @@ export interface ActionAvailability {
   effectiveGamble?: EffectiveGambleInfo;
 }
 
+export type AuctionType = 'distressed_ma' | 'strategic_contract' | 'hostile_takeover';
+
+export interface AuctionBidLogEntry {
+  bidderName: string;
+  personality?: CompetitorPersonality;
+  amount: number;
+  status: 'bid' | 'pass' | 'win' | 'counter' | 'accept';
+}
+
+export interface AuctionRewardPreview {
+  usersDelta?: number;
+  productDelta?: number;
+  arpuMultiplier?: number;
+  valuationMultiplierDelta?: number;
+  moraleDelta?: number;
+  acquireRivalId?: string;
+}
+
+export interface AuctionEventData {
+  type: AuctionType;
+  targetName: string;
+  targetSummary: string;
+  targetValuation: number;
+  targetRevenue?: number;
+  startingPrice: number;
+  standardBid: number;
+  aggressiveBid: number;
+  takeoverValuationMultiplier?: number;
+  rivalId?: string;
+  reward: AuctionRewardPreview;
+  participants: Array<{
+    id: string;
+    name: string;
+    personality: CompetitorPersonality;
+    valuation: number;
+  }>;
+}
+
+export interface AuctionActionEffect {
+  mode: 'bid' | 'pass' | 'accept_takeover' | 'counter_bid';
+  bidAmount?: number;
+}
+
+export interface MultiplayerAuctionState {
+  auctionId: string;
+  roomId: string;
+  type: 'strategic_contract' | 'player_takeover';
+  title: string;
+  description: string;
+  targetPlayerId?: string;
+  targetCompanyName: string;
+  targetValuation: number;
+  initiatorPlayerId: string;
+  initiatorName: string;
+  startingPrice: number;
+  currentBid: number;
+  leaderPlayerId: string;
+  leaderName: string;
+  status: 'open' | 'settled' | 'rejected';
+  rewardSummary: string;
+  bids: Array<{
+    playerId: string;
+    companyName: string;
+    amount: number;
+    action: 'bid' | 'counter' | 'accept' | 'pass';
+    timestamp: string;
+  }>;
+  createdAt: string;
+}
+
 export interface EventChoiceEffect {
   cashDelta?: number;
   revenueMultiplier?: number;
@@ -214,6 +284,7 @@ export interface EventChoiceEffect {
   valuationMultiplierDelta?: number;
   immediateExitTier?: 'acquisition';
   exitValuationDiscount?: number;
+  auctionAction?: AuctionActionEffect;
   executiveLoyaltyDeltas?: Partial<Record<ExecutiveRole, number>>;
   poachResolution?: {
     executiveId: string;
@@ -242,6 +313,7 @@ export interface MarketEvent {
   category: EventCategory;
   description: string;
   causalLink?: string;
+  auction?: AuctionEventData;
   choices: EventChoice[];
 }
 
@@ -350,6 +422,7 @@ export interface GameState {
   predatoryPricingQuarters: number;
   hasIpoed: boolean;
   ipoTicker: string | null;
+  hasMultiplayerInteraction?: boolean;
   activeEvent: MarketEvent | null;
   pendingActions: [ActionId, ActionId] | null;
   seenEventIds: string[];

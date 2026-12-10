@@ -1,3 +1,4 @@
+import { buildAuctionEvent } from './auction';
 import type {
   Competitor,
   DifficultyLevel,
@@ -429,6 +430,9 @@ export interface EventPickContext {
   quarter?: number;
   lastQuarterBurn?: number;
   valuation?: number;
+  cash?: number;
+  revenue?: number;
+  difficulty?: DifficultyLevel;
   executives?: Executive[];
   competitors?: Competitor[];
   morale?: number;
@@ -775,6 +779,25 @@ export function pickMarketEvent(
 
   if (poachingEvent) eligibleAll.push(poachingEvent);
   if (conflictEvent) eligibleAll.push(conflictEvent);
+
+  const quarter = context.quarter ?? 1;
+  if (quarter >= 3 && activeRivals.length > 0) {
+    const auctionCtx = {
+      quarter,
+      valuation: context.valuation ?? 500_000,
+      cash: context.cash ?? 200_000,
+      revenue: context.revenue ?? 30_000,
+      competitors: context.competitors ?? [],
+      difficulty: context.difficulty ?? 'standard',
+    };
+    eligibleAll.push(buildAuctionEvent('strategic_contract', auctionCtx, rng));
+    if (quarter >= 4 && activeRivals.length >= 2) {
+      eligibleAll.push(buildAuctionEvent('distressed_ma', auctionCtx, rng));
+    }
+    if (quarter >= 5 && (context.valuation ?? 0) >= 800_000) {
+      eligibleAll.push(buildAuctionEvent('hostile_takeover', auctionCtx, rng));
+    }
+  }
 
   const unseen = eligibleAll.filter((e) => !seenEventIds.includes(e.id));
   const basePool = unseen.length > 0 ? unseen : eligibleAll;

@@ -5,6 +5,7 @@ import type {
   DepartmentHeadcount,
   DepartmentId,
   Executive,
+  MultiplayerAuctionState,
   MultiplayerPlayer,
   MultiplayerRoom,
   QuarterSnapshot,
@@ -34,6 +35,10 @@ interface RightInspectorPanelProps {
   room: MultiplayerRoom | null;
   players: MultiplayerPlayer[];
   localPlayerId: string;
+  activeMpAuction?: MultiplayerAuctionState | null;
+  onStartMpContractAuction?: () => void;
+  onOfferMpTakeover?: (targetPlayer: MultiplayerPlayer) => void;
+  onOpenMpAuctionModal?: () => void;
   onOpenMultiplayer: () => void;
   onLeaveRoom: () => void;
 }
@@ -56,6 +61,10 @@ export function RightInspectorPanel({
   room,
   players,
   localPlayerId,
+  activeMpAuction,
+  onStartMpContractAuction,
+  onOfferMpTakeover,
+  onOpenMpAuctionModal,
   onOpenMultiplayer,
   onLeaveRoom,
 }: RightInspectorPanelProps) {
@@ -181,6 +190,10 @@ export function RightInspectorPanel({
             room={room}
             players={players}
             localPlayerId={localPlayerId}
+            activeAuction={activeMpAuction}
+            onStartContractAuction={onStartMpContractAuction}
+            onOfferTakeover={onOfferMpTakeover}
+            onOpenAuctionModal={onOpenMpAuctionModal}
             onLeaveRoom={onLeaveRoom}
           />
         ) : (

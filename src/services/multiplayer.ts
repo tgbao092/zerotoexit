@@ -4,6 +4,7 @@ import { createInitialState } from '../engine/simulation';
 import type {
   GameState,
   MarketSentimentId,
+  MultiplayerAuctionState,
   MultiplayerPlayer,
   MultiplayerRoom,
 } from '../engine/types';
@@ -488,6 +489,127 @@ export interface RoomSubscriptionHandlers {
   onRoomUpdate: (room: MultiplayerRoom) => void;
   onRoomDeleted: () => void;
   onPlayersChange: (players: MultiplayerPlayer[]) => void;
+  onAuctionUpdate?: (auction: MultiplayerAuctionState) => void;
+}
+
+const activeRoomChannels = new Map<
+  string,
+  ReturnType<NonNullable<typeof supabase>['channel']>
+>();
+
+export function createMultiplayerAuction(params: {
+  roomId: string;
+  type: 'strategic_contract' | 'player_takeover';
+  title: string;
+  description: string;
+  initiatorPlayerId: string;
+  initiatorName: string;
+  targetPlayerId?: string;
+  targetCompanyName: string;
+  targetValuation: number;
+  startingPrice: number;
+  rewardSummary: string;
+}): MultiplayerAuctionState {
+  const safeStart = Math.max(10_000, Math.round(params.startingPrice));
+  const now = new Date().toISOString();
+  return {
+    auctionId: `mp_auc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    roomId: params.roomId,
+    type: params.type,
+    title: params.title,
+    description: params.description,
+    targetPlayerId: params.targetPlayerId,
+    targetCompanyName: params.targetCompanyName,
+    targetValuation: Math.round(params.targetValuation),
+    initiatorPlayerId: params.initiatorPlayerId,
+    initiatorName: params.initiatorName,
+    startingPrice: safeStart,
+    currentBid: safeStart,
+    leaderPlayerId: params.initiatorPlayerId,
+    leaderName: params.initiatorName,
+    status: 'open',
+    rewardSummary: params.rewardSummary,
+    bids: [
+      {
+        playerId: params.initiatorPlayerId,
+        companyName: params.initiatorName,
+        amount: safeStart,
+        action: 'bid',
+        timestamp: now,
+      },
+    ],
+    createdAt: now,
+  };
+}
+
+export function applyMultiplayerAuctionBid(
+  auction: MultiplayerAuctionState,
+  bidder: { playerId: string; companyName: string },
+  amount: number,
+  action: 'bid' | 'counter' = 'bid',
+): MultiplayerAuctionState {
+  if (auction.status !== 'open') return auction;
+  const safeAmount = Math.round(amount);
+  if (safeAmount <= auction.currentBid) return auction;
+  return {
+    ...auction,
+    currentBid: safeAmount,
+    leaderPlayerId: bidder.playerId,
+    leaderName: bidder.companyName,
+    bids: [
+      ...auction.bids,
+      {
+        playerId: bidder.playerId,
+        companyName: bidder.companyName,
+        amount: safeAmount,
+        action,
+        timestamp: new Date().toISOString(),
+      },
+    ],
+  };
+}
+
+export function settleMultiplayerAuction(
+  auction: MultiplayerAuctionState,
+  status: 'settled' | 'rejected',
+  actor?: { playerId: string; companyName: string },
+): MultiplayerAuctionState {
+  if (auction.status !== 'open') return auction;
+  return {
+    ...auction,
+    status,
+    bids: actor
+      ? [
+          ...auction.bids,
+          {
+            playerId: actor.playerId,
+            companyName: actor.companyName,
+            amount: auction.currentBid,
+            action: status === 'settled' ? 'accept' : 'pass',
+            timestamp: new Date().toISOString(),
+          },
+        ]
+      : auction.bids,
+  };
+}
+
+export async function broadcastRoomAuction(
+  roomId: string,
+  auction: MultiplayerAuctionState,
+): Promise<void> {
+  const channel = activeRoomChannels.get(roomId) as
+    | { send?: (msg: unknown) => Promise<unknown> }
+    | undefined;
+  if (!channel || typeof channel.send !== 'function') return;
+  try {
+    await channel.send({
+      type: 'broadcast',
+      event: 'auction_sync',
+      payload: auction,
+    });
+  } catch {
+    // Ignore transient realtime broadcast failures
+  }
 }
 
 export function subscribeToRoom(
@@ -549,10 +671,22 @@ export function subscribeToRoom(
         refreshPlayers();
       },
     )
+    .on(
+      'broadcast',
+      { event: 'auction_sync' },
+      (msg: { payload?: unknown }) => {
+        if (active && msg?.payload && handlers.onAuctionUpdate) {
+          handlers.onAuctionUpdate(msg.payload as MultiplayerAuctionState);
+        }
+      },
+    )
     .subscribe();
+
+  activeRoomChannels.set(roomId, channel);
 
   return () => {
     active = false;
+    activeRoomChannels.delete(roomId);
     void client.removeChannel(channel);
   };
 }
