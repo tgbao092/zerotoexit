@@ -11,35 +11,9 @@ import { formatCurrency } from '../engine/simulation';
 import type { GameMode } from '../engine/types';
 import {
   fetchLeaderboard,
-  type EndingStatus,
   type LeaderboardEntry,
 } from '../services/telemetry';
-
-const STATUS_META: Record<
-  EndingStatus,
-  { label: string; badgeClass: string }
-> = {
-  ipo: {
-    label: 'IPO',
-    badgeClass: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
-  },
-  acquired: {
-    label: 'M&A',
-    badgeClass: 'border-sky-500/40 bg-sky-500/15 text-sky-300',
-  },
-  sme: {
-    label: 'SME',
-    badgeClass: 'border-zinc-600 bg-zinc-800 text-zinc-200',
-  },
-  bankrupt: {
-    label: 'Phá sản',
-    badgeClass: 'border-rose-500/40 bg-rose-500/15 text-rose-300',
-  },
-  burnout: {
-    label: 'Kiệt sức',
-    badgeClass: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
-  },
-};
+import { ENDING_STATUS_META } from '../services/theme';
 
 export function LeaderboardView() {
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
@@ -84,21 +58,21 @@ export function LeaderboardView() {
 
   return (
     <section
-      className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-5"
+      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-xs dark:shadow-none"
       aria-label="Bảng xếp hạng Top định giá công ty"
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-400">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-amber-200 bg-amber-50 text-amber-600 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-400">
             <Trophy className="h-4 w-4" aria-hidden="true" />
           </div>
           <div>
-            <h2 className="text-base font-semibold text-zinc-100">
+            <h2 className="text-base font-semibold text-[var(--text-primary)]">
               {modeFilter === 'daily'
                 ? `Bảng xếp hạng Hôm nay (${todayUtc})`
                 : 'Top Startup định giá cao nhất'}
             </h2>
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-[var(--text-secondary)]">
               {modeFilter === 'daily'
                 ? `Thử thách Daily · Ngành ${dailyIndustryName} · Seed chung toàn cầu`
                 : 'Dữ liệu đồng bộ trực tiếp từ Supabase (startup_runs)'}
@@ -108,7 +82,7 @@ export function LeaderboardView() {
 
         <div className="flex flex-wrap items-center gap-2">
           <div
-            className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5 text-xs"
+            className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-xs"
             role="group"
             aria-label="Lọc theo chế độ chơi"
           >
@@ -127,8 +101,8 @@ export function LeaderboardView() {
                 onClick={() => setModeFilter(opt.id)}
                 className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
                   modeFilter === opt.id
-                    ? 'bg-slate-800 text-zinc-100'
-                    : 'text-slate-400 hover:text-zinc-200'
+                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs dark:shadow-none'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {opt.label}
@@ -140,7 +114,7 @@ export function LeaderboardView() {
             type="button"
             onClick={() => void loadData()}
             disabled={status === 'loading'}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-slate-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)] disabled:opacity-50"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${status === 'loading' ? 'animate-spin' : ''}`}
@@ -161,7 +135,7 @@ export function LeaderboardView() {
           {Array.from({ length: 5 }).map((_, i) => (
             <div
               key={i}
-              className="h-11 animate-pulse rounded-md bg-zinc-800/80"
+              className="h-11 animate-pulse rounded-md bg-[var(--bg-elevated)]"
             />
           ))}
         </div>
@@ -170,22 +144,22 @@ export function LeaderboardView() {
       {status === 'not_configured' && (
         <div
           role="status"
-          className="rounded-lg border border-dashed border-zinc-700 bg-zinc-950/70 p-6 text-center"
+          className="rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-6 text-center"
         >
           <Database
-            className="mx-auto h-8 w-8 text-zinc-500"
+            className="mx-auto h-8 w-8 text-[var(--text-muted)]"
             aria-hidden="true"
           />
-          <h3 className="mt-2 text-sm font-semibold text-zinc-200">
+          <h3 className="mt-2 text-sm font-semibold text-[var(--text-primary)]">
             Chưa cấu hình kết nối Supabase
           </h3>
-          <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-zinc-400">
-            Hãy tạo file <code className="text-zinc-200">.env</code> từ{' '}
-            <code className="text-zinc-200">.env.example</code> với{' '}
-            <code className="text-emerald-400">VITE_SUPABASE_URL</code> và{' '}
-            <code className="text-emerald-400">VITE_SUPABASE_ANON_KEY</code>, sau
+          <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-[var(--text-secondary)]">
+            Hãy tạo file <code className="text-[var(--text-primary)]">.env</code> từ{' '}
+            <code className="text-[var(--text-primary)]">.env.example</code> với{' '}
+            <code className="text-emerald-600 dark:text-emerald-400">VITE_SUPABASE_URL</code> và{' '}
+            <code className="text-emerald-600 dark:text-emerald-400">VITE_SUPABASE_ANON_KEY</code>, sau
             đó chạy script trong{' '}
-            <code className="text-zinc-200">supabase/schema.sql</code> trên
+            <code className="text-[var(--text-primary)]">supabase/schema.sql</code> trên
             Supabase SQL Editor.
           </p>
         </div>
@@ -194,19 +168,19 @@ export function LeaderboardView() {
       {status === 'error' && (
         <div
           role="alert"
-          className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-5 text-center"
+          className="rounded-lg border border-rose-200 bg-rose-50 p-5 text-center dark:border-rose-500/30 dark:bg-rose-500/10"
         >
           <AlertCircle
-            className="mx-auto h-7 w-7 text-rose-400"
+            className="mx-auto h-7 w-7 text-rose-600 dark:text-rose-400"
             aria-hidden="true"
           />
-          <p className="mt-2 text-sm font-medium text-rose-200">
+          <p className="mt-2 text-sm font-medium text-rose-800 dark:text-rose-200">
             Lỗi tải bảng xếp hạng: {errorMessage}
           </p>
           <button
             type="button"
             onClick={() => void loadData()}
-            className="mt-3 rounded-md border border-rose-400/40 bg-rose-500/20 px-3 py-1.5 text-xs font-medium text-rose-100 hover:bg-rose-500/30"
+            className="mt-3 rounded-md border border-rose-300 bg-rose-100 px-3 py-1.5 text-xs font-medium text-rose-800 hover:bg-rose-200 dark:border-rose-400/40 dark:bg-rose-500/20 dark:text-rose-100 dark:hover:bg-rose-500/30"
           >
             Thử lại
           </button>
@@ -216,12 +190,12 @@ export function LeaderboardView() {
       {status === 'ready' && entries.length === 0 && (
         <div
           role="status"
-          className="rounded-lg border border-dashed border-zinc-800 bg-zinc-950/60 p-8 text-center"
+          className="rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-8 text-center"
         >
-          <p className="text-sm font-medium text-zinc-300">
+          <p className="text-sm font-medium text-[var(--text-primary)]">
             Chưa có dữ liệu trên bảng xếp hạng
           </p>
-          <p className="mt-1 text-xs text-zinc-500">
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
             Hoàn thành một ván chơi để tự động ghi nhận kết quả đầu tiên.
           </p>
         </div>
@@ -231,7 +205,7 @@ export function LeaderboardView() {
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-zinc-800 text-[11px] uppercase tracking-wider text-zinc-400">
+              <tr className="border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
                 <th scope="col" className="py-2.5 pr-3 font-medium">#</th>
                 <th scope="col" className="py-2.5 pr-3 font-medium">Startup</th>
                 <th scope="col" className="py-2.5 pr-3 font-medium">Founder</th>
@@ -242,25 +216,25 @@ export function LeaderboardView() {
                 <th scope="col" className="py-2.5 text-right font-medium">Định giá</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-800/70">
+            <tbody className="divide-y divide-[var(--border-subtle)]">
               {entries.map((entry, idx) => {
-                const meta = STATUS_META[entry.ending_status] ?? STATUS_META.sme;
+                const meta = ENDING_STATUS_META[entry.ending_status] ?? ENDING_STATUS_META.sme;
                 return (
                   <tr
                     key={entry.id}
-                    className="transition-colors hover:bg-zinc-950/60"
+                    className="transition-colors hover:bg-[var(--bg-subtle)]"
                   >
-                    <td className="tabular-nums py-3 pr-3 font-semibold text-zinc-400">
+                    <td className="tabular-nums py-3 pr-3 font-semibold text-[var(--text-muted)]">
                       {idx + 1}
                     </td>
-                    <td className="py-3 pr-3 font-semibold text-zinc-100">
+                    <td className="py-3 pr-3 font-semibold text-[var(--text-primary)]">
                       {entry.company_name}
                     </td>
-                    <td className="py-3 pr-3 text-zinc-300">
+                    <td className="py-3 pr-3 text-[var(--text-secondary)]">
                       {entry.founder_name}
                     </td>
                     <td className="py-3 pr-3">
-                      <span className="rounded border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-300">
+                      <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]">
                         {entry.industry}
                       </span>
                     </td>
@@ -271,15 +245,15 @@ export function LeaderboardView() {
                         {meta.label}
                       </span>
                     </td>
-                    <td className="font-mono tabular-nums py-3 pr-3 text-right text-zinc-300">
+                    <td className="font-mono tabular-nums py-3 pr-3 text-right text-[var(--text-secondary)]">
                       {entry.game_mode === 'endless'
                         ? `${entry.quarters_survived}Q (Endless)`
                         : `${entry.quarters_survived}/16`}
                     </td>
-                    <td className="tabular-nums py-3 pr-3 text-right text-zinc-300">
+                    <td className="font-mono tabular-nums py-3 pr-3 text-right text-[var(--text-secondary)]">
                       {Number(entry.founder_equity_pct)}%
                     </td>
-                    <td className="tabular-nums py-3 text-right font-semibold text-emerald-400">
+                    <td className="font-mono tabular-nums py-3 text-right font-semibold text-emerald-600 dark:text-emerald-400">
                       {formatCurrency(entry.final_valuation)}
                     </td>
                   </tr>

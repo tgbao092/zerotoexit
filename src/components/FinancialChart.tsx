@@ -59,24 +59,24 @@ export function FinancialChart({ history }: FinancialChartProps) {
 
   return (
     <section
-      className="flex flex-col rounded-xl border border-slate-800/90 bg-slate-900/75 p-4 sm:p-5"
+      className="flex flex-col rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs dark:shadow-none sm:p-5"
       aria-label="Biểu đồ tài chính và định giá"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold text-zinc-100">
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">
             {mode === 'cashflow'
               ? 'Biến động Tiền mặt, Doanh thu & Burn Rate'
               : 'Đà tăng trưởng Định giá công ty'}
           </h2>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-[var(--text-secondary)]">
             Rê chuột hoặc chọn mốc quý để xem chi tiết dòng tiền ròng và định giá
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <div
-            className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5"
+            className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5"
             role="group"
             aria-label="Chế độ biểu đồ"
           >
@@ -86,8 +86,8 @@ export function FinancialChart({ history }: FinancialChartProps) {
               onClick={() => setMode('cashflow')}
               className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                 mode === 'cashflow'
-                  ? 'bg-slate-800 text-zinc-100'
-                  : 'text-slate-400 hover:text-zinc-200'
+                  ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs dark:shadow-none'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               Dòng tiền
@@ -98,8 +98,8 @@ export function FinancialChart({ history }: FinancialChartProps) {
               onClick={() => setMode('valuation')}
               className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                 mode === 'valuation'
-                  ? 'bg-slate-800 text-zinc-100'
-                  : 'text-slate-400 hover:text-zinc-200'
+                  ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs dark:shadow-none'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               Định giá
@@ -109,22 +109,22 @@ export function FinancialChart({ history }: FinancialChartProps) {
           <div className="flex flex-wrap items-center gap-3 text-xs">
             {mode === 'cashflow' ? (
               <>
-                <span className="inline-flex items-center gap-1.5 text-slate-300">
-                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+                <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary)]">
+                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 dark:bg-emerald-400" />
                   Tiền mặt
                 </span>
-                <span className="inline-flex items-center gap-1.5 text-slate-300">
-                  <span className="h-2.5 w-2.5 rounded-full bg-sky-400" />
+                <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary)]">
+                  <span className="h-2.5 w-2.5 rounded-full bg-sky-500 dark:bg-sky-400" />
                   Doanh thu
                 </span>
-                <span className="inline-flex items-center gap-1.5 text-slate-300">
-                  <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+                <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary)]">
+                  <span className="h-2.5 w-2.5 rounded-full bg-amber-500 dark:bg-amber-400" />
                   Burn
                 </span>
               </>
             ) : (
-              <span className="inline-flex items-center gap-1.5 text-slate-300">
-                <span className="h-2.5 w-2.5 rounded-full bg-cyan-400" />
+              <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary)]">
+                <span className="h-2.5 w-2.5 rounded-full bg-cyan-600 dark:bg-cyan-400" />
                 Định giá (Valuation)
               </span>
             )}
@@ -148,14 +148,14 @@ export function FinancialChart({ history }: FinancialChartProps) {
                   y1={y}
                   x2={width - padRight}
                   y2={y}
-                  stroke="#1e293b"
+                  stroke="var(--chart-grid)"
                   strokeDasharray="3 3"
                 />
                 <text
                   x={padLeft - 8}
                   y={y + 4}
                   textAnchor="end"
-                  className="fill-slate-500 text-[10px] font-mono tabular-nums"
+                  className="fill-[var(--text-muted)] text-[10px] font-mono tabular-nums"
                 >
                   {formatCurrency(tick)}
                 </text>
@@ -167,7 +167,7 @@ export function FinancialChart({ history }: FinancialChartProps) {
             <>
               <polyline
                 fill="none"
-                stroke="#fbbf24"
+                stroke="var(--status-warning)"
                 strokeWidth="1.75"
                 strokeDasharray="4 4"
                 strokeLinejoin="round"
@@ -175,7 +175,7 @@ export function FinancialChart({ history }: FinancialChartProps) {
               />
               <polyline
                 fill="none"
-                stroke="#34d399"
+                stroke="var(--status-positive)"
                 strokeWidth="2.5"
                 strokeLinejoin="round"
                 strokeLinecap="round"
@@ -183,7 +183,7 @@ export function FinancialChart({ history }: FinancialChartProps) {
               />
               <polyline
                 fill="none"
-                stroke="#38bdf8"
+                stroke="var(--status-info)"
                 strokeWidth="2.5"
                 strokeLinejoin="round"
                 strokeLinecap="round"
@@ -195,12 +195,12 @@ export function FinancialChart({ history }: FinancialChartProps) {
           {history.length > 1 && mode === 'valuation' && (
             <>
               <polygon
-                fill="rgba(34, 211, 238, 0.12)"
+                fill="var(--chart-area-fill)"
                 points={valuationArea}
               />
               <polyline
                 fill="none"
-                stroke="#22d3ee"
+                stroke="var(--status-valuation)"
                 strokeWidth="2.75"
                 strokeLinejoin="round"
                 strokeLinecap="round"
@@ -226,7 +226,7 @@ export function FinancialChart({ history }: FinancialChartProps) {
                     y1={padTop}
                     x2={cx}
                     y2={height - padBottom}
-                    stroke="#334155"
+                    stroke="var(--chart-cursor)"
                     strokeWidth="1"
                   />
                 )}
@@ -237,21 +237,24 @@ export function FinancialChart({ history }: FinancialChartProps) {
                       cx={cx}
                       cy={yForValue(snap.burnRate)}
                       r={isSelected ? 4 : 2.5}
-                      className="fill-amber-400 stroke-slate-950"
+                      fill="var(--status-warning)"
+                      stroke="var(--chart-dot-stroke)"
                       strokeWidth="1.5"
                     />
                     <circle
                       cx={cx}
                       cy={yForValue(snap.cash)}
                       r={isSelected ? 5 : 3.5}
-                      className="fill-emerald-400 stroke-slate-950"
+                      fill="var(--status-positive)"
+                      stroke="var(--chart-dot-stroke)"
                       strokeWidth="1.5"
                     />
                     <circle
                       cx={cx}
                       cy={yForValue(snap.revenue)}
                       r={isSelected ? 5 : 3.5}
-                      className="fill-sky-400 stroke-slate-950"
+                      fill="var(--status-info)"
+                      stroke="var(--chart-dot-stroke)"
                       strokeWidth="1.5"
                     />
                   </>
@@ -260,7 +263,8 @@ export function FinancialChart({ history }: FinancialChartProps) {
                     cx={cx}
                     cy={yForValue(snap.valuation)}
                     r={isSelected ? 5.5 : 3.5}
-                    className="fill-cyan-400 stroke-slate-950"
+                    fill="var(--status-valuation)"
+                    stroke="var(--chart-dot-stroke)"
                     strokeWidth="1.5"
                   />
                 )}
@@ -270,7 +274,7 @@ export function FinancialChart({ history }: FinancialChartProps) {
                     x={cx}
                     y={height - 8}
                     textAnchor="middle"
-                    className="fill-slate-400 text-[10px] font-mono tabular-nums"
+                    className="fill-[var(--text-secondary)] text-[10px] font-mono tabular-nums"
                   >
                     {snap.quarter === 0 ? 'BĐ' : `Q${snap.quarter}`}
                   </text>
@@ -302,29 +306,31 @@ export function FinancialChart({ history }: FinancialChartProps) {
       </div>
 
       {activePoint && (
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/90 px-3.5 py-2 text-xs">
-          <span className="font-mono font-semibold text-zinc-200">
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2 text-xs">
+          <span className="font-mono tabular-nums font-semibold text-[var(--text-primary)]">
             {activePoint.quarter === 0 ? 'Khởi điểm (Q0)' : `Quý ${activePoint.quarter}`}
           </span>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono tabular-nums">
-            <span className="text-emerald-400">
+            <span className="text-emerald-600 dark:text-emerald-400">
               Tiền mặt: {formatCurrency(activePoint.cash)}
             </span>
-            <span className="text-sky-400">
+            <span className="text-sky-600 dark:text-sky-400">
               Doanh thu: {formatCurrency(activePoint.revenue)}
             </span>
-            <span className="text-amber-400">
+            <span className="text-amber-600 dark:text-amber-400">
               Burn: {formatCurrency(activePoint.burnRate)}
             </span>
             <span
               className={
-                activePoint.netCashFlow >= 0 ? 'text-emerald-300' : 'text-rose-400'
+                activePoint.netCashFlow >= 0
+                  ? 'text-emerald-600 dark:text-emerald-300'
+                  : 'text-rose-600 dark:text-rose-400'
               }
             >
               Ròng: {activePoint.netCashFlow >= 0 ? '+' : ''}
               {formatCurrency(activePoint.netCashFlow)}
             </span>
-            <span className="text-cyan-300">
+            <span className="text-cyan-700 dark:text-cyan-300">
               Định giá: {formatCurrency(activePoint.valuation)}
             </span>
           </div>

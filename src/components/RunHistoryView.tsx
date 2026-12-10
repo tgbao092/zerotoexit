@@ -11,40 +11,14 @@ import { formatCurrency } from '../engine/simulation';
 import {
   fetchRunQuarterlyLogs,
   fetchUserRuns,
-  type EndingStatus,
   type LeaderboardEntry,
   type QuarterlyLogEntry,
 } from '../services/telemetry';
+import { ENDING_STATUS_META } from '../services/theme';
 
 interface RunHistoryViewProps {
   userId: string;
 }
-
-const STATUS_META: Record<
-  EndingStatus,
-  { label: string; badgeClass: string }
-> = {
-  ipo: {
-    label: 'IPO',
-    badgeClass: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
-  },
-  acquired: {
-    label: 'M&A',
-    badgeClass: 'border-sky-500/40 bg-sky-500/15 text-sky-300',
-  },
-  sme: {
-    label: 'SME',
-    badgeClass: 'border-slate-600 bg-slate-800 text-slate-200',
-  },
-  bankrupt: {
-    label: 'Phá sản',
-    badgeClass: 'border-rose-500/40 bg-rose-500/15 text-rose-300',
-  },
-  burnout: {
-    label: 'Kiệt sức',
-    badgeClass: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
-  },
-};
 
 export function RunHistoryView({ userId }: RunHistoryViewProps) {
   const [runs, setRuns] = useState<LeaderboardEntry[]>([]);
@@ -105,19 +79,19 @@ export function RunHistoryView({ userId }: RunHistoryViewProps) {
 
   return (
     <section
-      className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-5"
+      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-xs dark:shadow-none"
       aria-label="Lịch sử ván chơi cá nhân"
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-sky-500/30 bg-sky-500/10 text-sky-400">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-sky-200 bg-sky-50 text-sky-600 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-400">
             <History className="h-4 w-4" aria-hidden="true" />
           </div>
           <div>
-            <h2 className="text-base font-semibold text-zinc-100">
+            <h2 className="text-base font-semibold text-[var(--text-primary)]">
               Lịch sử ván chơi của tôi
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-[var(--text-secondary)]">
               Nhấp vào từng ván để xem chi tiết diễn biến 16 quý từ{' '}
               <code>quarterly_logs</code>
             </p>
@@ -128,7 +102,7 @@ export function RunHistoryView({ userId }: RunHistoryViewProps) {
           type="button"
           onClick={() => void loadRuns()}
           disabled={status === 'loading'}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-slate-700 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)] disabled:opacity-50"
         >
           <RefreshCw
             className={`h-3.5 w-3.5 ${status === 'loading' ? 'animate-spin' : ''}`}
@@ -148,7 +122,7 @@ export function RunHistoryView({ userId }: RunHistoryViewProps) {
           {Array.from({ length: 4 }).map((_, i) => (
             <div
               key={i}
-              className="h-14 animate-pulse rounded-lg bg-slate-800/80"
+              className="h-14 animate-pulse rounded-lg bg-[var(--bg-elevated)]"
             />
           ))}
         </div>
@@ -157,19 +131,19 @@ export function RunHistoryView({ userId }: RunHistoryViewProps) {
       {status === 'error' && (
         <div
           role="alert"
-          className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-5 text-center"
+          className="rounded-lg border border-rose-200 bg-rose-50 p-5 text-center dark:border-rose-500/30 dark:bg-rose-500/10"
         >
           <AlertCircle
-            className="mx-auto h-7 w-7 text-rose-400"
+            className="mx-auto h-7 w-7 text-rose-600 dark:text-rose-400"
             aria-hidden="true"
           />
-          <p className="mt-2 text-sm font-medium text-rose-200">
+          <p className="mt-2 text-sm font-medium text-rose-800 dark:text-rose-200">
             {errorMessage}
           </p>
           <button
             type="button"
             onClick={() => void loadRuns()}
-            className="mt-3 rounded-md border border-rose-400/40 bg-rose-500/20 px-3 py-1.5 text-xs font-medium text-rose-100 hover:bg-rose-500/30"
+            className="mt-3 rounded-md border border-rose-300 bg-rose-100 px-3 py-1.5 text-xs font-medium text-rose-800 hover:bg-rose-200 dark:border-rose-400/40 dark:bg-rose-500/20 dark:text-rose-100 dark:hover:bg-rose-500/30"
           >
             Thử lại
           </button>
@@ -179,12 +153,12 @@ export function RunHistoryView({ userId }: RunHistoryViewProps) {
       {status === 'ready' && runs.length === 0 && (
         <div
           role="status"
-          className="rounded-lg border border-dashed border-slate-800 bg-slate-950/60 p-8 text-center"
+          className="rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-8 text-center"
         >
-          <p className="text-sm font-medium text-slate-300">
+          <p className="text-sm font-medium text-[var(--text-primary)]">
             Bạn chưa có ván chơi nào được lưu với tài khoản này
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
             Hãy hoàn thành một ván chơi để lưu kết quả và phân tích chi tiết tại đây.
           </p>
         </div>
@@ -193,7 +167,7 @@ export function RunHistoryView({ userId }: RunHistoryViewProps) {
       {status === 'ready' && runs.length > 0 && (
         <div className="space-y-2.5">
           {runs.map((run) => {
-            const meta = STATUS_META[run.ending_status] ?? STATUS_META.sme;
+            const meta = ENDING_STATUS_META[run.ending_status] ?? ENDING_STATUS_META.sme;
             const isExpanded = expandedRunId === run.id;
             const founderPayout = Math.round(
               run.final_valuation * (Number(run.founder_equity_pct) / 100),
@@ -203,19 +177,19 @@ export function RunHistoryView({ userId }: RunHistoryViewProps) {
             return (
               <div
                 key={run.id}
-                className="overflow-hidden rounded-lg border border-slate-800 bg-slate-950/80"
+                className="overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]"
               >
                 <button
                   type="button"
                   aria-expanded={isExpanded}
                   onClick={() => void handleToggleRun(run.id)}
-                  className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-900/80"
+                  className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-elevated)]"
                 >
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="text-sm font-semibold text-zinc-100">
+                    <span className="text-sm font-semibold text-[var(--text-primary)]">
                       {run.company_name}
                     </span>
-                    <span className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300">
+                    <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]">
                       {run.industry}
                     </span>
                     <span
@@ -223,46 +197,46 @@ export function RunHistoryView({ userId }: RunHistoryViewProps) {
                     >
                       {meta.label}
                     </span>
-                    <span className="font-mono tabular-nums text-xs text-slate-400">
+                    <span className="font-mono tabular-nums text-xs text-[var(--text-secondary)]">
                       {run.quarters_survived}/16 quý
                     </span>
                   </div>
 
                   <div className="flex items-center gap-4 font-mono tabular-nums text-xs">
-                    <span className="text-emerald-400">
+                    <span className="text-emerald-600 dark:text-emerald-400">
                       Định giá: {formatCurrency(run.final_valuation)}
                     </span>
-                    <span className="text-sky-400">
+                    <span className="text-sky-600 dark:text-sky-400">
                       Founder ({Number(run.founder_equity_pct)}%):{' '}
                       {formatCurrency(founderPayout)}
                     </span>
                     {isExpanded ? (
-                      <ChevronUp className="h-4 w-4 text-slate-400" />
+                      <ChevronUp className="h-4 w-4 text-[var(--text-muted)]" />
                     ) : (
-                      <ChevronDown className="h-4 w-4 text-slate-400" />
+                      <ChevronDown className="h-4 w-4 text-[var(--text-muted)]" />
                     )}
                   </div>
                 </button>
 
                 {isExpanded && (
-                  <div className="border-t border-slate-800 bg-slate-900/50 p-4">
+                  <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
                     {loadingLogsFor === run.id ? (
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-[var(--text-secondary)]">
                         Đang tải nhật ký từng quý...
                       </p>
                     ) : logErrorsByRun[run.id] ? (
-                      <p role="alert" className="text-xs text-rose-400">
+                      <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">
                         {logErrorsByRun[run.id]}
                       </p>
                     ) : !logs || logs.length === 0 ? (
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-[var(--text-muted)]">
                         Không có dữ liệu chi tiết từng quý cho ván này.
                       </p>
                     ) : (
                       <div className="overflow-x-auto">
                         <table className="w-full border-collapse text-left text-xs">
                           <thead>
-                            <tr className="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+                            <tr className="border-b border-[var(--border-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
                               <th scope="col" className="py-2 pr-3 font-medium">
                                 Quý
                               </th>
@@ -295,7 +269,7 @@ export function RunHistoryView({ userId }: RunHistoryViewProps) {
                               </th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-800/70">
+                          <tbody className="divide-y divide-[var(--border-subtle)]">
                             {logs.map((log) => {
                               const actionTitles = (
                                 log.decisions_made?.actions ?? []
@@ -304,24 +278,24 @@ export function RunHistoryView({ userId }: RunHistoryViewProps) {
                                 .join(' · ');
                               return (
                                 <tr key={log.id}>
-                                  <td className="font-mono tabular-nums py-2 pr-3 font-semibold text-zinc-200">
+                                  <td className="font-mono tabular-nums py-2 pr-3 font-semibold text-[var(--text-primary)]">
                                     Q{log.quarter_number}
                                   </td>
-                                  <td className="font-mono tabular-nums py-2 pr-3 text-right text-emerald-400">
+                                  <td className="font-mono tabular-nums py-2 pr-3 text-right text-emerald-600 dark:text-emerald-400">
                                     {formatCurrency(log.cash_balance)}
                                   </td>
-                                  <td className="font-mono tabular-nums py-2 pr-3 text-right text-sky-400">
+                                  <td className="font-mono tabular-nums py-2 pr-3 text-right text-sky-600 dark:text-sky-400">
                                     {formatCurrency(log.revenue)}
                                   </td>
-                                  <td className="font-mono tabular-nums py-2 pr-3 text-right text-amber-400">
+                                  <td className="font-mono tabular-nums py-2 pr-3 text-right text-amber-600 dark:text-amber-400">
                                     {formatCurrency(log.burn_rate)}
                                   </td>
-                                  <td className="font-mono tabular-nums py-2 pr-3 text-right text-slate-300">
+                                  <td className="font-mono tabular-nums py-2 pr-3 text-right text-[var(--text-secondary)]">
                                     {log.product_score} / {log.morale}
                                   </td>
-                                  <td className="py-2 text-slate-300">
+                                  <td className="py-2 text-[var(--text-secondary)]">
                                     <div>{actionTitles}</div>
-                                    <div className="text-[11px] text-slate-500">
+                                    <div className="text-[11px] text-[var(--text-muted)]">
                                       {log.event_triggered}
                                       {log.decisions_made?.event_choice
                                         ? ` (${log.decisions_made.event_choice})`

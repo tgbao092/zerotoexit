@@ -9,11 +9,15 @@ import {
   type MarketNewsItem,
   type NewsTag,
 } from '../services/news';
+import { SENTIMENT_BADGE_CLASSES } from '../services/theme';
 
 const TAG_CLASS: Record<NewsTag, string> = {
-  'Vĩ mô': 'border-amber-500/30 bg-amber-500/10 text-amber-300',
-  'Công nghệ & AI': 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300',
-  'Thị trường vốn': 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
+  'Vĩ mô':
+    'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300',
+  'Công nghệ & AI':
+    'border-cyan-200 bg-cyan-50 text-cyan-700 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-300',
+  'Thị trường vốn':
+    'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300',
 };
 
 function formatVietnamTime(isoString: string | null): string | null {
@@ -48,9 +52,8 @@ export function MarketNewsTicker({
 
   const sentiment = computeMarketSentiment(items);
   const sentimentCfg = MARKET_SENTIMENT_CONFIG[sentiment];
-  const activeSentimentCfg = lockedNewsSnapshot
-    ? MARKET_SENTIMENT_CONFIG[lockedNewsSnapshot.sentiment]
-    : sentimentCfg;
+  const activeSentimentId = lockedNewsSnapshot?.sentiment ?? sentiment;
+  const activeSentimentCfg = MARKET_SENTIMENT_CONFIG[activeSentimentId];
 
   useEffect(() => {
     onSentimentChange?.(sentiment);
@@ -114,10 +117,10 @@ export function MarketNewsTicker({
 
   return (
     <>
-      <div className="border-b border-slate-800/80 bg-slate-950/90 px-4 py-2 sm:px-6">
+      <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 px-4 py-2 sm:px-6">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 text-xs">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
               <Newspaper className="h-3 w-3" aria-hidden="true" />
               {isLive ? 'VN Market Live' : 'VN Market Wire'}
             </span>
@@ -125,7 +128,7 @@ export function MarketNewsTicker({
               <button
                 type="button"
                 onClick={() => setShowDigest(true)}
-                className="flex min-w-0 items-center gap-2 truncate text-left text-slate-200 transition-colors hover:text-emerald-300"
+                className="flex min-w-0 items-center gap-2 truncate text-left text-[var(--text-primary)] transition-colors hover:text-emerald-600 dark:hover:text-emerald-300"
               >
                 <span
                   className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium ${TAG_CLASS[current.tag]}`}
@@ -133,7 +136,7 @@ export function MarketNewsTicker({
                   {current.tag}
                 </span>
                 <span className="truncate font-medium">{current.title}</span>
-                <span className="hidden shrink-0 text-[11px] text-slate-500 sm:inline">
+                <span className="hidden shrink-0 text-[11px] text-[var(--text-muted)] sm:inline">
                   — {current.source}
                 </span>
               </button>
@@ -143,7 +146,7 @@ export function MarketNewsTicker({
           <div className="flex shrink-0 items-center gap-1.5">
             <span
               title={`${sentimentCfg.label}: ${sentimentCfg.effectSummary}`}
-              className={`hidden items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-medium md:inline-flex ${sentimentCfg.badgeClass}`}
+              className={`hidden items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-medium md:inline-flex ${SENTIMENT_BADGE_CLASSES[sentiment]}`}
             >
               <Activity className="h-3 w-3" aria-hidden="true" />
               <span>{sentimentCfg.shortLabel}</span>
@@ -154,17 +157,17 @@ export function MarketNewsTicker({
               onClick={handleManualRefresh}
               aria-label="Làm mới tin thị trường"
               title="Làm mới tin mới nhất"
-              className="inline-flex items-center justify-center rounded border border-slate-700 bg-slate-900 p-1.5 text-slate-300 transition-colors hover:border-slate-600 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <RefreshCw
-                className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin text-emerald-400' : ''}`}
+                className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin text-emerald-500 dark:text-emerald-400' : ''}`}
                 aria-hidden="true"
               />
             </button>
             <button
               type="button"
               onClick={() => setShowDigest(true)}
-              className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition-colors hover:border-slate-600 hover:text-zinc-100"
+              className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
             >
               Xem bảng tin ({items.length})
             </button>
@@ -174,24 +177,24 @@ export function MarketNewsTicker({
 
       {showDigest && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-slate-950/85 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-[var(--bg-overlay)] p-4 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
           aria-labelledby="news-digest-title"
         >
-          <div className="my-auto w-full max-w-2xl rounded-xl border border-slate-700/80 bg-slate-900 p-5 sm:p-6">
+          <div className="my-auto w-full max-w-2xl rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-xl dark:shadow-none sm:p-6">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2
                   id="news-digest-title"
-                  className="text-base font-semibold text-zinc-50"
+                  className="text-base font-semibold text-[var(--text-primary)]"
                 >
                   Bảng tin Kinh tế - Tài chính Việt Nam
                 </h2>
-                <p className="mt-0.5 text-xs text-slate-400">
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                   Tổng hợp từ VnExpress, VnEconomy, CafeF ·{' '}
                   {isLive ? (
-                    <span className="text-emerald-300">
+                    <span className="text-emerald-600 dark:text-emerald-300">
                       Dữ liệu trực tiếp
                       {updatedTimeLabel ? ` · Cập nhật ${updatedTimeLabel}` : ''}
                     </span>
@@ -200,7 +203,7 @@ export function MarketNewsTicker({
                   )}
                 </p>
                 <div
-                  className={`mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] ${activeSentimentCfg.badgeClass}`}
+                  className={`mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] ${SENTIMENT_BADGE_CLASSES[activeSentimentId]}`}
                 >
                   <Activity className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span className="font-semibold">
@@ -213,7 +216,7 @@ export function MarketNewsTicker({
                   </span>
                 </div>
                 {lockedNewsSnapshot && (
-                  <p className="mt-1 text-[11px] text-slate-400">
+                  <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
                     Tin chốt lúc vào ván: &ldquo;{lockedNewsSnapshot.headline}&rdquo; —{' '}
                     {lockedNewsSnapshot.source}
                   </p>
@@ -224,10 +227,10 @@ export function MarketNewsTicker({
                   type="button"
                   disabled={isRefreshing}
                   onClick={handleManualRefresh}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <RefreshCw
-                    className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin text-emerald-400' : ''}`}
+                    className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin text-emerald-500 dark:text-emerald-400' : ''}`}
                     aria-hidden="true"
                   />
                   <span>{isRefreshing ? 'Đang tải...' : 'Làm mới'}</span>
@@ -236,7 +239,7 @@ export function MarketNewsTicker({
                   type="button"
                   onClick={() => setShowDigest(false)}
                   aria-label="Đóng bảng tin"
-                  className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-800 hover:text-zinc-100"
+                  className="rounded-lg p-1.5 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -247,7 +250,7 @@ export function MarketNewsTicker({
               {items.map((item) => (
                 <article
                   key={item.id}
-                  className="rounded-lg border border-slate-800 bg-slate-950/90 p-3.5"
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3.5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span
@@ -255,14 +258,14 @@ export function MarketNewsTicker({
                     >
                       {item.tag}
                     </span>
-                    <span className="text-[11px] text-slate-500">
+                    <span className="text-[11px] text-[var(--text-muted)]">
                       {item.source}
                     </span>
                   </div>
-                  <h3 className="mt-2 text-sm font-semibold text-zinc-100">
+                  <h3 className="mt-2 text-sm font-semibold text-[var(--text-primary)]">
                     {item.title}
                   </h3>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-400">
+                  <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
                     {item.summary}
                   </p>
                   {!item.isFallback && item.link ? (
@@ -270,13 +273,13 @@ export function MarketNewsTicker({
                       href={item.link}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="mt-2.5 inline-flex items-center gap-1 text-xs font-medium text-emerald-400 hover:text-emerald-300"
+                      className="mt-2.5 inline-flex items-center gap-1 text-xs font-medium text-emerald-600 hover:text-emerald-500 dark:text-emerald-400 dark:hover:text-emerald-300"
                     >
                       <span>Đọc bài gốc</span>
                       <ExternalLink className="h-3 w-3" aria-hidden="true" />
                     </a>
                   ) : (
-                    <span className="mt-2.5 inline-block text-[11px] text-slate-500">
+                    <span className="mt-2.5 inline-block text-[11px] text-[var(--text-muted)]">
                       Bản tin mẫu (offline)
                     </span>
                   )}

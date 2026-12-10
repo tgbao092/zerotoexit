@@ -26,7 +26,7 @@ export function MobileBottomNav({
   return (
     <nav
       aria-label="Điều hướng nhanh trên di động"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-800 bg-slate-950/95 backdrop-blur-md lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-md lg:hidden"
     >
       <div className="mx-auto grid max-w-md grid-cols-4">
         <button
@@ -35,8 +35,8 @@ export function MobileBottomNav({
           aria-current={activeSection === 'overview' ? 'page' : undefined}
           className={`flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
             activeSection === 'overview'
-              ? 'text-emerald-400'
-              : 'text-slate-400 hover:text-zinc-200'
+              ? 'text-emerald-600 dark:text-emerald-400'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
           <BarChart3 className="h-4 w-4" aria-hidden="true" />
@@ -49,12 +49,12 @@ export function MobileBottomNav({
           aria-current={activeSection === 'actions' ? 'page' : undefined}
           className={`relative flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
             activeSection === 'actions'
-              ? 'text-emerald-400'
-              : 'text-slate-400 hover:text-zinc-200'
+              ? 'text-emerald-600 dark:text-emerald-400'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
           <Layers className="h-4 w-4" aria-hidden="true" />
-          <span>
+          <span className="tabular-nums">
             Hành động ({selectedActionsCount}/2)
           </span>
         </button>
@@ -65,8 +65,8 @@ export function MobileBottomNav({
           aria-current={activeSection === 'market' ? 'page' : undefined}
           className={`relative flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
             activeSection === 'market'
-              ? 'text-emerald-400'
-              : 'text-slate-400 hover:text-zinc-200'
+              ? 'text-emerald-600 dark:text-emerald-400'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
           <Swords className="h-4 w-4" aria-hidden="true" />
@@ -78,7 +78,7 @@ export function MobileBottomNav({
 
         {hasIpoed && ipoTicker ? (
           <div
-            className="flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-semibold text-amber-300"
+            className="flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-300"
             title="Công ty đã niêm yết đại chúng"
           >
             <Landmark className="h-4 w-4" aria-hidden="true" />
@@ -90,8 +90,8 @@ export function MobileBottomNav({
             onClick={onOpenIpo}
             className={`flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
               canIpo
-                ? 'text-amber-300'
-                : 'text-slate-400 hover:text-amber-200'
+                ? 'text-amber-600 dark:text-amber-300'
+                : 'text-[var(--text-secondary)] hover:text-amber-600 dark:hover:text-amber-200'
             }`}
           >
             <Landmark className="h-4 w-4" aria-hidden="true" />

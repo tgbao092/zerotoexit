@@ -68,6 +68,13 @@ import {
   type SavedRunSnapshot,
 } from './services/saveGame';
 import { saveCompletedRun, type RunProfile } from './services/telemetry';
+import {
+  applyTheme,
+  getStoredTheme,
+  persistTheme,
+  resolveInitialTheme,
+  type ThemeMode,
+} from './services/theme';
 
 type ScreenMode = 'hub' | 'game';
 
@@ -75,6 +82,7 @@ const GUIDE_SEEN_KEY = 'zero_to_exit_seen_guide';
 
 export default function App() {
   const [screenMode, setScreenMode] = useState<ScreenMode>('hub');
+  const [theme, setTheme] = useState<ThemeMode>(() => resolveInitialTheme());
   const [game, setGame] = useState<GameState>(() => createInitialState('saas_ai'));
   const [selectedActions, setSelectedActions] = useState<ActionId[]>([]);
   const [runProfile, setRunProfile] = useState<RunProfile | null>(null);
@@ -643,9 +651,35 @@ export default function App() {
 
   const industryName = INDUSTRIES[game.industry]?.name ?? 'SaaS / AI';
 
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleChange = (e: MediaQueryListEvent) => {
+      if (getStoredTheme() === null) {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    };
+    media.addEventListener('change', handleChange);
+    return () => media.removeEventListener('change', handleChange);
+  }, []);
+
+  const handleToggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next: ThemeMode = prev === 'dark' ? 'light' : 'dark';
+      persistTheme(next);
+      return next;
+    });
+  }, []);
+
   return (
     <div
-      className={`min-h-screen bg-[var(--color-terminal-bg)] text-zinc-100 transition-colors duration-500 ${moodClass}`}
+      className={`min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] transition-colors duration-300 ${moodClass}`}
     >
       <div inert={hasBlockingModal || undefined}>
         {screenMode === 'hub' ? (
@@ -659,7 +693,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setActiveView('dashboard')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-slate-800"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] shadow-xs transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] dark:shadow-none"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Quay lại Sảnh chính</span>
@@ -671,7 +705,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setActiveView('dashboard')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-slate-800"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] shadow-xs transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] dark:shadow-none"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Quay lại Sảnh chính</span>
@@ -683,6 +717,8 @@ export default function App() {
                 authUser={authUser}
                 savedRun={savedRun}
                 loadingSavedRun={loadingSavedRun}
+                theme={theme}
+                onToggleTheme={handleToggleTheme}
                 onResumeSavedRun={handleResumeSavedRun}
                 onDiscardSavedRun={handleDiscardSavedRun}
                 onStartNewGame={() => setShowSetupModal(true)}
@@ -717,6 +753,8 @@ export default function App() {
               activeView={activeView}
               authUser={authUser}
               activeRoomCode={mpRoom?.room_code ?? null}
+              theme={theme}
+              onToggleTheme={handleToggleTheme}
               onChangeView={setActiveView}
               onOpenIpo={() => setShowIpoModal(true)}
               onOpenMultiplayer={() => {
@@ -750,18 +788,18 @@ export default function App() {
                   {riskWarnings.length > 0 && game.phase !== 'gameover' && (
                     <div
                       role="status"
-                      className="flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200"
+                      className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200"
                     >
                       <AlertTriangle
-                        className="mt-0.5 h-4 w-4 shrink-0 text-rose-400"
+                        className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400"
                         aria-hidden="true"
                       />
                       <div>
-                        <span className="font-semibold text-rose-100">
+                        <span className="font-semibold text-rose-900 dark:text-rose-100">
                           Cảnh báo rủi ro vận hành:{' '}
                         </span>
-                        <span>{riskWarnings.join(' · ')}.</span>{' '}
-                        <span className="text-rose-300">
+                        <span className="tabular-nums">{riskWarnings.join(' · ')}.</span>{' '}
+                        <span className="text-rose-700 dark:text-rose-300">
                           Ưu tiên tối ưu chi phí, gọi vốn hoặc chăm sóc đội ngũ ngay trong quý này.
                         </span>
                       </div>
