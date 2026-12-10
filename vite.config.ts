@@ -23,7 +23,10 @@ function localNewsApiPlugin(): Plugin {
 
         try {
           const now = Date.now();
-          if (!cachedItems || now - cachedAt > DEV_CACHE_TTL_MS) {
+          const parsedUrl = new URL(req.url ?? '/', 'http://localhost');
+          const forceRefresh = parsedUrl.searchParams.get('refresh') === '1';
+
+          if (forceRefresh || !cachedItems || now - cachedAt > DEV_CACHE_TTL_MS) {
             const fresh = await fetchLiveVietnamNews(15);
             if (fresh.length > 0) {
               cachedItems = fresh;
@@ -33,6 +36,12 @@ function localNewsApiPlugin(): Plugin {
 
           res.statusCode = 200;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.setHeader(
+            'Cache-Control',
+            forceRefresh
+              ? 'no-store'
+              : 's-maxage=900, stale-while-revalidate=300',
+          );
           res.end(
             JSON.stringify({
               items: cachedItems ?? [],

@@ -53,15 +53,21 @@ export const FALLBACK_MARKET_NEWS: MarketNewsItem[] = [
 export interface MarketNewsResult {
   items: MarketNewsItem[];
   isLive: boolean;
+  fetchedAt?: string;
   fallbackReason?: string;
 }
 
-export async function fetchMarketNews(): Promise<MarketNewsResult> {
+export async function fetchMarketNews(
+  forceRefresh = false,
+): Promise<MarketNewsResult> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 9500);
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  const endpoint = forceRefresh
+    ? `/api/news?refresh=1&t=${Date.now()}`
+    : '/api/news';
 
   try {
-    const res = await fetch('/api/news', { signal: controller.signal });
+    const res = await fetch(endpoint, { signal: controller.signal });
     if (!res.ok) {
       const reason = `HTTP ${res.status} từ /api/news`;
       console.warn('[MarketNews] Fallback:', reason);
@@ -85,6 +91,7 @@ export async function fetchMarketNews(): Promise<MarketNewsResult> {
 
     const json = (await res.json()) as {
       items?: MarketNewsItem[];
+      fetchedAt?: string;
       sourceErrors?: string[];
     };
     const validItems = Array.isArray(json.items)
@@ -104,7 +111,11 @@ export async function fetchMarketNews(): Promise<MarketNewsResult> {
       };
     }
 
-    return { items: validItems, isLive: true };
+    return {
+      items: validItems,
+      isLive: true,
+      fetchedAt: json.fetchedAt ?? new Date().toISOString(),
+    };
   } catch (err) {
     const reason =
       err instanceof Error ? err.message : 'Lỗi kết nối tới /api/news';

@@ -82,4 +82,41 @@ describe('Vietnamese Market News service', () => {
       expect(item.link).toBe('');
     }
   });
+
+  it('calls /api/news?refresh=1&t=... when forceRefresh is true and returns fetchedAt', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      headers: {
+        get: (name: string) =>
+          name.toLowerCase() === 'content-type'
+            ? 'application/json; charset=utf-8'
+            : null,
+      },
+      json: async () => ({
+        items: [
+          {
+            id: 'live-1',
+            title: 'Tin mới nóng hổi',
+            summary: 'Tóm tắt tin.',
+            link: 'https://cafef.vn/tin-moi-nong-hoi-188261210.chn',
+            source: 'CafeF',
+            publishedAt: '2026-12-10T05:00:00Z',
+            tag: 'Thị trường vốn',
+            isFallback: false,
+          },
+        ],
+        fetchedAt: '2026-12-10T05:01:00.000Z',
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await fetchMarketNews(true);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/api\/news\?refresh=1&t=\d+$/),
+      expect.any(Object),
+    );
+    expect(res.isLive).toBe(true);
+    expect(res.fetchedAt).toBe('2026-12-10T05:01:00.000Z');
+    expect(res.items).toHaveLength(1);
+  });
 });

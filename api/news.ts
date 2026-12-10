@@ -138,7 +138,44 @@ function parseRssXml(xml: string, source: string): MarketNewsItem[] {
   return items;
 }
 
-export async function GET(): Promise<Response> {
+const SERVER_CACHE_TTL_MS = 15 * 60 * 1000;
+let cachedItems: MarketNewsItem[] | null = null;
+let cachedAt = 0;
+
+export async function GET(request?: Request): Promise<Response> {
+  let forceRefresh = false;
+  if (request?.url) {
+    try {
+      const parsed = new URL(request.url, 'https://localhost');
+      forceRefresh = parsed.searchParams.get('refresh') === '1';
+    } catch {
+      forceRefresh = false;
+    }
+  }
+
+  const now = Date.now();
+  const isCacheFresh =
+    !forceRefresh &&
+    cachedItems !== null &&
+    cachedItems.length > 0 &&
+    now - cachedAt <= SERVER_CACHE_TTL_MS;
+
+  if (isCacheFresh && cachedItems) {
+    return new Response(
+      JSON.stringify({
+        items: cachedItems,
+        fetchedAt: new Date(cachedAt).toISOString(),
+      }),
+      {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 's-maxage=900, stale-while-revalidate=300',
+        },
+      },
+    );
+  }
+
   const settled = await Promise.allSettled(
     RSS_SOURCES.map(async ({ source, url }) => {
       const res = await fetch(url, {
@@ -179,17 +216,25 @@ export async function GET(): Promise<Response> {
     return timeB - timeA;
   });
 
+  const finalItems = collected.slice(0, 15);
+  if (finalItems.length > 0) {
+    cachedItems = finalItems;
+    cachedAt = now;
+  }
+
   return new Response(
     JSON.stringify({
-      items: collected.slice(0, 15),
-      fetchedAt: new Date().toISOString(),
+      items: finalItems,
+      fetchedAt: new Date(now).toISOString(),
       sourceErrors: sourceErrors.length > 0 ? sourceErrors : undefined,
     }),
     {
       status: 200,
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
-        'Cache-Control': 's-maxage=900, stale-while-revalidate=300',
+        'Cache-Control': forceRefresh
+          ? 'no-store'
+          : 's-maxage=900, stale-while-revalidate=300',
       },
     },
   );

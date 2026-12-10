@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ExternalLink, Newspaper, X } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { ExternalLink, Newspaper, RefreshCw, X } from 'lucide-react';
 import {
   FALLBACK_MARKET_NEWS,
   fetchMarketNews,
@@ -13,26 +13,40 @@ const TAG_CLASS: Record<NewsTag, string> = {
   'Thị trường vốn': 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
 };
 
+function formatVietnamTime(isoString: string | null): string | null {
+  if (!isoString) return null;
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Ho_Chi_Minh',
+  }).format(date);
+}
+
 export function MarketNewsTicker() {
   const [items, setItems] = useState<MarketNewsItem[]>(FALLBACK_MARKET_NEWS);
   const [isLive, setIsLive] = useState(false);
+  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
   const [fallbackReason, setFallbackReason] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [showDigest, setShowDigest] = useState(false);
 
-  useEffect(() => {
-    let mounted = true;
-    void fetchMarketNews().then((res) => {
-      if (!mounted) return;
-      setItems(res.items);
-      setIsLive(res.isLive);
-      setFallbackReason(res.fallbackReason ?? null);
-      setActiveIndex(0);
-    });
-    return () => {
-      mounted = false;
-    };
+  const loadNews = useCallback(async (forceRefresh = false) => {
+    setIsRefreshing(true);
+    const res = await fetchMarketNews(forceRefresh);
+    setItems(res.items);
+    setIsLive(res.isLive);
+    setFetchedAt(res.fetchedAt ?? null);
+    setFallbackReason(res.fallbackReason ?? null);
+    setActiveIndex(0);
+    setIsRefreshing(false);
   }, []);
+
+  useEffect(() => {
+    void loadNews(false);
+  }, [loadNews]);
 
   useEffect(() => {
     if (items.length <= 1) return;
@@ -51,7 +65,13 @@ export function MarketNewsTicker() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [showDigest]);
 
+  const handleManualRefresh = () => {
+    if (isRefreshing) return;
+    void loadNews(true);
+  };
+
   const current = items[activeIndex] ?? items[0];
+  const updatedTimeLabel = formatVietnamTime(fetchedAt);
 
   return (
     <>
@@ -81,13 +101,28 @@ export function MarketNewsTicker() {
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowDigest(true)}
-            className="shrink-0 rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition-colors hover:border-slate-600 hover:text-zinc-100"
-          >
-            Xem bảng tin ({items.length})
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              disabled={isRefreshing}
+              onClick={handleManualRefresh}
+              aria-label="Làm mới tin thị trường"
+              title="Làm mới tin mới nhất"
+              className="inline-flex items-center justify-center rounded border border-slate-700 bg-slate-900 p-1.5 text-slate-300 transition-colors hover:border-slate-600 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin text-emerald-400' : ''}`}
+                aria-hidden="true"
+              />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowDigest(true)}
+              className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition-colors hover:border-slate-600 hover:text-zinc-100"
+            >
+              Xem bảng tin ({items.length})
+            </button>
+          </div>
         </div>
       </div>
 
@@ -107,21 +142,40 @@ export function MarketNewsTicker() {
                 >
                   Bảng tin Kinh tế - Tài chính Việt Nam
                 </h2>
-                <p className="text-xs text-slate-400">
+                <p className="mt-0.5 text-xs text-slate-400">
                   Tổng hợp từ VnExpress, VnEconomy, CafeF ·{' '}
-                  {isLive
-                    ? 'Dữ liệu trực tiếp'
-                    : `Bản tin mẫu${fallbackReason ? ` (${fallbackReason})` : ''}`}
+                  {isLive ? (
+                    <span className="text-emerald-300">
+                      Dữ liệu trực tiếp
+                      {updatedTimeLabel ? ` · Cập nhật ${updatedTimeLabel}` : ''}
+                    </span>
+                  ) : (
+                    `Bản tin mẫu${fallbackReason ? ` (${fallbackReason})` : ''}`
+                  )}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowDigest(false)}
-                aria-label="Đóng bảng tin"
-                className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-800 hover:text-zinc-100"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={isRefreshing}
+                  onClick={handleManualRefresh}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin text-emerald-400' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>{isRefreshing ? 'Đang tải...' : 'Làm mới'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowDigest(false)}
+                  aria-label="Đóng bảng tin"
+                  className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-800 hover:text-zinc-100"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
             </div>
 
             <div className="mt-4 max-h-[65dvh] space-y-3 overflow-y-auto pr-1">
