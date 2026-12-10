@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import {
+  BookOpen,
   Cloud,
   HardDrive,
   History,
@@ -35,6 +36,7 @@ interface StartHubScreenProps {
   onOpenMultiplayer: () => void;
   onOpenLeaderboard: () => void;
   onOpenHistory: () => void;
+  onOpenGuide: () => void;
   onSignOut: () => void;
 }
 
@@ -48,6 +50,7 @@ export function StartHubScreen({
   onOpenMultiplayer,
   onOpenLeaderboard,
   onOpenHistory,
+  onOpenGuide,
   onSignOut,
 }: StartHubScreenProps) {
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
@@ -129,6 +132,14 @@ export function StartHubScreen({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenGuide}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/20"
+          >
+            <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Luật chơi</span>
+          </button>
           <button
             type="button"
             onClick={onOpenLeaderboard}

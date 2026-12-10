@@ -4,6 +4,7 @@ import {
   DollarSign,
   Flame,
   HeartHandshake,
+  HelpCircle,
   Layers,
   TrendingUp,
   Users,
@@ -129,6 +130,55 @@ function useFlashClass(
   return flash;
 }
 
+function InfoTooltip({
+  id,
+  label,
+  text,
+  activeId,
+  onToggle,
+  align = 'left',
+}: {
+  id: string;
+  label: string;
+  text: string;
+  activeId: string | null;
+  onToggle: (id: string) => void;
+  align?: 'left' | 'right';
+}) {
+  const isOpen = activeId === id;
+  return (
+    <span className="group relative inline-flex items-center">
+      <button
+        type="button"
+        aria-label={`Giải thích chỉ số ${label}`}
+        aria-expanded={isOpen}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (isOpen) {
+            e.currentTarget.blur();
+          }
+          onToggle(id);
+        }}
+        className="rounded-full p-0.5 text-slate-500 transition-colors hover:text-emerald-300 focus-visible:text-emerald-300 focus-visible:outline-none"
+      >
+        <HelpCircle className="h-3 w-3" aria-hidden="true" />
+      </button>
+      <span
+        role="tooltip"
+        className={`pointer-events-none absolute top-full z-30 mt-1.5 w-52 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-[11px] font-normal leading-snug text-slate-200 shadow-lg transition-opacity duration-150 ${
+          align === 'right' ? 'right-0' : 'left-0'
+        } ${
+          isOpen
+            ? 'opacity-100'
+            : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+        }`}
+      >
+        {text}
+      </span>
+    </span>
+  );
+}
+
 export function KpiGrid({
   cash,
   revenue,
@@ -140,8 +190,20 @@ export function KpiGrid({
   delta,
   history,
 }: KpiGridProps) {
+  const [activeTooltip, setActiveTooltip] = useState<string | null>(null);
   const isLowCash = cash <= 50_000;
   const isLowMorale = morale <= 25;
+
+  useEffect(() => {
+    if (!activeTooltip) return;
+    const close = () => setActiveTooltip(null);
+    window.addEventListener('click', close);
+    return () => window.removeEventListener('click', close);
+  }, [activeTooltip]);
+
+  const toggleTooltip = (id: string) => {
+    setActiveTooltip((prev) => (prev === id ? null : id));
+  };
 
   const cashFlash = useFlashClass(cash);
   const revFlash = useFlashClass(revenue);
@@ -168,6 +230,13 @@ export function KpiGrid({
                 aria-hidden="true"
               />
               Tiền mặt (Cash)
+              <InfoTooltip
+                id="cash"
+                label="Tiền mặt"
+                text="Tăng nhờ Doanh thu, Gọi vốn, IPO; giảm do Burn Rate và chi phí thẻ. Về ≤ $0 là phá sản."
+                activeId={activeTooltip}
+                onToggle={toggleTooltip}
+              />
             </span>
             <MiniSparkline
               values={recent.map((h) => h.cash)}
@@ -197,6 +266,13 @@ export function KpiGrid({
             <span className="inline-flex items-center gap-1.5">
               <Activity className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
               Doanh thu / quý
+              <InfoTooltip
+                id="revenue"
+                label="Doanh thu"
+                text="Tăng khi có thêm Người dùng, nâng ARPU (Sales B2B) và cải thiện Chất lượng SP."
+                activeId={activeTooltip}
+                onToggle={toggleTooltip}
+              />
             </span>
             <MiniSparkline
               values={recent.map((h) => h.revenue)}
@@ -227,6 +303,13 @@ export function KpiGrid({
                 aria-hidden="true"
               />
               Định giá (Valuation)
+              <InfoTooltip
+                id="valuation"
+                label="Định giá"
+                text="Tăng theo Doanh thu quy năm, Chất lượng SP, Gọi vốn, CFO và Tâm lý thị trường."
+                activeId={activeTooltip}
+                onToggle={toggleTooltip}
+              />
             </span>
             <MiniSparkline
               values={recent.map((h) => h.valuation)}
@@ -254,6 +337,13 @@ export function KpiGrid({
             <span className="inline-flex items-center gap-1.5">
               <Flame className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
               Burn Rate / quý
+              <InfoTooltip
+                id="burn"
+                label="Burn Rate"
+                text="Tiền đốt mỗi quý (chi phí nền + lương C-Level + thẻ). Giảm bằng Tối ưu vận hành hoặc CFO."
+                activeId={activeTooltip}
+                onToggle={toggleTooltip}
+              />
             </span>
             <MiniSparkline
               values={recent.map((h) => h.burnRate)}
@@ -282,6 +372,13 @@ export function KpiGrid({
             <span className="inline-flex items-center gap-1.5">
               <Users className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
               Người dùng
+              <InfoTooltip
+                id="users"
+                label="Người dùng"
+                text="Tăng nhờ Chiến dịch tăng trưởng, CMO, M&A hoặc Viral; giảm khi khủng hoảng hoặc bị đối thủ ép."
+                activeId={activeTooltip}
+                onToggle={toggleTooltip}
+              />
             </span>
             <MiniSparkline
               values={recent.map((h) => h.users)}
@@ -305,7 +402,16 @@ export function KpiGrid({
         <div className="grid grid-cols-2 gap-2.5">
           <article className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-3.5">
             <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
-              <span>Chất lượng SP</span>
+              <span className="inline-flex items-center gap-1">
+                Chất lượng SP
+                <InfoTooltip
+                  id="product"
+                  label="Chất lượng SP"
+                  text="Tăng nhờ Phát triển tính năng và CTO; cần ≥ 70 để mở khóa IPO."
+                  activeId={activeTooltip}
+                  onToggle={toggleTooltip}
+                />
+              </span>
               <Layers className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
             </div>
             <div className="mt-1.5 flex items-baseline gap-1">
@@ -330,7 +436,17 @@ export function KpiGrid({
             }`}
           >
             <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
-              <span>Tinh thần</span>
+              <span className="inline-flex items-center gap-1">
+                Tinh thần
+                <InfoTooltip
+                  id="morale"
+                  label="Tinh thần"
+                  text="Tăng nhờ Chăm sóc đội ngũ; giảm khi làm quá sức hoặc cắt giảm nhân sự. Về 0 là thua."
+                  activeId={activeTooltip}
+                  onToggle={toggleTooltip}
+                  align="right"
+                />
+              </span>
               <HeartHandshake
                 className={`h-3.5 w-3.5 ${
                   isLowMorale ? 'text-rose-400' : 'text-emerald-400'

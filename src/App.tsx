@@ -6,6 +6,7 @@ import { EndgameModal, type SyncStatus } from './components/EndgameModal';
 import { EventModal } from './components/EventModal';
 import { FinancialChart } from './components/FinancialChart';
 import { HeaderBar, type ActiveView } from './components/HeaderBar';
+import { HowToPlayModal } from './components/HowToPlayModal';
 import { IpoModal } from './components/IpoModal';
 import { KpiGrid } from './components/KpiGrid';
 import { LeaderboardView } from './components/LeaderboardView';
@@ -62,6 +63,8 @@ import { saveCompletedRun, type RunProfile } from './services/telemetry';
 
 type ScreenMode = 'hub' | 'game';
 
+const GUIDE_SEEN_KEY = 'zero_to_exit_seen_guide';
+
 export default function App() {
   const [screenMode, setScreenMode] = useState<ScreenMode>('hub');
   const [game, setGame] = useState<GameState>(() => createInitialState('saas_ai'));
@@ -71,6 +74,13 @@ export default function App() {
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showMultiplayerModal, setShowMultiplayerModal] = useState(false);
   const [showIpoModal, setShowIpoModal] = useState(false);
+  const [showGuideModal, setShowGuideModal] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(GUIDE_SEEN_KEY) !== '1';
+    } catch {
+      return false;
+    }
+  });
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [activeView, setActiveView] = useState<ActiveView>('dashboard');
   const [mobileSection, setMobileSection] = useState<MobileSection>('overview');
@@ -431,18 +441,29 @@ export default function App() {
     });
   };
 
+  const handleCloseGuide = useCallback(() => {
+    try {
+      window.localStorage.setItem(GUIDE_SEEN_KEY, '1');
+    } catch {
+      // Ignore storage errors in private mode
+    }
+    setShowGuideModal(false);
+  }, []);
+
   const isEventModalOpen =
     screenMode === 'game' &&
     !showSetupModal &&
     !showAuthModal &&
     !showMultiplayerModal &&
     !showIpoModal &&
+    !showGuideModal &&
     game.phase === 'event' &&
     Boolean(game.activeEvent);
   const isEndgameModalOpen =
     screenMode === 'game' &&
     !showAuthModal &&
     !showMultiplayerModal &&
+    !showGuideModal &&
     game.phase === 'gameover' &&
     Boolean(game.endgame) &&
     activeView === 'dashboard';
@@ -451,6 +472,7 @@ export default function App() {
     showAuthModal ||
     showMultiplayerModal ||
     showIpoModal ||
+    showGuideModal ||
     isEventModalOpen ||
     isEndgameModalOpen;
 
@@ -530,6 +552,7 @@ export default function App() {
                 onOpenMultiplayer={() => setShowMultiplayerModal(true)}
                 onOpenLeaderboard={() => setActiveView('leaderboard')}
                 onOpenHistory={() => setActiveView('history')}
+                onOpenGuide={() => setShowGuideModal(true)}
                 onSignOut={handleSignOut}
               />
             )}
@@ -566,6 +589,7 @@ export default function App() {
                 }
               }}
               onOpenAuth={() => setShowAuthModal(true)}
+              onOpenGuide={() => setShowGuideModal(true)}
               onSaveAndExitToHub={handleSaveAndExitToHub}
               onSignOut={handleSignOut}
               onReset={handleReset}
@@ -693,6 +717,8 @@ export default function App() {
           </>
         )}
       </div>
+
+      {showGuideModal && <HowToPlayModal onClose={handleCloseGuide} />}
 
       {showSetupModal && (
         <RunSetupModal

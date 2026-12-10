@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  BookOpen,
   Clock,
   History,
   Home,
@@ -46,6 +47,7 @@ interface HeaderBarProps {
   onOpenIpo: () => void;
   onOpenMultiplayer: () => void;
   onOpenAuth: () => void;
+  onOpenGuide: () => void;
   onSaveAndExitToHub?: () => void;
   onSignOut: () => void;
   onReset: () => void;
@@ -74,6 +76,7 @@ export function HeaderBar({
   onOpenIpo,
   onOpenMultiplayer,
   onOpenAuth,
+  onOpenGuide,
   onSaveAndExitToHub,
   onSignOut,
   onReset,
@@ -311,6 +314,15 @@ export function HeaderBar({
               <span>Đăng ký IPO</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={onOpenGuide}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-300 transition-colors hover:bg-emerald-500/20"
+          >
+            <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Luật chơi</span>
+          </button>
 
           <button
             type="button"
