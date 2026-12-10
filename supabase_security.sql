@@ -185,7 +185,22 @@ create policy "Allow authenticated insert quarterly_logs"
     and decision_time_ms >= 0
   );
 
--- 5. Allow anon & authenticated to execute atomic submission RPC if present
+-- ============================================================================
+-- Seeded Server-Verified Run Submission Hardening
+-- Restrict direct client INSERTs on startup_runs and quarterly_logs once
+-- api/submit-run.ts (with SUPABASE_SERVICE_ROLE_KEY) is active in production.
+-- Keeps SELECT public for Leaderboard & Run History, and leaves saved_runs,
+-- multiplayer_rooms, and multiplayer_players policies untouched.
+-- ============================================================================
+
+revoke insert on table public.startup_runs from anon, authenticated;
+revoke insert on table public.quarterly_logs from anon, authenticated;
+
+drop policy if exists "Allow anon insert startup_runs" on public.startup_runs;
+drop policy if exists "Allow authenticated insert startup_runs" on public.startup_runs;
+drop policy if exists "Allow anon insert quarterly_logs" on public.quarterly_logs;
+drop policy if exists "Allow authenticated insert quarterly_logs" on public.quarterly_logs;
+
 do $$
 begin
   if exists (
@@ -194,7 +209,7 @@ begin
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname = 'submit_completed_run'
   ) then
-    grant execute on function public.submit_completed_run(jsonb, jsonb) to anon, authenticated;
+    revoke execute on function public.submit_completed_run(jsonb, jsonb) from anon, authenticated;
   end if;
 end $$;
 
@@ -359,3 +374,53 @@ create policy "Allow owner delete saved_runs"
   for delete
   to authenticated
   using (auth.uid() = user_id);
+
+-- ============================================================================
+-- Shared Multiplayer Room Seed & Daily Challenge Columns/Constraints
+-- ============================================================================
+
+alter table public.multiplayer_rooms
+  add column if not exists seed text;
+
+alter table public.multiplayer_rooms
+  add column if not exists market_sentiment text;
+
+alter table public.startup_runs
+  add column if not exists challenge_date text;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.multiplayer_rooms'::regclass
+      and conname = 'chk_multiplayer_rooms_sentiment'
+  ) then
+    alter table public.multiplayer_rooms
+      add constraint chk_multiplayer_rooms_sentiment
+      check (
+        market_sentiment is null
+        or market_sentiment in ('tech_wave', 'capital_boom', 'macro_caution')
+      );
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.startup_runs'::regclass
+      and conname = 'chk_startup_runs_challenge_date'
+  ) then
+    alter table public.startup_runs
+      add constraint chk_startup_runs_challenge_date
+      check (
+        challenge_date is null
+        or challenge_date ~ '^\d{4}-\d{2}-\d{2}$'
+      );
+  end if;
+end $$;
+
+create index if not exists idx_startup_runs_daily_leaderboard
+  on public.startup_runs (challenge_date, final_valuation desc, created_at desc)
+  where challenge_date is not null;
+
+create unique index if not exists idx_startup_runs_daily_user_unique
+  on public.startup_runs (user_id, challenge_date)
+  where user_id is not null and challenge_date is not null;

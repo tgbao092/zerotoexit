@@ -1,6 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   BookOpen,
+  Calendar,
+  Clock,
   Cloud,
   HardDrive,
   History,
@@ -15,7 +17,12 @@ import {
   User,
   Users,
 } from 'lucide-react';
-import { INDUSTRIES } from '../engine/constants';
+import { INDUSTRIES, MARKET_SENTIMENT_CONFIG } from '../engine/constants';
+import {
+  formatCountdown,
+  getDailyChallengeConfig,
+  getMsUntilNextUtcMidnight,
+} from '../engine/daily';
 import { formatCurrency } from '../engine/simulation';
 import {
   signInWithEmail,
@@ -33,6 +40,7 @@ interface StartHubScreenProps {
   onResumeSavedRun: () => void;
   onDiscardSavedRun: () => void;
   onStartNewGame: () => void;
+  onStartDailyChallenge: () => void;
   onOpenMultiplayer: () => void;
   onOpenLeaderboard: () => void;
   onOpenHistory: () => void;
@@ -47,6 +55,7 @@ export function StartHubScreen({
   onResumeSavedRun,
   onDiscardSavedRun,
   onStartNewGame,
+  onStartDailyChallenge,
   onOpenMultiplayer,
   onOpenLeaderboard,
   onOpenHistory,
@@ -60,6 +69,20 @@ export function StartHubScreen({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [countdownMs, setCountdownMs] = useState(() =>
+    getMsUntilNextUtcMidnight(),
+  );
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCountdownMs(getMsUntilNextUtcMidnight());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const daily = getDailyChallengeConfig();
+  const dailyIndustry = INDUSTRIES[daily.industry] ?? INDUSTRIES.saas_ai;
+  const dailySentiment = MARKET_SENTIMENT_CONFIG[daily.marketSentiment];
 
   const handleAuthSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -505,6 +528,45 @@ export function StartHubScreen({
               >
                 <Users className="h-4 w-4" aria-hidden="true" />
                 <span>Phòng nhiều người (Realtime)</span>
+              </button>
+            </div>
+          </section>
+
+          <section
+            aria-label="Thử thách Hôm nay (Daily Challenge)"
+            className="rounded-xl border border-amber-500/45 bg-gradient-to-br from-amber-500/10 via-slate-900/90 to-slate-900 p-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-1.5 rounded border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-300">
+                <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Thử thách Hôm nay · {daily.challengeDate} (UTC)</span>
+              </div>
+              <span className="inline-flex items-center gap-1 font-mono text-xs text-slate-300">
+                <Clock className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+                <span>Làm mới sau: {formatCountdown(countdownMs)}</span>
+              </span>
+            </div>
+
+            <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-base font-semibold text-zinc-50">
+                  Daily Challenge — Đua bảng xếp hạng ngày
+                </h2>
+                <p className="mt-1 text-xs text-slate-300">
+                  Ngành hôm nay:{' '}
+                  <strong className="text-emerald-300">{dailyIndustry.name}</strong>{' '}
+                  · Tâm lý:{' '}
+                  <strong className="text-cyan-300">{dailySentiment.shortLabel}</strong>
+                  . Mọi người chơi cùng 1 seed công bằng.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onStartDailyChallenge}
+                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-amber-400/70 bg-amber-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-amber-400"
+              >
+                <Trophy className="h-4 w-4" aria-hidden="true" />
+                <span>Chơi Daily Challenge</span>
               </button>
             </div>
           </section>

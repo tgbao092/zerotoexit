@@ -1,4 +1,5 @@
 import { LogOut, Radio, Trophy } from 'lucide-react';
+import { getMultiplayerRoomSeed } from '../engine/rng';
 import { formatCurrency } from '../engine/simulation';
 import type { MultiplayerPlayer, MultiplayerRoom } from '../engine/types';
 import { sortRoomPlayers } from '../services/multiplayer';
@@ -71,6 +72,9 @@ export function LiveRoomPanel({
           <span className="inline-flex items-center gap-1.5 rounded border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 font-mono text-xs font-semibold text-sky-300">
             <Radio className="h-3 w-3 animate-pulse" aria-hidden="true" />
             Phòng {room.room_code}
+          </span>
+          <span className="rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-medium text-cyan-300">
+            Seed: {(room.seed || getMultiplayerRoomSeed(room.room_code)).slice(0, 12)}
           </span>
           <span className="text-xs font-semibold text-zinc-100">
             {isFinished

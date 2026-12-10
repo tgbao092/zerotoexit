@@ -9,8 +9,10 @@ import {
   X,
 } from 'lucide-react';
 import { INDUSTRY_LIST } from '../engine/constants';
+import { getMultiplayerRoomSeed } from '../engine/rng';
 import type {
   IndustryId,
+  MarketSentimentId,
   MultiplayerPlayer,
   MultiplayerRoom,
 } from '../engine/types';
@@ -29,6 +31,7 @@ interface MultiplayerModalProps {
   userId: string | null;
   defaultFounderName?: string;
   initialProfile: RunProfile | null;
+  marketSentiment?: MarketSentimentId | null;
   room: MultiplayerRoom | null;
   players: MultiplayerPlayer[];
   onRoomJoined: (
@@ -45,6 +48,7 @@ export function MultiplayerModal({
   userId,
   defaultFounderName,
   initialProfile,
+  marketSentiment = null,
   room,
   players,
   onRoomJoined,
@@ -98,7 +102,7 @@ export function MultiplayerModal({
     setBusy(true);
     const res =
       tab === 'create'
-        ? await createRoom(playerId, userId, profile)
+        ? await createRoom(playerId, userId, profile, marketSentiment)
         : await joinRoom(roomCodeInput, playerId, userId, profile);
     setBusy(false);
 
@@ -180,8 +184,13 @@ export function MultiplayerModal({
                 <div className="text-[11px] uppercase tracking-wider text-slate-400">
                   Mã phòng
                 </div>
-                <div className="mt-0.5 font-mono text-2xl font-bold tracking-widest text-emerald-400">
-                  {room.room_code}
+                <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-2xl font-bold tracking-widest text-emerald-400">
+                    {room.room_code}
+                  </span>
+                  <span className="rounded border border-cyan-500/35 bg-cyan-500/10 px-2 py-0.5 font-mono text-[11px] font-medium text-cyan-300">
+                    Seed: {(room.seed || getMultiplayerRoomSeed(room.room_code)).slice(0, 12)}
+                  </span>
                 </div>
               </div>
               <button

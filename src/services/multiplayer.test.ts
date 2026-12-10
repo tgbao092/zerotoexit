@@ -243,7 +243,14 @@ describe('Multiplayer service (Phase 3 Realtime)', () => {
     const res = await createRoom('host-1', null, sampleProfile);
     expect(res).toEqual({
       ok: true,
-      data: { room: createdRoom, players: [hostPlayer] },
+      data: {
+        room: {
+          ...createdRoom,
+          seed: 'ROOM-XYZ123',
+          market_sentiment: null,
+        },
+        players: [hostPlayer],
+      },
     });
   });
 

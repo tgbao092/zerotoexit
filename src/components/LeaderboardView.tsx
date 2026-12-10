@@ -5,6 +5,8 @@ import {
   RefreshCw,
   Trophy,
 } from 'lucide-react';
+import { INDUSTRIES } from '../engine/constants';
+import { getDailyChallengeConfig, getUtcDateString } from '../engine/daily';
 import { formatCurrency } from '../engine/simulation';
 import type { GameMode } from '../engine/types';
 import {
@@ -41,21 +43,28 @@ const STATUS_META: Record<
 
 export function LeaderboardView() {
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
-  const [modeFilter, setModeFilter] = useState<'all' | GameMode>('all');
+  const [modeFilter, setModeFilter] = useState<'all' | 'daily' | GameMode>('all');
   const [status, setStatus] = useState<
     'loading' | 'ready' | 'not_configured' | 'error'
   >('loading');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const requestIdRef = useRef(0);
 
+  const todayUtc = getUtcDateString();
+  const dailyConfig = getDailyChallengeConfig(todayUtc);
+  const dailyIndustryName = INDUSTRIES[dailyConfig.industry]?.name ?? 'SaaS / AI';
+
   const loadData = useCallback(async () => {
     const requestId = ++requestIdRef.current;
     setStatus('loading');
     setErrorMessage(null);
-    const result = await fetchLeaderboard(
-      20,
-      modeFilter === 'all' ? undefined : modeFilter,
-    );
+    const result =
+      modeFilter === 'daily'
+        ? await fetchLeaderboard(20, undefined, todayUtc)
+        : await fetchLeaderboard(
+            20,
+            modeFilter === 'all' ? undefined : modeFilter,
+          );
     if (requestId !== requestIdRef.current) return;
 
     if (result.ok) {
@@ -67,7 +76,7 @@ export function LeaderboardView() {
       setErrorMessage(result.message ?? 'Không thể tải dữ liệu.');
       setStatus('error');
     }
-  }, [modeFilter]);
+  }, [modeFilter, todayUtc]);
 
   useEffect(() => {
     void loadData();
@@ -85,10 +94,14 @@ export function LeaderboardView() {
           </div>
           <div>
             <h2 className="text-base font-semibold text-zinc-100">
-              Top Startup định giá cao nhất
+              {modeFilter === 'daily'
+                ? `Bảng xếp hạng Hôm nay (${todayUtc})`
+                : 'Top Startup định giá cao nhất'}
             </h2>
             <p className="text-xs text-zinc-400">
-              Dữ liệu đồng bộ trực tiếp từ Supabase (<code>startup_runs</code>)
+              {modeFilter === 'daily'
+                ? `Thử thách Daily · Ngành ${dailyIndustryName} · Seed chung toàn cầu`
+                : 'Dữ liệu đồng bộ trực tiếp từ Supabase (startup_runs)'}
             </p>
           </div>
         </div>
@@ -102,6 +115,7 @@ export function LeaderboardView() {
             {(
               [
                 { id: 'all', label: 'Tất cả' },
+                { id: 'daily', label: 'Hôm nay (Daily)' },
                 { id: 'standard', label: 'Chuẩn 16Q' },
                 { id: 'endless', label: 'Vô tận' },
               ] as const

@@ -12,6 +12,12 @@ import {
   MARKET_EVENTS,
   pickMarketEvent,
 } from './events';
+import { getDailyChallengeConfig } from './daily';
+import {
+  createSeededRng,
+  getMultiplayerRoomSeed,
+  mulberry32,
+} from './rng';
 import {
   acquireCompetitor,
   calculateRunwayMonths,
@@ -29,6 +35,7 @@ import {
   hireExecutive,
   isEligibleForIpo,
   normalizeGameState,
+  replayGameRun,
   resolveQuarterEvent,
   retainExecutive,
   submitQuarterActions,
@@ -902,5 +909,88 @@ describe('Economy Rebalance Invariants (tune/economy-balance)', () => {
     expect(growthWin).toBeLessThan(70);
     expect(productWin).toBeLessThan(70);
     expect(leanWin).toBeLessThan(70);
+  });
+});
+
+describe('Daily Challenge, Seeded PRNG & Deterministic Replay', () => {
+  it('generates distinct dailySeed values for different UTC dates and deterministic mulberry32 sequences', () => {
+    const day1 = getDailyChallengeConfig('2026-12-10');
+    const day2 = getDailyChallengeConfig('2026-12-11');
+    expect(day1.seed).toBe('daily-2026-12-10');
+    expect(day2.seed).toBe('daily-2026-12-11');
+    expect(day1.numericSeed).not.toBe(day2.numericSeed);
+
+    const a = mulberry32(day1.numericSeed);
+    const b = mulberry32(day1.numericSeed);
+    expect([a(), a(), a()]).toEqual([b(), b(), b()]);
+
+    const r1 = createSeededRng(day1.seed, 3);
+    const r2 = createSeededRng(day1.seed, 3);
+    expect([r1(), r1()]).toEqual([r2(), r2()]);
+    expect(getMultiplayerRoomSeed(' ab12cd ')).toBe('ROOM-AB12CD');
+  });
+
+  it('produces identical metrics across two runs using the same dailySeed and decision sequence', () => {
+    const daily = getDailyChallengeConfig('2026-12-10');
+
+    const runWithSameDecisions = () => {
+      let state = createInitialState(daily.industry, 'standard', {
+        seed: daily.seed,
+        marketSentiment: daily.marketSentiment,
+        challengeDate: daily.challengeDate,
+      });
+
+      for (let q = 0; q < 6 && state.phase !== 'gameover'; q += 1) {
+        const avail = getAvailableActions(state)
+          .filter((a) => a.available)
+          .map((a) => a.definition.id);
+        const wildcard = state.quarterlyWildcardActions[0];
+        const second = avail.includes(wildcard) ? wildcard : avail[1];
+        const first = avail[0] === second ? avail[2] : avail[0];
+
+        state = submitQuarterActions(state, [first, second]);
+        const choiceId = state.activeEvent!.choices[0].id;
+        state = resolveQuarterEvent(state, choiceId);
+      }
+      return state;
+    };
+
+    const runA = runWithSameDecisions();
+    const runB = runWithSameDecisions();
+
+    expect(runA.cash).toBe(runB.cash);
+    expect(runA.revenue).toBe(runB.revenue);
+    expect(runA.valuation).toBe(runB.valuation);
+    expect(runA.users).toBe(runB.users);
+    expect(runA.productScore).toBe(runB.productScore);
+    expect(runA.morale).toBe(runB.morale);
+    expect(runA.history).toEqual(runB.history);
+
+    const serverReplayed = replayGameRun({
+      industry: daily.industry,
+      gameMode: 'standard',
+      seed: daily.seed,
+      marketSentiment: daily.marketSentiment,
+      challengeDate: daily.challengeDate,
+      commands: runA.replayLog,
+    });
+    expect(serverReplayed.history).toEqual(runA.history);
+  });
+
+  it('backfills seed, initialGameMode, challengeDate, and replayLog for legacy saves', () => {
+    const fresh = createInitialState('fintech');
+    const legacy = { ...fresh } as unknown as Record<string, unknown>;
+    delete legacy.seed;
+    delete legacy.initialGameMode;
+    delete legacy.initialMarketSentiment;
+    delete legacy.challengeDate;
+    delete legacy.rngStep;
+    delete legacy.replayLog;
+
+    const normalized = normalizeGameState(legacy as unknown as GameState);
+    expect(normalized.seed).toBe('LEGACY-SEED');
+    expect(normalized.initialGameMode).toBe('standard');
+    expect(normalized.challengeDate).toBeNull();
+    expect(normalized.replayLog).toEqual([]);
   });
 });

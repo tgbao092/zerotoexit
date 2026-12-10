@@ -286,3 +286,24 @@ create table if not exists public.saved_runs (
   updated_at timestamptz not null default now(),
   unique (user_id)
 );
+
+-- ============================================================================
+-- Seeded Multiplayer Rooms & Daily Challenge Support
+-- ============================================================================
+
+alter table public.multiplayer_rooms
+  add column if not exists seed text;
+
+alter table public.multiplayer_rooms
+  add column if not exists market_sentiment text;
+
+alter table public.startup_runs
+  add column if not exists challenge_date text;
+
+create index if not exists idx_startup_runs_daily_leaderboard
+  on public.startup_runs (challenge_date, final_valuation desc, created_at desc)
+  where challenge_date is not null;
+
+create unique index if not exists idx_startup_runs_daily_user_unique
+  on public.startup_runs (user_id, challenge_date)
+  where user_id is not null and challenge_date is not null;

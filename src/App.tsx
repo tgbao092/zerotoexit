@@ -19,6 +19,8 @@ import { RunSetupModal } from './components/RunSetupModal';
 import { StartHubScreen } from './components/StartHubScreen';
 import { getAvailableActions } from './engine/actions';
 import { INDUSTRIES } from './engine/constants';
+import { getDailyChallengeConfig } from './engine/daily';
+import { getMultiplayerRoomSeed } from './engine/rng';
 import {
   acquireCompetitor,
   calculateRunwayMonths,
@@ -148,18 +150,31 @@ export default function App() {
     };
   }, [authUser?.id, screenMode]);
 
-  // Sync live news sentiment into active game state
+  // Sync live news sentiment only while in hub (locked once a run starts for deterministic replay)
   useEffect(() => {
+    if (screenMode !== 'hub') return;
     setGame((prev) =>
       prev.marketSentiment === liveSentiment
         ? prev
-        : { ...prev, marketSentiment: liveSentiment },
+        : {
+            ...prev,
+            marketSentiment: liveSentiment,
+            initialMarketSentiment: liveSentiment,
+          },
     );
-  }, [liveSentiment]);
+  }, [liveSentiment, screenMode]);
 
-  // Dual auto-save whenever active single-player game state changes
+  // Dual auto-save whenever active single-player game state changes (skip Daily Challenge)
   useEffect(() => {
-    if (screenMode !== 'game' || !runProfile || showSetupModal || mpRoom) return;
+    if (
+      screenMode !== 'game' ||
+      !runProfile ||
+      showSetupModal ||
+      mpRoom ||
+      game.challengeDate
+    ) {
+      return;
+    }
     if (game.phase === 'gameover') return;
     void saveProgress(
       authUser?.id ?? null,
@@ -169,31 +184,66 @@ export default function App() {
     );
   }, [authUser?.id, game, mpRoom, runProfile, screenMode, showSetupModal]);
 
-  const startFreshGame = useCallback((profile: RunProfile) => {
-    runSessionIdRef.current += 1;
-    setRunProfile(profile);
-    setShowSetupModal(false);
-    setShowIpoModal(false);
-    setScreenMode('game');
-    setGame({
-      ...createInitialState(profile.industry, profile.gameMode ?? 'standard'),
-      marketSentiment: liveSentimentRef.current,
+  const startFreshGame = useCallback(
+    (
+      profile: RunProfile,
+      options?: {
+        seed?: string;
+        marketSentiment?: MarketSentimentId | null;
+        challengeDate?: string | null;
+      },
+    ) => {
+      runSessionIdRef.current += 1;
+      setRunProfile(profile);
+      setShowSetupModal(false);
+      setShowIpoModal(false);
+      setScreenMode('game');
+      setGame(
+        createInitialState(profile.industry, profile.gameMode ?? 'standard', {
+          seed: options?.seed,
+          marketSentiment:
+            options?.marketSentiment !== undefined
+              ? options.marketSentiment
+              : liveSentimentRef.current,
+          challengeDate: options?.challengeDate ?? profile.challengeDate ?? null,
+        }),
+      );
+      setSelectedActions([]);
+      setActiveView('dashboard');
+      setMobileSection('overview');
+      setSyncStatus('idle');
+      setSyncError(null);
+      decisionTimesRef.current = {};
+      hasSavedRunRef.current = false;
+      quarterStartRef.current = Date.now();
+    },
+    [],
+  );
+
+  const handleStartDailyChallenge = useCallback(() => {
+    const daily = getDailyChallengeConfig();
+    const dailyProfile: RunProfile = {
+      founderName: authUser?.displayName || 'Founder',
+      companyName: `Daily ${daily.challengeDate}`,
+      industry: daily.industry,
+      gameMode: 'standard',
+      challengeDate: daily.challengeDate,
+    };
+    startFreshGame(dailyProfile, {
+      seed: daily.seed,
+      marketSentiment: daily.marketSentiment,
+      challengeDate: daily.challengeDate,
     });
-    setSelectedActions([]);
-    setActiveView('dashboard');
-    setMobileSection('overview');
-    setSyncStatus('idle');
-    setSyncError(null);
-    decisionTimesRef.current = {};
-    hasSavedRunRef.current = false;
-    quarterStartRef.current = Date.now();
-  }, []);
+  }, [authUser?.displayName, startFreshGame]);
 
   const handleResumeSavedRun = () => {
     if (!savedRun) return;
     runSessionIdRef.current += 1;
     setRunProfile(savedRun.profile);
-    setGame({ ...savedRun.game, marketSentiment: liveSentiment });
+    setGame({
+      ...savedRun.game,
+      marketSentiment: savedRun.game.marketSentiment ?? liveSentiment,
+    });
     decisionTimesRef.current = { ...savedRun.decisionTimesMs };
     hasSavedRunRef.current = false;
     setSelectedActions([]);
@@ -210,7 +260,12 @@ export default function App() {
   };
 
   const handleSaveAndExitToHub = async () => {
-    if (runProfile && game.phase !== 'gameover' && !mpRoom) {
+    if (
+      runProfile &&
+      game.phase !== 'gameover' &&
+      !mpRoom &&
+      !game.challengeDate
+    ) {
       await saveProgress(
         authUser?.id ?? null,
         runProfile,
@@ -232,7 +287,10 @@ export default function App() {
           setShowMultiplayerModal(false);
           setShowSetupModal(false);
           if (runProfileRef.current) {
-            startFreshGame(runProfileRef.current);
+            startFreshGame(runProfileRef.current, {
+              seed: updated.seed || getMultiplayerRoomSeed(updated.room_code),
+              marketSentiment: updated.market_sentiment ?? null,
+            });
           }
         }
       },
@@ -286,8 +344,10 @@ export default function App() {
       !hasSavedRunRef.current
     ) {
       hasSavedRunRef.current = true;
-      setSavedRun(null);
-      void clearSavedProgress(authUser?.id ?? null);
+      if (!game.challengeDate) {
+        setSavedRun(null);
+        void clearSavedProgress(authUser?.id ?? null);
+      }
       void persistRun(
         runProfile,
         game,
@@ -399,7 +459,9 @@ export default function App() {
   const handleExecuteIpo = (strategy: IpoStrategy, continueEndless: boolean) => {
     const companyName = runProfile?.companyName ?? 'NovaFlow AI';
     const allowEndless =
-      continueEndless && !(mpRoom && mpRoom.status === 'playing');
+      continueEndless &&
+      !(mpRoom && mpRoom.status === 'playing') &&
+      !game.challengeDate;
     const nextState = executeActiveIpo(
       game,
       strategy,
@@ -549,6 +611,7 @@ export default function App() {
                 onResumeSavedRun={handleResumeSavedRun}
                 onDiscardSavedRun={handleDiscardSavedRun}
                 onStartNewGame={() => setShowSetupModal(true)}
+                onStartDailyChallenge={handleStartDailyChallenge}
                 onOpenMultiplayer={() => setShowMultiplayerModal(true)}
                 onOpenLeaderboard={() => setActiveView('leaderboard')}
                 onOpenHistory={() => setActiveView('history')}
@@ -741,6 +804,7 @@ export default function App() {
           userId={authUser?.id ?? null}
           defaultFounderName={authUser?.displayName}
           initialProfile={runProfile}
+          marketSentiment={liveSentiment}
           room={mpRoom}
           players={mpPlayers}
           onRoomJoined={handleRoomJoined}

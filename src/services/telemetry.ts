@@ -16,6 +16,7 @@ export interface RunProfile {
   companyName: string;
   industry: IndustryId;
   gameMode?: GameMode;
+  challengeDate?: string | null;
 }
 
 export interface StartupRunInsert {
@@ -24,6 +25,7 @@ export interface StartupRunInsert {
   company_name: string;
   industry: string;
   game_mode: GameMode;
+  challenge_date?: string | null;
   quarters_survived: number;
   ending_status: EndingStatus;
   final_valuation: number;
@@ -55,6 +57,7 @@ export interface LeaderboardEntry {
   company_name: string;
   industry: string;
   game_mode?: GameMode;
+  challenge_date?: string | null;
   quarters_survived: number;
   ending_status: EndingStatus;
   final_valuation: number;
@@ -130,12 +133,15 @@ export function buildRunPayload(
     INDUSTRIES[profile.industry]?.name ??
     'SaaS / AI';
 
+  const challengeDate = game.challengeDate ?? profile.challengeDate ?? null;
+
   return {
     user_id: userId,
     founder_name: sanitizeText(profile.founderName, 80, 'Founder'),
     company_name: sanitizeText(profile.companyName, 80, 'Zero-to-Exit Startup'),
     industry: sanitizeText(industryName, 50, 'SaaS / AI'),
     game_mode: game.gameMode ?? profile.gameMode ?? 'standard',
+    ...(challengeDate ? { challenge_date: challengeDate } : {}),
     quarters_survived: Math.max(1, Math.min(1000, game.endgame.quartersSurvived)),
     ending_status: mapEndingStatus(game.endgame),
     final_valuation: Math.max(
@@ -206,6 +212,57 @@ export async function saveCompletedRun(
   }
 
   try {
+    // Prefer server-side replay verification (/api/submit-run) when replayLog is available
+    if (
+      Array.isArray(game.replayLog) &&
+      game.replayLog.length > 0 &&
+      typeof fetch === 'function'
+    ) {
+      try {
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+        };
+        if (supabase.auth?.getSession) {
+          const { data: sessionData } = await supabase.auth.getSession();
+          const accessToken = sessionData?.session?.access_token;
+          if (accessToken) {
+            headers.Authorization = `Bearer ${accessToken}`;
+          }
+        }
+        const res = await fetch('/api/submit-run', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            profile,
+            seed: game.seed,
+            initialGameMode:
+              game.initialGameMode ?? profile.gameMode ?? 'standard',
+            initialMarketSentiment: game.initialMarketSentiment,
+            challengeDate: game.challengeDate ?? profile.challengeDate ?? null,
+            commands: game.replayLog,
+            decisionTimesMs,
+          }),
+        });
+        if (res.ok) {
+          const json = (await res.json()) as { ok?: boolean; runId?: string };
+          if (json.ok && typeof json.runId === 'string' && json.runId) {
+            return { ok: true, runId: json.runId };
+          }
+        } else if (res.status === 400) {
+          const errJson = (await res.json().catch(() => ({}))) as {
+            error?: string;
+          };
+          return {
+            ok: false,
+            reason: 'error',
+            message: errJson.error ?? 'Xác thực ván chơi trên server thất bại.',
+          };
+        }
+      } catch {
+        // Fallback to direct RPC when /api/submit-run is unavailable locally
+      }
+    }
+
     const runPayload = buildRunPayload(profile, game, userId);
     const logPayloads = buildQuarterlyLogPayloads(
       'pending-tx',
@@ -241,6 +298,7 @@ export async function saveCompletedRun(
 export async function fetchLeaderboard(
   limit = 20,
   gameMode?: GameMode,
+  challengeDate?: string,
 ): Promise<FetchLeaderboardResult> {
   if (!isSupabaseConfigured || !supabase) {
     return { ok: false, reason: 'not_configured', data: [] };
@@ -254,11 +312,14 @@ export async function fetchLeaderboard(
     let query = supabase
       .from('startup_runs')
       .select(
-        'id, user_id, founder_name, company_name, industry, game_mode, quarters_survived, ending_status, final_valuation, founder_equity_pct, created_at',
+        'id, user_id, founder_name, company_name, industry, game_mode, challenge_date, quarters_survived, ending_status, final_valuation, founder_equity_pct, created_at',
       );
 
     if (gameMode) {
       query = query.eq('game_mode', gameMode);
+    }
+    if (challengeDate) {
+      query = query.eq('challenge_date', challengeDate);
     }
 
     const { data, error } = await query

@@ -28,6 +28,7 @@ export {
   computeMarketSaturation,
 };
 import { pickMarketEvent } from './events';
+import { createSeededRng, generateRunSeed } from './rng';
 import type {
   ActionId,
   Competitor,
@@ -43,6 +44,7 @@ import type {
   MacroCycle,
   MarketSentimentId,
   QuarterSnapshot,
+  ReplayCommand,
 } from './types';
 
 function clamp(value: number, min: number, max: number): number {
@@ -109,8 +111,23 @@ export function normalizeGameState(state: GameState): GameState {
       ? state.quarterlyWildcardActions
       : pickQuarterlyWildcards(state.industry);
 
+  const seed =
+    typeof state.seed === 'string' && state.seed.trim()
+      ? state.seed.trim()
+      : 'LEGACY-SEED';
+
   return {
     ...state,
+    seed,
+    initialGameMode: state.initialGameMode ?? state.gameMode,
+    initialMarketSentiment:
+      state.initialMarketSentiment ?? state.marketSentiment ?? null,
+    challengeDate: state.challengeDate ?? null,
+    rngStep:
+      typeof state.rngStep === 'number' && Number.isFinite(state.rngStep)
+        ? state.rngStep
+        : Math.max(0, state.quarter * 10),
+    replayLog: Array.isArray(state.replayLog) ? state.replayLog : [],
     executives,
     executivePool,
     marketSentiment: state.marketSentiment ?? null,
@@ -234,8 +251,16 @@ export function isEligibleForIpo(state: GameState): boolean {
 export function createInitialState(
   industry: IndustryId = 'saas_ai',
   gameMode: GameMode = 'standard',
+  options?: {
+    seed?: string;
+    marketSentiment?: MarketSentimentId | null;
+    challengeDate?: string | null;
+  },
 ): GameState {
   const config = INDUSTRIES[industry] ?? INDUSTRIES.saas_ai;
+  const seed = options?.seed?.trim() || generateRunSeed();
+  const initialMarketSentiment = options?.marketSentiment ?? null;
+  const challengeDate = options?.challengeDate ?? null;
   const macroCycle = getMacroCycleForQuarter(1, gameMode);
   const macroCfg = MACRO_CYCLE_CONFIG[macroCycle];
 
@@ -287,7 +312,13 @@ export function createInitialState(
   return {
     industry: config.id,
     gameMode,
+    initialGameMode: gameMode,
     macroCycle,
+    seed,
+    initialMarketSentiment,
+    challengeDate,
+    rngStep: 0,
+    replayLog: [],
     quarter: 1,
     maxQuarters: gameMode === 'endless' ? MAX_ENDLESS_QUARTERS : MAX_QUARTERS,
     phase: 'planning',
@@ -306,8 +337,12 @@ export function createInitialState(
     competitors,
     executives: [],
     executivePool: createInitialExecutivePool(),
-    marketSentiment: null,
-    quarterlyWildcardActions: pickQuarterlyWildcards(config.id),
+    marketSentiment: initialMarketSentiment,
+    quarterlyWildcardActions: pickQuarterlyWildcards(
+      config.id,
+      3,
+      createSeededRng(seed, 'init_wildcards'),
+    ),
     predatoryPricingQuarters: 0,
     hasIpoed: false,
     ipoTicker: null,
@@ -394,6 +429,10 @@ export function acquireCompetitor(
     valuation: newValuation,
     valuationMultiplierBonus: newBonus,
     competitors: updatedCompetitors,
+    replayLog: [
+      ...state.replayLog,
+      { type: 'acquire_competitor', competitorId },
+    ],
   };
 }
 
@@ -418,6 +457,10 @@ export function hireExecutive(state: GameState, executiveId: string): GameState 
     cash: normalized.cash - candidate.signingBonus,
     executives: [...normalized.executives, { ...candidate }],
     executivePool: normalized.executivePool.filter((e) => e.id !== executiveId),
+    replayLog: [
+      ...normalized.replayLog,
+      { type: 'hire_executive', executiveId },
+    ],
   };
 }
 
@@ -453,6 +496,10 @@ export function retainExecutive(
         ? { ...e, loyalty: clamp(e.loyalty + 20, 0, 100) }
         : e,
     ),
+    replayLog: [
+      ...normalized.replayLog,
+      { type: 'retain_executive', executiveId },
+    ],
   };
 }
 
@@ -478,6 +525,10 @@ export function fireExecutive(state: GameState, executiveId: string): GameState 
     executivePool: [
       ...normalized.executivePool,
       { ...exec, loyalty: 70 },
+    ],
+    replayLog: [
+      ...normalized.replayLog,
+      { type: 'fire_executive', executiveId },
     ],
   };
 }
@@ -543,7 +594,9 @@ export function executeActiveIpo(
     MAX_VALUATION,
   );
 
-  if (!continueEndless) {
+  const allowEndless = continueEndless && !normalized.challengeDate;
+
+  if (!allowEndless) {
     const founderPayout = Math.round(newValuation * (newEquity / 100));
     const revenueGrowthMultiple = Number(
       (normalized.revenue / Math.max(1, initialRevenue)).toFixed(1),
@@ -557,6 +610,10 @@ export function executeActiveIpo(
       valuationMultiplierBonus: newBonus,
       hasIpoed: true,
       ipoTicker: ticker,
+      replayLog: [
+        ...normalized.replayLog,
+        { type: 'execute_ipo', strategy, continueEndless, companyName },
+      ],
       endgame: {
         victory: true,
         exitTier: 'ipo',
@@ -589,13 +646,17 @@ export function executeActiveIpo(
     valuationMultiplierBonus: newBonus,
     hasIpoed: true,
     ipoTicker: ticker,
+    replayLog: [
+      ...normalized.replayLog,
+      { type: 'execute_ipo', strategy, continueEndless, companyName },
+    ],
   };
 }
 
 export function submitQuarterActions(
   state: GameState,
   actionIds: [ActionId, ActionId],
-  rng: () => number = Math.random,
+  customRng?: () => number,
 ): GameState {
   const normalized = normalizeGameState(state);
   if (normalized.phase !== 'planning') {
@@ -613,6 +674,7 @@ export function submitQuarterActions(
     }
   }
 
+  const rng = customRng ?? createSeededRng(normalized.seed, normalized.rngStep);
   const industryConfig = INDUSTRIES[normalized.industry] ?? INDUSTRIES.saas_ai;
   const { event, nextSeenIds } = pickMarketEvent(
     normalized.seenEventIds,
@@ -631,6 +693,7 @@ export function submitQuarterActions(
   return {
     ...normalized,
     phase: 'event',
+    rngStep: normalized.rngStep + 1,
     activeEvent: event,
     pendingActions: actionIds,
     seenEventIds: nextSeenIds,
@@ -734,12 +797,13 @@ function advanceCompetitors(
 export function resolveQuarterEvent(
   rawState: GameState,
   choiceId: string,
-  rng: () => number = Math.random,
+  customRng?: () => number,
 ): GameState {
   const state = normalizeGameState(rawState);
   if (state.phase !== 'event' || !state.activeEvent || !state.pendingActions) {
     throw new Error('Không có sự kiện thị trường đang chờ xử lý.');
   }
+  const rng = customRng ?? createSeededRng(state.seed, state.rngStep);
 
   const choice = state.activeEvent.choices.find((c) => c.id === choiceId);
   if (!choice) {
@@ -1337,6 +1401,15 @@ export function resolveQuarterEvent(
     quarter: nextQuarter,
     macroCycle: nextMacroCycle,
     phase: nextPhase,
+    rngStep: state.rngStep + 1,
+    replayLog: [
+      ...state.replayLog,
+      {
+        type: 'quarter_turn',
+        actions: [...state.pendingActions] as [ActionId, ActionId],
+        eventChoiceId: choiceId,
+      },
+    ],
     cash: newCash,
     revenue: quarterRevenue,
     baseBurnRate,
@@ -1360,6 +1433,56 @@ export function resolveQuarterEvent(
     lastQuarterDelta: delta,
     endgame,
   };
+}
+
+export function replayGameRun(params: {
+  industry: IndustryId;
+  gameMode: GameMode;
+  seed: string;
+  marketSentiment: MarketSentimentId | null;
+  challengeDate?: string | null;
+  commands: ReplayCommand[];
+}): GameState {
+  let state = createInitialState(params.industry, params.gameMode, {
+    seed: params.seed,
+    marketSentiment: params.marketSentiment,
+    challengeDate: params.challengeDate ?? null,
+  });
+
+  for (const cmd of params.commands) {
+    if (state.phase === 'gameover') {
+      throw new Error('Chuỗi lệnh vượt quá thời điểm kết thúc ván chơi.');
+    }
+
+    switch (cmd.type) {
+      case 'hire_executive':
+        state = hireExecutive(state, cmd.executiveId);
+        break;
+      case 'retain_executive':
+        state = retainExecutive(state, cmd.executiveId);
+        break;
+      case 'fire_executive':
+        state = fireExecutive(state, cmd.executiveId);
+        break;
+      case 'acquire_competitor':
+        state = acquireCompetitor(state, cmd.competitorId);
+        break;
+      case 'execute_ipo':
+        state = executeActiveIpo(
+          state,
+          cmd.strategy,
+          cmd.continueEndless,
+          cmd.companyName,
+        );
+        break;
+      case 'quarter_turn':
+        state = submitQuarterActions(state, cmd.actions);
+        state = resolveQuarterEvent(state, cmd.eventChoiceId);
+        break;
+    }
+  }
+
+  return state;
 }
 
 export function formatCurrency(value: number): string {

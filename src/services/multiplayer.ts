@@ -1,7 +1,9 @@
 import { INDUSTRIES, MAX_QUARTERS, MAX_VALUATION } from '../engine/constants';
+import { generateRunSeed, getMultiplayerRoomSeed } from '../engine/rng';
 import { createInitialState } from '../engine/simulation';
 import type {
   GameState,
+  MarketSentimentId,
   MultiplayerPlayer,
   MultiplayerRoom,
 } from '../engine/types';
@@ -110,6 +112,7 @@ export async function createRoom(
   playerId: string,
   userId: string | null,
   profile: RunProfile,
+  marketSentiment: MarketSentimentId | null = null,
 ): Promise<
   RoomActionResult<{ room: MultiplayerRoom; players: MultiplayerPlayer[] }>
 > {
@@ -125,6 +128,7 @@ export async function createRoom(
   const companyName = sanitizeText(profile.companyName, 80, 'Startup');
   const industryConfig = INDUSTRIES[profile.industry] ?? INDUSTRIES.saas_ai;
   const initial = createInitialState(industryConfig.id);
+  const roomSeed = generateRunSeed();
 
   try {
     let createdRoom: MultiplayerRoom | null = null;
@@ -132,20 +136,47 @@ export async function createRoom(
 
     for (let attempt = 0; attempt < 3; attempt++) {
       const code = generateRoomCode();
-      const { data, error } = await supabase
+      const baseInsert = {
+        room_code: code,
+        host_player_id: playerId,
+        host_name: hostName,
+        status: 'lobby' as const,
+        max_quarters: MAX_QUARTERS,
+      };
+      let { data, error } = await supabase
         .from('multiplayer_rooms')
         .insert({
-          room_code: code,
-          host_player_id: playerId,
-          host_name: hostName,
-          status: 'lobby',
-          max_quarters: MAX_QUARTERS,
+          ...baseInsert,
+          seed: roomSeed,
+          market_sentiment: marketSentiment,
         })
         .select('*')
         .single();
 
+      // Fallback for unmigrated databases without seed/market_sentiment columns
+      if (
+        error &&
+        (error.code === '42703' ||
+          error.code === 'PGRST204' ||
+          error.message?.includes('seed') ||
+          error.message?.includes('market_sentiment'))
+      ) {
+        const fallbackRes = await supabase
+          .from('multiplayer_rooms')
+          .insert(baseInsert)
+          .select('*')
+          .single();
+        data = fallbackRes.data;
+        error = fallbackRes.error;
+      }
+
       if (!error && data) {
-        createdRoom = data as MultiplayerRoom;
+        const row = data as MultiplayerRoom;
+        createdRoom = {
+          ...row,
+          seed: row.seed || getMultiplayerRoomSeed(row.room_code),
+          market_sentiment: row.market_sentiment ?? marketSentiment,
+        };
         break;
       }
       lastError = error?.message ?? lastError;
