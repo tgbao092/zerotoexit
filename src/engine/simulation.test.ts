@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACTION_DEFINITIONS,
+  getActionDiminishingMultiplier,
   getAvailableActions,
   getEffectiveGambleInfo,
   pickQuarterlyWildcards,
 } from './actions';
-import { INDUSTRIES, INDUSTRY_LIST } from './constants';
+import {
+  getTermSheetOffers,
+  INDUSTRIES,
+  INDUSTRY_LIST,
+} from './constants';
 import {
   buildCLevelConflictEvent,
   buildPoachingEvent,
@@ -847,27 +852,22 @@ describe('Economy Rebalance Invariants (tune/economy-balance)', () => {
     expect(noProduct.productScore).toBeLessThan(60);
   });
 
-  it('maintains Monte Carlo balance invariants (random 15-45%, no fixed strategy >= 70%)', () => {
-    const mulberry32 = (seed: number) => {
-      let a = seed >>> 0;
-      return () => {
-        a |= 0;
-        a = (a + 0x6d2b79f5) | 0;
-        let t = Math.imul(a ^ (a >>> 15), 1 | a);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-      };
-    };
-
+  it('maintains Monte Carlo balance invariants across Standard and Hard difficulties', () => {
     const runBatch = (
-      mode: 'random' | 'growth_heavy' | 'product_heavy' | 'lean_ops',
-      runs = 160,
+      mode:
+        | 'random'
+        | 'growth_heavy'
+        | 'product_heavy'
+        | 'lean_ops'
+        | 'balanced_heuristic',
+      difficulty: 'standard' | 'hard',
+      runs = 140,
     ) => {
       let wins = 0;
       for (let i = 0; i < runs; i += 1) {
         const rng = mulberry32(5000 + i * 71 + mode.length * 19);
         const industry = INDUSTRY_LIST[i % INDUSTRY_LIST.length].id;
-        let state = createInitialState(industry, 'standard');
+        let state = createInitialState(industry, 'standard', { difficulty });
 
         while (state.phase !== 'gameover') {
           const avail = getAvailableActions(state)
@@ -882,12 +882,25 @@ describe('Economy Rebalance Invariants (tune/economy-balance)', () => {
             }
             pair = [pool[0], pool[1]];
           } else {
-            const order =
-              mode === 'growth_heavy'
-                ? (['growth_campaign', 'b2b_sales', 'competitive_strike', 'fundraise', 'product_sprint', 'team_culture', 'ops_optimization'] as const)
-                : mode === 'product_heavy'
-                  ? (['product_sprint', 'team_culture', 'b2b_sales', 'fundraise', 'growth_campaign', 'ops_optimization'] as const)
-                  : (['ops_optimization', 'team_culture', 'b2b_sales', 'product_sprint', 'growth_campaign', 'fundraise'] as const);
+            let order: readonly typeof avail[number][];
+            if (mode === 'growth_heavy') {
+              order = ['growth_campaign', 'b2b_sales', 'competitive_strike', 'fundraise', 'product_sprint', 'team_culture', 'ops_optimization'];
+            } else if (mode === 'product_heavy') {
+              order = ['product_sprint', 'team_culture', 'b2b_sales', 'fundraise', 'growth_campaign', 'ops_optimization'];
+            } else if (mode === 'lean_ops') {
+              order = ['ops_optimization', 'team_culture', 'b2b_sales', 'product_sprint', 'growth_campaign', 'fundraise'];
+            } else {
+              const runway = calculateRunwayMonths(state.cash, state.revenue, state.lastQuarterBurn);
+              if (runway < 5) {
+                order = ['fundraise', 'ops_optimization', 'b2b_sales', 'team_culture', 'growth_campaign', 'product_sprint'];
+              } else if (state.morale < 45) {
+                order = ['team_culture', 'product_sprint', 'b2b_sales', 'growth_campaign', 'ops_optimization', 'fundraise'];
+              } else if (state.productScore < 58) {
+                order = ['product_sprint', 'b2b_sales', 'growth_campaign', 'team_culture', 'fundraise', 'ops_optimization'];
+              } else {
+                order = ['growth_campaign', 'b2b_sales', 'product_sprint', 'team_culture', 'fundraise', 'ops_optimization'];
+              }
+            }
             const picked = order.filter((id) => avail.includes(id)).slice(0, 2);
             pair = [picked[0], picked[1]];
           }
@@ -904,16 +917,34 @@ describe('Economy Rebalance Invariants (tune/economy-balance)', () => {
       return (wins / runs) * 100;
     };
 
-    const randomWin = runBatch('random', 160);
-    const growthWin = runBatch('growth_heavy', 160);
-    const productWin = runBatch('product_heavy', 160);
-    const leanWin = runBatch('lean_ops', 160);
+    const stdRandom = runBatch('random', 'standard', 240);
+    const stdGrowth = runBatch('growth_heavy', 'standard', 240);
+    const stdProduct = runBatch('product_heavy', 'standard', 240);
+    const stdLean = runBatch('lean_ops', 'standard', 240);
+    const stdHeuristic = runBatch('balanced_heuristic', 'standard', 240);
 
-    expect(randomWin).toBeGreaterThanOrEqual(15);
-    expect(randomWin).toBeLessThanOrEqual(45);
-    expect(growthWin).toBeLessThan(70);
-    expect(productWin).toBeLessThan(70);
-    expect(leanWin).toBeLessThan(70);
+    expect(stdRandom).toBeGreaterThanOrEqual(8);
+    expect(stdRandom).toBeLessThanOrEqual(22);
+    expect(stdGrowth).toBeLessThanOrEqual(42);
+    expect(stdProduct).toBeGreaterThanOrEqual(10);
+    expect(stdProduct).toBeLessThanOrEqual(42);
+    expect(stdLean).toBeLessThanOrEqual(42);
+    expect(stdHeuristic).toBeGreaterThanOrEqual(50);
+    expect(stdHeuristic).toBeLessThanOrEqual(72);
+
+    const hardRandom = runBatch('random', 'hard', 240);
+    const hardGrowth = runBatch('growth_heavy', 'hard', 240);
+    const hardProduct = runBatch('product_heavy', 'hard', 240);
+    const hardLean = runBatch('lean_ops', 'hard', 240);
+    const hardHeuristic = runBatch('balanced_heuristic', 'hard', 240);
+
+    expect(hardRandom).toBeLessThanOrEqual(15);
+    expect(hardGrowth).toBeLessThanOrEqual(38);
+    expect(hardProduct).toBeGreaterThanOrEqual(10);
+    expect(hardProduct).toBeLessThanOrEqual(38);
+    expect(hardLean).toBeLessThanOrEqual(38);
+    expect(hardHeuristic).toBeGreaterThanOrEqual(25);
+    expect(hardHeuristic).toBeLessThanOrEqual(48);
   });
 });
 
@@ -1329,7 +1360,7 @@ describe('Hardcore Difficulty Mechanics (feat/hardcore-difficulty-mechanics)', (
       cash: 110_000,
       lastQuarterBurn: 55_000,
       users: 50,
-      quarter: 4,
+      quarter: 5,
       morale: 38,
       phase: 'event' as const,
       activeEvent: event,
@@ -1668,6 +1699,154 @@ describe('Company & Asset Auction / M&A System (feat/company-auction-ma)', () =>
       marketSentiment: live.initialMarketSentiment,
       commands: live.replayLog,
     });
+    expect(replayed.history).toEqual(live.history);
+  });
+});
+
+describe('Anti-Solved Economy Trade-offs (fix/economy-balance)', () => {
+  it('applies diminishing returns on repeated action streaks and resets when skipped', () => {
+    expect(getActionDiminishingMultiplier(0)).toBe(1);
+    expect(getActionDiminishingMultiplier(1)).toBeLessThan(1);
+    expect(getActionDiminishingMultiplier(2)).toBeLessThan(
+      getActionDiminishingMultiplier(1),
+    );
+
+    const event = MARKET_EVENTS.find((e) => e.id === 'ai_productivity_boom')!;
+    const fresh = {
+      ...createInitialState('saas_ai'),
+      cash: 800_000,
+      phase: 'event' as const,
+      activeEvent: event,
+      pendingActions: ['b2b_sales', 'team_culture'] as [
+        'b2b_sales',
+        'team_culture',
+      ],
+    };
+    const repeated = {
+      ...fresh,
+      actionStreaks: { b2b_sales: 3 },
+    };
+
+    const freshAfter = resolveQuarterEvent(fresh, 'reinvest_speed');
+    const repeatedAfter = resolveQuarterEvent(repeated, 'reinvest_speed');
+
+    expect(repeatedAfter.arpu).toBeLessThan(freshAfter.arpu);
+    expect(freshAfter.actionStreaks).toEqual({
+      b2b_sales: 1,
+      team_culture: 1,
+    });
+    expect(
+      repeatedAfter.history[repeatedAfter.history.length - 1].pressureNotes?.some(
+        (n) => n.includes('Lặp'),
+      ),
+    ).toBe(true);
+  });
+
+  it('penalizes low-runway fundraising with down-round dilution and higher liquidation preference', () => {
+    const healthy = {
+      ...createInitialState('saas_ai'),
+      cash: 350_000,
+      revenue: 40_000,
+      lastQuarterBurn: 70_000,
+      valuation: 1_500_000,
+    };
+    const distressed = {
+      ...healthy,
+      cash: 25_000, // runway < 3 months
+    };
+
+    const healthyDilution = computeFundingDilution(healthy, 0);
+    const distressedDilution = computeFundingDilution(distressed, 0);
+    expect(distressedDilution).toBeGreaterThan(healthyDilution);
+
+    const distressedOffersHard = getTermSheetOffers(
+      { ...distressed, difficulty: 'hard' },
+      0,
+    );
+    const cleanHard = distressedOffersHard.find(
+      (o) => o.type === 'clean_standard',
+    )!;
+    expect(cleanHard.liquidationPreferenceMultiple).toBe(2);
+    expect(cleanHard.cashGain).toBeLessThan(250_000);
+
+    const distressedOffersStd = getTermSheetOffers(
+      { ...distressed, difficulty: 'standard' },
+      0,
+    );
+    const cleanStd = distressedOffersStd.find(
+      (o) => o.type === 'clean_standard',
+    )!;
+    expect(cleanStd.liquidationPreferenceMultiple).toBe(1.5);
+    expect(cleanStd.cashGain).toBeLessThan(250_000);
+  });
+
+  it('increases CAC when scaling growth with low productScore and rewards high productScore with PLG efficiency', () => {
+    const lowProdGrowth = {
+      ...createInitialState('saas_ai'),
+      productScore: 25,
+      actionStreaks: { growth_campaign: 2 },
+    };
+    const highProd = {
+      ...lowProdGrowth,
+      productScore: 70,
+    };
+    expect(computeEffectiveCac(lowProdGrowth)).toBeGreaterThan(
+      computeEffectiveCac(highProd),
+    );
+
+    const event = MARKET_EVENTS.find((e) => e.id === 'ai_productivity_boom')!;
+    const plgState = resolveQuarterEvent(
+      {
+        ...createInitialState('saas_ai'),
+        cash: 600_000,
+        users: 1_500,
+        productScore: 78,
+        phase: 'event',
+        activeEvent: event,
+        pendingActions: ['team_culture', 'ops_optimization'],
+      },
+      'reinvest_speed',
+    );
+    const lowProdState = resolveQuarterEvent(
+      {
+        ...createInitialState('saas_ai'),
+        cash: 600_000,
+        users: 1_500,
+        productScore: 35,
+        phase: 'event',
+        activeEvent: event,
+        pendingActions: ['team_culture', 'ops_optimization'],
+      },
+      'reinvest_speed',
+    );
+    expect(plgState.users).toBeGreaterThan(lowProdState.users);
+  });
+
+  it('backfills actionStreaks for legacy saves and preserves deterministic replay', () => {
+    const legacy = { ...createInitialState('fintech') } as unknown as Record<
+      string,
+      unknown
+    >;
+    delete legacy.actionStreaks;
+    const normalized = normalizeGameState(legacy as unknown as GameState);
+    expect(normalized.actionStreaks).toEqual({});
+
+    let live = createInitialState('saas_ai', 'standard', {
+      seed: 'STREAK-REPLAY-12',
+    });
+    for (let q = 0; q < 3 && live.phase !== 'gameover'; q += 1) {
+      live = submitQuarterActions(live, ['b2b_sales', 'product_sprint']);
+      live = resolveQuarterEvent(live, live.activeEvent!.choices[0].id);
+    }
+    const replayed = replayGameRun({
+      industry: live.industry,
+      gameMode: live.gameMode,
+      difficulty: live.difficulty,
+      seed: live.seed,
+      marketSentiment: live.initialMarketSentiment,
+      commands: live.replayLog,
+    });
+    expect(replayed.actionStreaks).toEqual(live.actionStreaks);
     expect(replayed.history).toEqual(live.history);
   });
 });

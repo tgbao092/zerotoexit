@@ -14,9 +14,9 @@ export const IPO_THRESHOLDS = {
   minValuation: 12_000_000,
   minProductScore: 70,
   minQuarterIfUnprofitable: 6,
-  endgameIpoValuation: 14_000_000,
-  endgameIpoQuarterlyRevenue: 400_000,
-  endgameAcquisitionValuation: 4_000_000,
+  endgameIpoValuation: 16_000_000,
+  endgameIpoQuarterlyRevenue: 450_000,
+  endgameAcquisitionValuation: 5_500_000,
 } as const;
 
 export const HARD_EXIT_THRESHOLDS = {
@@ -26,11 +26,11 @@ export const HARD_EXIT_THRESHOLDS = {
   minFounderEquity: 35,
   minMorale: 50,
   maxTechDebt: 45,
-  endgameIpoValuation: 18_000_000,
-  endgameIpoQuarterlyRevenue: 500_000,
-  endgameIpoMinPayout: 3_500_000,
-  endgameAcquisitionValuation: 6_000_000,
-  endgameAcquisitionMinPayout: 1_200_000,
+  endgameIpoValuation: 20_000_000,
+  endgameIpoQuarterlyRevenue: 550_000,
+  endgameIpoMinPayout: 4_000_000,
+  endgameAcquisitionValuation: 7_500_000,
+  endgameAcquisitionMinPayout: 1_500_000,
 } as const;
 
 export interface DifficultyConfig {
@@ -53,11 +53,11 @@ export const DIFFICULTY_CONFIG: Record<DifficultyLevel, DifficultyConfig> = {
     shortLabel: 'Standard',
     description:
       'Cân bằng chuẩn mực: các cơ chế áp lực quy mô, đối thủ AI và rủi ro tích lũy ở mức vừa phải.',
-    scalingTrapMult: 0.45,
-    burnEscalationMult: 0.45,
-    rivalPressureMult: 0.55,
-    compoundRiskMult: 0.6,
-    cacSaturationSlope: 2.5,
+    scalingTrapMult: 1.25,
+    burnEscalationMult: 1.9,
+    rivalPressureMult: 1.85,
+    compoundRiskMult: 1.35,
+    cacSaturationSlope: 3.1,
     strictExit: false,
   },
   hard: {
@@ -66,11 +66,11 @@ export const DIFFICULTY_CONFIG: Record<DifficultyLevel, DifficultyConfig> = {
     shortLabel: 'Hard',
     description:
       'Độ khó cao: bẫy tăng trưởng nóng, đốt tiền leo thang, đối thủ ép giá/M&A và điều kiện Exit khắt khe (cổ phần & dòng tiền).',
-    scalingTrapMult: 1.35,
-    burnEscalationMult: 1.35,
-    rivalPressureMult: 1.4,
-    compoundRiskMult: 1.4,
-    cacSaturationSlope: 3.1,
+    scalingTrapMult: 2.25,
+    burnEscalationMult: 3.15,
+    rivalPressureMult: 2.85,
+    compoundRiskMult: 2.2,
+    cacSaturationSlope: 4.0,
     strictExit: true,
   },
 };
@@ -175,11 +175,11 @@ export function computeBurnEscalation(params: {
     Math.max(0, executivesCount);
 
   const coordOverhead =
-    Math.max(0, totalHeadcount - 5) * 1_600 +
-    Math.max(0, totalHeadcount - 10) * 2_200;
+    Math.max(0, totalHeadcount - 6) * 1_800 +
+    Math.max(0, totalHeadcount - 11) * 2_800;
   const stageIndex = Math.max(fundingRound, Math.floor((quarter - 1) / 4));
   const scaleOverhead = Math.round(
-    Math.sqrt(Math.max(0, users)) * 300 + stageIndex * 6_000,
+    Math.pow(Math.max(0, users - 650), 0.92) * 245 + stageIndex * 2_500,
   );
 
   const escalationCost = Math.round(
@@ -510,7 +510,7 @@ export function evaluateEndgameExit(params: {
   const annualizedRevenue = finalRevenue * 4;
   const founderPayout = waterfall.founderPayout;
 
-  if (difficulty === 'hard' && founderPayout <= 0) {
+  if (founderPayout <= 0) {
     return {
       victory: false,
       failureReason: 'waterfall_wipeout',

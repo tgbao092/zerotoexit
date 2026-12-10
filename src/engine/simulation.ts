@@ -1,10 +1,13 @@
 import {
   ACTION_DEFINITIONS,
+  getActionDiminishingMultiplier,
   getAvailableActions,
   getEffectiveGambleInfo,
+  hasDiminishingReturns,
   pickQuarterlyWildcards,
 } from './actions';
 import {
+  calculateRunwayMonths,
   computeCompetitorUsers,
   computeDepartmentPayroll,
   computeEffectiveCac,
@@ -42,6 +45,7 @@ import {
 export {
   applyMultiplayerAuctionOutcome,
   buildAuctionEvent,
+  calculateRunwayMonths,
   computeAiAuctionBids,
   computeCompetitorUsers,
   computeEffectiveCac,
@@ -196,6 +200,12 @@ export function normalizeGameState(state: GameState): GameState {
         : Math.max(0, state.quarter * 10),
     replayLog: Array.isArray(state.replayLog) ? state.replayLog : [],
     hasMultiplayerInteraction: Boolean(state.hasMultiplayerInteraction),
+    actionStreaks:
+      state.actionStreaks &&
+      typeof state.actionStreaks === 'object' &&
+      !Array.isArray(state.actionStreaks)
+        ? state.actionStreaks
+        : {},
     departments,
     competitors,
     fundingRounds: Array.isArray(state.fundingRounds) ? state.fundingRounds : [],
@@ -254,10 +264,10 @@ export function computeCompanyValuation(
   const revenueGrowthMultiple = quarterlyRevenue / baseline;
   const annualizedRevenue = quarterlyRevenue * 4;
   const qualityBonus = productScore / 25;
-  const growthBonus = Math.min(6, Math.max(1, revenueGrowthMultiple / 4));
+  const growthBonus = Math.min(4.5, Math.max(0.8, revenueGrowthMultiple / 5.5));
   const totalMultiple = Math.max(
     1,
-    (3 +
+    (2.5 +
       qualityBonus +
       growthBonus +
       valuationMultiplierBonus +
@@ -266,18 +276,6 @@ export function computeCompanyValuation(
       sentimentValuationMultiplier,
   );
   return clamp(Math.round(annualizedRevenue * totalMultiple), 0, MAX_VALUATION);
-}
-
-export function calculateRunwayMonths(
-  cash: number,
-  revenue: number,
-  burnRate: number,
-): number {
-  if (cash <= 0) return 0;
-  const netBurnPerQuarter = burnRate - revenue;
-  if (netBurnPerQuarter <= 0) return Infinity;
-  const monthlyNetBurn = netBurnPerQuarter / 3;
-  return Math.max(0, cash / monthlyNetBurn);
 }
 
 export function recalculateMarketShares(
@@ -433,6 +431,7 @@ export function createInitialState(
     ipoTicker: null,
     activeEvent: null,
     pendingActions: null,
+    actionStreaks: {},
     seenEventIds: [],
     history: [baselineSnapshot],
     lastQuarterDelta: null,
@@ -1129,48 +1128,74 @@ export function resolveQuarterEvent(
     };
   };
 
+  const diminishingNotes: string[] = [];
   for (const actionId of state.pendingActions) {
     const def = ACTION_DEFINITIONS[actionId];
     oneTimeActionCost += def.oneTimeCost;
+    const streak = state.actionStreaks?.[actionId] ?? 0;
+    const applyDiminishing = hasDiminishingReturns(actionId);
+    const dimMult = applyDiminishing ? getActionDiminishingMultiplier(streak) : 1;
+    if (streak >= 1 && applyDiminishing) {
+      diminishingNotes.push(
+        `Lặp ${def.title} (${streak + 1} quý): hiệu quả giảm còn ${Math.round(dimMult * 100)}%`,
+      );
+    }
 
     switch (actionId) {
-      case 'product_sprint':
-        productScore +=
+      case 'product_sprint': {
+        const rawGain =
           10 + (cto ? cto.power * 2 : 0) + Math.min(8, Math.floor(engCount * 0.8));
-        baseBurnRate += 2_000;
+        productScore += Math.max(3, Math.round(rawGain * dimMult));
+        if (productScore >= 55) {
+          users += Math.round(35 * growthSaturationFactor * dimMult);
+        }
         morale -= 4;
         break;
+      }
       case 'growth_campaign': {
         const cmoBoost = 1 + (cmo ? cmo.power * 0.12 : 0);
         const cacAcquired = Math.max(
-          15,
-          Math.round((30_000 / effectiveCac) * growthSaturationFactor * cmoBoost),
+          16,
+          Math.round(
+            (36_000 / effectiveCac) *
+              growthSaturationFactor *
+              cmoBoost *
+              dimMult,
+          ),
         );
         users += cacAcquired;
         morale -= 2;
         break;
       }
-      case 'ops_optimization':
-        baseBurnRate = Math.round(baseBurnRate * 0.85);
+      case 'ops_optimization': {
+        const cutPct = 0.15 * dimMult;
+        baseBurnRate = Math.round(baseBurnRate * (1 - cutPct));
         morale -= 3;
         break;
+      }
       case 'team_culture':
-        morale += 14;
-        productScore += 2;
+        morale += Math.max(4, Math.round(14 * dimMult));
+        productScore += Math.max(1, Math.round(2 * dimMult));
         break;
       case 'b2b_sales': {
-        const salesArpuMult = 1.12 + Math.min(0.08, salesCount * 0.015);
-        arpu = Math.round(arpu * salesArpuMult);
+        const arpuCapFactor = clamp(
+          1 - Math.max(0, arpu / Math.max(1, industryConfig.initialArpu) - 1.5) * 0.35,
+          0.15,
+          1,
+        );
+        const salesArpuLift =
+          (0.045 + Math.min(0.035, salesCount * 0.007)) * dimMult * arpuCapFactor;
+        arpu = Math.round(arpu * (1 + salesArpuLift));
         users += Math.max(
-          8,
-          Math.round((25 + salesCount * 4) * growthSaturationFactor),
+          5,
+          Math.round((22 + salesCount * 3) * growthSaturationFactor * dimMult),
         );
         morale -= 3;
         break;
       }
       case 'competitive_strike':
         hitLeader = true;
-        users += Math.round(users * 0.08 * growthSaturationFactor);
+        users += Math.round(users * 0.08 * growthSaturationFactor * dimMult);
         morale -= 5;
         break;
       case 'fundraise': {
@@ -1363,12 +1388,15 @@ export function resolveQuarterEvent(
   const rivalDrag =
     rawRivalDrag * rivalDragMitigation + rivalPressure.extraRivalDrag;
 
-  const cmoOrganicBonus = cmo ? cmo.power * 0.03 : 0;
-  const organicRate =
-    (productScore - 35) * 0.0025 +
-    (morale - 50) * 0.0015 -
-    rivalDrag +
-    cmoOrganicBonus;
+  const cmoOrganicBonus = cmo ? cmo.power * 0.02 : 0;
+  const organicRate = clamp(
+    (productScore - 35) * 0.0014 +
+      (morale - 50) * 0.0008 -
+      rivalDrag +
+      cmoOrganicBonus,
+    -0.08,
+    0.06,
+  );
   const rawOrganicDelta = Math.round(users * organicRate);
   users +=
     rawOrganicDelta > 0
@@ -1482,15 +1510,21 @@ export function resolveQuarterEvent(
   productScore -= techDebtDecay + baseCompoundRisk.extraProductDecay;
   morale += Math.min(4, Math.floor(opsCount / 2));
 
+  const churnFloor = productScore >= 75 ? 0.015 : 0.03;
   const churnRate = clamp(
-    0.03 +
+    0.03 -
+      (productScore >= 75 ? 0.015 : productScore >= 60 ? 0.006 : 0) +
       ((100 - clamp(productScore, 0, 100)) / 100) * 0.045 +
       ((100 - clamp(morale, 0, 100)) / 100) * 0.025 +
       baseCompoundRisk.extraMoraleChurn +
       rivalPressure.extraChurn,
-    0.03,
+    churnFloor,
     0.16,
   );
+  if (productScore >= 45) {
+    const womUsers = Math.round((productScore - 42) * 1.8 * growthSaturationFactor);
+    users += womUsers;
+  }
   users = Math.max(0, Math.round(users * (1 - churnRate)));
   users = Math.min(effectiveTam, users);
 
@@ -1560,6 +1594,9 @@ export function resolveQuarterEvent(
   users = Math.max(0, users);
 
   const isPredatoryActive = predatoryPricingQuarters > 0;
+  if (productScore >= 60 && hasProductSprint) {
+    arpu = Math.round(arpu * 1.025);
+  }
   const effectiveArpu = Math.round(
     (isPredatoryActive ? arpu * 0.7 : arpu) * rivalPressure.arpuPenaltyFactor,
   );
@@ -1587,10 +1624,13 @@ export function resolveQuarterEvent(
     0,
   );
   const deptPayroll = computeDepartmentPayroll(state.departments);
+  const productEfficiencyFactor =
+    productScore >= 75 ? 0.82 : productScore >= 65 ? 0.9 : 1;
   const variableCost = Math.round(
     (Math.round(quarterRevenue * (1 - industryConfig.grossMargin)) +
-      Math.round(users * 4.5)) *
-      opsCostFactor,
+      Math.round(users * 7)) *
+      opsCostFactor *
+      productEfficiencyFactor,
   );
   const burnEscalation = computeBurnEscalation({
     departments: state.departments,
@@ -1720,6 +1760,7 @@ export function resolveQuarterEvent(
   );
 
   const pressureNotes = [
+    ...diminishingNotes,
     auctionNote,
     scalingTrap.note,
     burnEscalation.note,
@@ -1817,9 +1858,9 @@ export function resolveQuarterEvent(
   if (
     deepPocketRival &&
     newCash > 0 &&
-    (newCash < totalQuarterBurn * 2.5 ||
-      (state.difficulty === 'hard' && morale < 40)) &&
-    state.quarter >= 3
+    (newCash < totalQuarterBurn * 2.0 ||
+      (state.difficulty === 'hard' && morale < 38)) &&
+    state.quarter >= 5
   ) {
     queueConsequence({
       id: 'consequence_distressed_buyout',
@@ -1967,6 +2008,12 @@ export function resolveQuarterEvent(
     predatoryPricingQuarters,
     activeEvent: null,
     pendingActions: null,
+    actionStreaks: Object.fromEntries(
+      state.pendingActions.map((id) => [
+        id,
+        (state.actionStreaks?.[id] ?? 0) + 1,
+      ]),
+    ) as Partial<Record<ActionId, number>>,
     history: [...state.history, snapshot],
     lastQuarterDelta: delta,
     endgame,

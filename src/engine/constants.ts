@@ -438,6 +438,12 @@ export function computeEffectiveCac(state: GameState): number {
   const cacSlope =
     DIFFICULTY_CONFIG[state.difficulty ?? 'standard'].cacSaturationSlope;
   const saturationCacMult = 1 + (1 - saturation) * cacSlope;
+  const growthStreak = Math.max(0, state.actionStreaks?.growth_campaign ?? 0);
+  const qualityGap = Math.max(0, 55 - state.productScore);
+  const qualityCacMult =
+    qualityGap > 0 && (growthStreak >= 1 || state.users > 350)
+      ? Math.min(1.75, 1 + (qualityGap / 55) * (0.2 + growthStreak * 0.1))
+      : 1;
   const cmoCacFactor = cmo ? Math.max(0.64, 1 - cmo.power * 0.12) : 1;
   const salesCacFactor = Math.max(0.7, 1 - salesCount * 0.03);
   const sentimentCacFactor = state.marketSentiment === 'tech_wave' ? 0.85 : 1;
@@ -446,11 +452,27 @@ export function computeEffectiveCac(state: GameState): number {
     Math.round(
       industryConfig.baseCac *
         saturationCacMult *
+        qualityCacMult *
         cmoCacFactor *
         salesCacFactor *
         sentimentCacFactor,
     ),
   );
+}
+
+export const DOWN_ROUND_RUNWAY_MONTHS = 7;
+export const SEVERE_DISTRESS_RUNWAY_MONTHS = 5.5;
+
+export function calculateRunwayMonths(
+  cash: number,
+  revenue: number,
+  burnRate: number,
+): number {
+  if (cash <= 0) return 0;
+  const netBurnPerQuarter = burnRate - revenue;
+  if (netBurnPerQuarter <= 0) return Infinity;
+  const monthlyNetBurn = netBurnPerQuarter / 3;
+  return Math.max(0, cash / monthlyNetBurn);
 }
 
 export function computeFundingDilution(
@@ -459,15 +481,24 @@ export function computeFundingDilution(
 ): number {
   const round = FUNDING_ROUNDS[roundIndex];
   if (!round) return 0;
-  const preMoney = Math.max(400_000, state.valuation);
+  const runway = calculateRunwayMonths(
+    state.cash,
+    state.revenue,
+    state.lastQuarterBurn,
+  );
+  const isSevereDistress = runway < SEVERE_DISTRESS_RUNWAY_MONTHS;
+  const isDownRound = runway < DOWN_ROUND_RUNWAY_MONTHS;
+  const downRoundValFactor = isSevereDistress ? 0.45 : isDownRound ? 0.65 : 1;
+  const preMoney = Math.max(300_000, Math.round(state.valuation * downRoundValFactor));
   const rawPct = (round.cashGain / (preMoney + round.cashGain)) * 100;
   const cfo = (state.executives ?? []).find((e) => e.role === 'CFO');
   const cfoSavings = cfo ? cfo.power * 1.5 : 0;
   const sentimentSavings = state.marketSentiment === 'capital_boom' ? 2 : 0;
+  const maxDilution = isDownRound ? 38 : 28;
   return clampNumber(
     Number((rawPct - cfoSavings - sentimentSavings).toFixed(1)),
     6,
-    28,
+    maxDilution,
   );
 }
 
@@ -492,30 +523,56 @@ export function getTermSheetOffers(
 ): TermSheetOffer[] {
   const round = FUNDING_ROUNDS[roundIndex];
   if (!round) return [];
+  const runway = calculateRunwayMonths(
+    state.cash,
+    state.revenue,
+    state.lastQuarterBurn,
+  );
+  const isSevereDistress = runway < SEVERE_DISTRESS_RUNWAY_MONTHS;
+  const isDownRound = runway < DOWN_ROUND_RUNWAY_MONTHS;
   const standardDilution = computeFundingDilution(state, roundIndex);
-  const aggressiveCash = Math.round(round.cashGain * 1.35);
+  const cleanCash = isSevereDistress
+    ? Math.round(round.cashGain * 0.85)
+    : round.cashGain;
+  const cleanPrefMultiple = isSevereDistress
+    ? state.difficulty === 'hard'
+      ? 2
+      : 1.5
+    : 1;
+  const cleanValBonus = isDownRound
+    ? Number((round.valuationMultiplierBonus * 0.35 - 0.15).toFixed(2))
+    : round.valuationMultiplierBonus;
+  const aggressiveCash = Math.round(round.cashGain * (isSevereDistress ? 1.15 : 1.35));
   const aggressiveDilution = clampNumber(
-    Number((standardDilution * 0.72).toFixed(1)),
+    Number((standardDilution * 0.76).toFixed(1)),
     4,
-    24,
+    32,
   );
   const noteCash = Math.round(round.cashGain * 0.65);
-  const noteDebt = Math.round(noteCash * 1.15);
+  const noteDebt = Math.round(noteCash * (isDownRound ? 1.3 : 1.15));
 
   return [
     {
       type: 'clean_standard',
-      title: 'Gói Tiêu chuẩn Sạch (Clean 1x)',
-      badge: 'An toàn · Khuyên dùng',
-      description:
-        'Định giá chuẩn thị trường, Liquidation Preference 1x (nhà đầu tư chỉ ưu tiên tối đa đúng số vốn đã rót hoặc chuyển đổi cổ phần).',
-      cashGain: round.cashGain,
+      title: isSevereDistress
+        ? 'Gói Down-round Khẩn cấp (Ép định giá)'
+        : 'Gói Tiêu chuẩn Sạch (Clean 1x)',
+      badge: isSevereDistress ? 'Down-round · Cảnh báo' : 'An toàn · Khuyên dùng',
+      description: isSevereDistress
+        ? `Runway quá mỏng (< ${SEVERE_DISTRESS_RUNWAY_MONTHS} tháng) khiến nhà đầu tư ép định giá và áp đặt Liquidation Preference ${cleanPrefMultiple}x.`
+        : 'Định giá chuẩn thị trường, Liquidation Preference 1x (nhà đầu tư chỉ ưu tiên tối đa đúng số vốn đã rót hoặc chuyển đổi cổ phần).',
+      cashGain: cleanCash,
       equityDilution: standardDilution,
       baseBurnIncrease: round.baseBurnIncrease,
-      moraleBonus: round.moraleBonus,
-      valuationMultiplierBonus: round.valuationMultiplierBonus,
-      liquidationPreferenceMultiple: 1,
+      moraleBonus: isSevereDistress ? Math.max(1, round.moraleBonus - 3) : round.moraleBonus,
+      valuationMultiplierBonus: cleanValBonus,
+      liquidationPreferenceMultiple: cleanPrefMultiple,
       convertibleDebt: 0,
+      ...(isSevereDistress
+        ? {
+            riskWarning: `Down-round kiệt quệ: Liquidation Preference ${cleanPrefMultiple}x & pha loãng nặng!`,
+          }
+        : {}),
     },
     {
       type: 'aggressive_2x',

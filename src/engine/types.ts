@@ -425,6 +425,7 @@ export interface GameState {
   hasMultiplayerInteraction?: boolean;
   activeEvent: MarketEvent | null;
   pendingActions: [ActionId, ActionId] | null;
+  actionStreaks?: Partial<Record<ActionId, number>>;
   seenEventIds: string[];
   history: QuarterSnapshot[];
   lastQuarterDelta: MetricDelta | null;

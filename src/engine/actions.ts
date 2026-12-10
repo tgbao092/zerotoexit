@@ -1,6 +1,8 @@
 import {
+  calculateRunwayMonths,
   computeEffectiveCac,
   computeFundingDilution,
+  DOWN_ROUND_RUNWAY_MONTHS,
   FUNDING_ROUNDS,
 } from './constants';
 import type {
@@ -18,15 +20,15 @@ export const ACTION_DEFINITIONS: Record<ActionId, ActionDefinition> = {
     title: 'Phát triển tính năng',
     subtitle: 'Product & Engineering Sprint',
     description: 'Tập trung R&D nâng cấp lõi sản phẩm, giảm lỗi và tăng độ hài lòng.',
-    oneTimeCost: 25_000,
-    tags: ['+10 Chất lượng SP', '+$2K Burn nền', '-4 Tinh thần'],
+    oneTimeCost: 14_000,
+    tags: ['+10 Chất lượng SP', 'PLG khi SP ≥ 55', '-4 Tinh thần'],
   },
   growth_campaign: {
     id: 'growth_campaign',
     title: 'Chiến dịch tăng trưởng',
     subtitle: 'Performance Marketing',
     description: 'Đẩy mạnh quảng cáo đa kênh và phễu giới thiệu để mở rộng tập người dùng.',
-    oneTimeCost: 30_000,
+    oneTimeCost: 16_000,
     tags: ['+25% Người dùng', '+45 Người dùng mới', '-2 Tinh thần'],
   },
   ops_optimization: {
@@ -42,7 +44,7 @@ export const ACTION_DEFINITIONS: Record<ActionId, ActionDefinition> = {
     title: 'Chăm sóc đội ngũ',
     subtitle: 'Team Offsite & Retention',
     description: 'Thưởng hiệu suất, nghỉ ngơi phục hồi và tái gắn kết nhân sự nòng cốt.',
-    oneTimeCost: 15_000,
+    oneTimeCost: 10_000,
     tags: ['+14 Tinh thần', '+2 Chất lượng SP'],
   },
   b2b_sales: {
@@ -50,8 +52,8 @@ export const ACTION_DEFINITIONS: Record<ActionId, ActionDefinition> = {
     title: 'Đẩy mạnh Sales B2B',
     subtitle: 'Enterprise GTM Push',
     description: 'Chốt hợp đồng doanh nghiệp giá trị cao, nâng doanh thu bình quân mỗi khách.',
-    oneTimeCost: 20_000,
-    tags: ['+12% ARPU', '+25 Khách B2B', '-3 Tinh thần'],
+    oneTimeCost: 18_000,
+    tags: ['+5.5% ARPU', '+22 Khách B2B', '-3 Tinh thần'],
   },
   competitive_strike: {
     id: 'competitive_strike',
@@ -274,6 +276,17 @@ function formatShortUsd(amount: number): string {
   return `$${Math.round(amount / 1_000)}K`;
 }
 
+export function hasDiminishingReturns(id: ActionId): boolean {
+  return ACTION_ORDER.includes(id) && id !== 'fundraise';
+}
+
+export function getActionDiminishingMultiplier(streak: number): number {
+  if (streak <= 0) return 1;
+  if (streak === 1) return 0.72;
+  if (streak === 2) return 0.52;
+  return 0.38;
+}
+
 export function getAvailableActions(state: GameState): ActionAvailability[] {
   const wildcardIds = (state.quarterlyWildcardActions ?? []).filter((id) => {
     const def = ACTION_DEFINITIONS[id];
@@ -291,6 +304,13 @@ export function getAvailableActions(state: GameState): ActionAvailability[] {
   return combinedOrder.map((id) => {
     const def = ACTION_DEFINITIONS[id];
     const effectiveGamble = getEffectiveGambleInfo(def, state);
+    const streak = state.actionStreaks?.[id] ?? 0;
+    const diminishingTag =
+      streak >= 1 && hasDiminishingReturns(id)
+        ? `Lặp ${streak + 1} quý: hiệu quả ${Math.round(getActionDiminishingMultiplier(streak) * 100)}%`
+        : null;
+    const withStreakTag = (tags: string[]) =>
+      diminishingTag ? [...tags, diminishingTag] : tags;
 
     if (id === 'competitive_strike' || id === 'predatory_pricing') {
       const hasActiveCompetitor = (state.competitors ?? []).some(
@@ -303,7 +323,7 @@ export function getAvailableActions(state: GameState): ActionAvailability[] {
           ? undefined
           : 'Bạn đã thâu tóm toàn bộ đối thủ trong ngành.',
         dynamicCost: def.oneTimeCost,
-        dynamicTags: def.tags,
+        dynamicTags: withStreakTag(def.tags),
         effectiveGamble,
       };
     }
@@ -317,7 +337,7 @@ export function getAvailableActions(state: GameState): ActionAvailability[] {
           ? undefined
           : 'Cần Chất lượng SP ≥ 60 để ký hợp đồng tập đoàn.',
         dynamicCost: def.oneTimeCost,
-        dynamicTags: def.tags,
+        dynamicTags: withStreakTag(def.tags),
         effectiveGamble,
       };
     }
@@ -328,7 +348,7 @@ export function getAvailableActions(state: GameState): ActionAvailability[] {
         definition: def,
         available: true,
         dynamicCost: def.oneTimeCost,
-        dynamicTags: [`CAC ~$${cac}/user`, 'Tăng trưởng theo TAM', '-2 Tinh thần'],
+        dynamicTags: withStreakTag([`CAC ~$${cac}/user`, 'Tăng trưởng theo TAM', '-2 Tinh thần']),
         effectiveGamble,
       };
     }
@@ -338,7 +358,7 @@ export function getAvailableActions(state: GameState): ActionAvailability[] {
         definition: def,
         available: true,
         dynamicCost: def.oneTimeCost,
-        dynamicTags: def.tags,
+        dynamicTags: withStreakTag(def.tags),
         effectiveGamble,
       };
     }
@@ -356,6 +376,15 @@ export function getAvailableActions(state: GameState): ActionAvailability[] {
 
     const unlocked = nextRound.isUnlocked(state);
     const dynamicDilution = computeFundingDilution(state, state.fundingRound);
+    const runwayMonths = calculateRunwayMonths(
+      state.cash,
+      state.revenue,
+      state.lastQuarterBurn,
+    );
+    const downRoundTags =
+      runwayMonths < DOWN_ROUND_RUNWAY_MONTHS
+        ? ['Down-round: pha loãng nặng']
+        : [];
     return {
       definition: {
         ...def,
@@ -369,6 +398,7 @@ export function getAvailableActions(state: GameState): ActionAvailability[] {
         `-${dynamicDilution}% Cổ phần`,
         `+${nextRound.valuationMultiplierBonus}x Bội số định giá`,
         `+${formatShortUsd(nextRound.baseBurnIncrease)} Burn nền`,
+        ...downRoundTags,
       ],
     };
   });
