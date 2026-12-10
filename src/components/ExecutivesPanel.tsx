@@ -1,12 +1,31 @@
-import { AlertTriangle, Briefcase, Gift, UserMinus, UserPlus } from 'lucide-react';
+import {
+  AlertTriangle,
+  Briefcase,
+  Gift,
+  Minus,
+  Plus,
+  UserMinus,
+  UserPlus,
+  Users2,
+} from 'lucide-react';
+import { computeDepartmentPayroll, DEPARTMENT_CONFIG } from '../engine/constants';
 import { formatCurrency, getRetainExecutiveCost } from '../engine/simulation';
-import type { Executive, ExecutiveRole, ExecutiveTier } from '../engine/types';
+import type {
+  DepartmentHeadcount,
+  DepartmentId,
+  Executive,
+  ExecutiveRole,
+  ExecutiveTier,
+} from '../engine/types';
 
 interface ExecutivesPanelProps {
+  departments: DepartmentHeadcount;
   executives: Executive[];
   executivePool: Executive[];
   playerCash: number;
   disabled: boolean;
+  onHireDepartment: (department: DepartmentId) => void;
+  onFireDepartment: (department: DepartmentId) => void;
   onHire: (executiveId: string) => void;
   onRetain: (executiveId: string) => void;
   onFire: (executiveId: string) => void;
@@ -25,18 +44,94 @@ const TIER_BADGE_CLASS: Record<ExecutiveTier, string> = {
 };
 
 export function ExecutivesPanel({
+  departments,
   executives,
   executivePool,
   playerCash,
   disabled,
+  onHireDepartment,
+  onFireDepartment,
   onHire,
   onRetain,
   onFire,
 }: ExecutivesPanelProps) {
   const filledRoles = new Set(executives.map((e) => e.role));
+  const deptPayroll = computeDepartmentPayroll(departments);
+  const deptOrder: DepartmentId[] = ['engineers', 'sales', 'ops'];
 
   return (
     <div className="space-y-4">
+      <div>
+        <div className="mb-2 flex items-center justify-between text-xs">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-100">
+            <Users2 className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+            <span>Đội ngũ theo bộ phận</span>
+          </span>
+          <span className="font-mono text-[11px] text-slate-400">
+            Quỹ lương: {formatCurrency(deptPayroll)}/Q
+          </span>
+        </div>
+
+        <div className="space-y-2">
+          {deptOrder.map((deptId) => {
+            const cfg = DEPARTMENT_CONFIG[deptId];
+            const count = departments[deptId] ?? 0;
+            const canHire =
+              !disabled &&
+              count < cfg.maxHeadcount &&
+              playerCash >= cfg.hiringFee;
+            const canFire =
+              !disabled && count > 0 && playerCash >= cfg.severance;
+
+            return (
+              <div
+                key={deptId}
+                className="rounded-lg border border-slate-800 bg-slate-950/90 p-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-semibold text-zinc-100">
+                        {cfg.label}
+                      </span>
+                      <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-300">
+                        {count}/{cfg.maxHeadcount}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[10px] text-slate-400">
+                      {cfg.summary} · {formatCurrency(cfg.quarterlySalary)}/người/Q
+                    </p>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={!canFire}
+                      onClick={() => onFireDepartment(deptId)}
+                      title={`Sa thải 1 (${formatCurrency(cfg.severance)} đền bù, -4 tinh thần)`}
+                      aria-label={`Sa thải 1 nhân sự ${cfg.label}`}
+                      className="inline-flex h-7 w-7 items-center justify-center rounded border border-rose-500/35 bg-rose-500/10 text-rose-300 transition-colors hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Minus className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!canHire}
+                      onClick={() => onHireDepartment(deptId)}
+                      title={`Tuyển 1 (${formatCurrency(cfg.hiringFee)} phí tuyển)`}
+                      aria-label={`Tuyển 1 nhân sự ${cfg.label}`}
+                      className="inline-flex h-7 w-7 items-center justify-center rounded border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 transition-colors hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Plus className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       <div>
         <div className="mb-2 flex items-center justify-between text-xs">
           <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-100">

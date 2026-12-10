@@ -154,7 +154,7 @@ export function EndgameModal({
               </div>
               <div>
                 <div className="text-[11px] uppercase tracking-wider text-zinc-400">
-                  Giá trị cổ phần ({equity}%)
+                  Founder thực nhận ({equity}%)
                 </div>
                 <div className="mt-1 tabular-nums text-lg font-semibold text-sky-400">
                   {formatCurrency(report.founderPayout)}
@@ -198,6 +198,38 @@ export function EndgameModal({
             </>
           )}
         </div>
+
+        {isVictory && report.waterfall && (
+          <div className="mt-3 rounded-lg border border-slate-800 bg-slate-950/90 p-3.5 text-xs">
+            <div className="mb-2 font-semibold text-zinc-200">
+              Bảng phân bổ tiền Exit (Exit Waterfall)
+            </div>
+            <div className="space-y-1 font-mono tabular-nums text-[11px]">
+              <div className="flex justify-between text-slate-300">
+                <span>Tổng giá trị Exit</span>
+                <span>{formatCurrency(report.waterfall.grossExitValue)}</span>
+              </div>
+              {report.waterfall.debtRepayment > 0 && (
+                <div className="flex justify-between text-rose-300">
+                  <span>- Trả nợ Convertible Note</span>
+                  <span>-{formatCurrency(report.waterfall.debtRepayment)}</span>
+                </div>
+              )}
+              {report.waterfall.investorPreferencePayout > 0 && (
+                <div className="flex justify-between text-amber-300">
+                  <span>- Ưu tiên Nhà đầu tư (Liq. Pref)</span>
+                  <span>
+                    -{formatCurrency(report.waterfall.investorPreferencePayout)}
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between border-t border-slate-800 pt-1 font-semibold text-emerald-300">
+                <span>Founder thực nhận ({report.waterfall.founderEquityPct}%)</span>
+                <span>{formatCurrency(report.waterfall.founderPayout)}</span>
+              </div>
+            </div>
+          </div>
+        )}
 
         <div
           className="mt-4 rounded-lg border border-slate-800 bg-slate-950 px-3.5 py-2.5 text-xs"

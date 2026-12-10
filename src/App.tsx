@@ -5,6 +5,7 @@ import { AuthModal } from './components/AuthModal';
 import { EndgameModal, type SyncStatus } from './components/EndgameModal';
 import { EventModal } from './components/EventModal';
 import { FinancialChart } from './components/FinancialChart';
+import { FundraisingModal } from './components/FundraisingModal';
 import { HeaderBar, type ActiveView } from './components/HeaderBar';
 import { HowToPlayModal } from './components/HowToPlayModal';
 import { IpoModal } from './components/IpoModal';
@@ -27,7 +28,9 @@ import {
   computeMarketSentiment,
   createInitialState,
   executeActiveIpo,
+  fireDepartmentStaff,
   fireExecutive,
+  hireDepartmentStaff,
   hireExecutive,
   isEligibleForIpo,
   resolveQuarterEvent,
@@ -36,11 +39,13 @@ import {
 } from './engine/simulation';
 import type {
   ActionId,
+  DepartmentId,
   GameState,
   IpoStrategy,
   MarketSentimentId,
   MultiplayerPlayer,
   MultiplayerRoom,
+  TermSheetType,
 } from './engine/types';
 import { FALLBACK_MARKET_NEWS } from './services/news';
 import {
@@ -76,6 +81,9 @@ export default function App() {
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showMultiplayerModal, setShowMultiplayerModal] = useState(false);
   const [showIpoModal, setShowIpoModal] = useState(false);
+  const [showFundraisingModal, setShowFundraisingModal] = useState(false);
+  const [selectedTermSheet, setSelectedTermSheet] =
+    useState<TermSheetType>('clean_standard');
   const [showGuideModal, setShowGuideModal] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(GUIDE_SEEN_KEY) !== '1';
@@ -197,6 +205,8 @@ export default function App() {
       setRunProfile(profile);
       setShowSetupModal(false);
       setShowIpoModal(false);
+      setShowFundraisingModal(false);
+      setSelectedTermSheet('clean_standard');
       setScreenMode('game');
       setGame(
         createInitialState(profile.industry, profile.gameMode ?? 'standard', {
@@ -248,6 +258,8 @@ export default function App() {
     hasSavedRunRef.current = false;
     setSelectedActions([]);
     setShowSetupModal(false);
+    setShowFundraisingModal(false);
+    setSelectedTermSheet('clean_standard');
     setActiveView('dashboard');
     setMobileSection('overview');
     setScreenMode('game');
@@ -379,27 +391,43 @@ export default function App() {
     }
   };
 
-  const handleToggleAction = useCallback((id: ActionId) => {
-    setSelectedActions((prev) => {
-      if (prev.includes(id)) {
-        return prev.filter((item) => item !== id);
+  const handleToggleAction = useCallback(
+    (id: ActionId) => {
+      const isSelected = selectedActions.includes(id);
+      if (isSelected) {
+        if (id === 'fundraise') {
+          setSelectedTermSheet('clean_standard');
+          setShowFundraisingModal(false);
+        }
+        setSelectedActions((prev) => prev.filter((item) => item !== id));
+        return;
       }
-      if (prev.length >= 2) {
-        return prev;
+      if (selectedActions.length >= 2) return;
+      if (id === 'fundraise') {
+        setSelectedTermSheet('clean_standard');
+        setShowFundraisingModal(true);
       }
-      return [...prev, id];
-    });
-  }, []);
+      setSelectedActions((prev) =>
+        prev.includes(id) || prev.length >= 2 ? prev : [...prev, id],
+      );
+    },
+    [selectedActions],
+  );
 
   const handleSubmitQuarter = useCallback(() => {
     if (selectedActions.length !== 2 || game.phase !== 'planning') return;
-    const nextState = submitQuarterActions(game, [
-      selectedActions[0],
-      selectedActions[1],
-    ]);
+    const termSheet = selectedActions.includes('fundraise')
+      ? selectedTermSheet
+      : undefined;
+    const nextState = submitQuarterActions(
+      game,
+      [selectedActions[0], selectedActions[1]],
+      undefined,
+      termSheet,
+    );
     setGame(nextState);
     setSelectedActions([]);
-  }, [game, selectedActions]);
+  }, [game, selectedActions, selectedTermSheet]);
 
   const handleSelectEventChoice = (choiceId: string) => {
     const elapsedMs = Math.max(0, Date.now() - quarterStartRef.current);
@@ -450,6 +478,24 @@ export default function App() {
   const handleFireExecutive = (executiveId: string) => {
     if (game.phase !== 'planning') return;
     const nextState = fireExecutive(game, executiveId);
+    setGame(nextState);
+    if (mpRoom && mpRoom.status === 'playing') {
+      void syncPlayerProgress(mpRoom.id, localPlayerId, nextState);
+    }
+  };
+
+  const handleHireDepartment = (department: DepartmentId) => {
+    if (game.phase !== 'planning') return;
+    const nextState = hireDepartmentStaff(game, department);
+    setGame(nextState);
+    if (mpRoom && mpRoom.status === 'playing') {
+      void syncPlayerProgress(mpRoom.id, localPlayerId, nextState);
+    }
+  };
+
+  const handleFireDepartment = (department: DepartmentId) => {
+    if (game.phase !== 'planning') return;
+    const nextState = fireDepartmentStaff(game, department);
     setGame(nextState);
     if (mpRoom && mpRoom.status === 'playing') {
       void syncPlayerProgress(mpRoom.id, localPlayerId, nextState);
@@ -518,6 +564,7 @@ export default function App() {
     !showAuthModal &&
     !showMultiplayerModal &&
     !showIpoModal &&
+    !showFundraisingModal &&
     !showGuideModal &&
     game.phase === 'event' &&
     Boolean(game.activeEvent);
@@ -534,6 +581,7 @@ export default function App() {
     showAuthModal ||
     showMultiplayerModal ||
     showIpoModal ||
+    showFundraisingModal ||
     showGuideModal ||
     isEventModalOpen ||
     isEndgameModalOpen;
@@ -743,12 +791,15 @@ export default function App() {
                     >
                       <RightInspectorPanel
                         competitors={game.competitors}
+                        departments={game.departments}
                         executives={game.executives}
                         executivePool={game.executivePool}
                         playerCash={game.cash}
                         playerRevenue={game.revenue}
                         disabled={game.phase !== 'planning' || showSetupModal}
                         onAcquire={handleAcquireCompetitor}
+                        onHireDepartment={handleHireDepartment}
+                        onFireDepartment={handleFireDepartment}
                         onHireExecutive={handleHireExecutive}
                         onRetainExecutive={handleRetainExecutive}
                         onFireExecutive={handleFireExecutive}
@@ -810,6 +861,18 @@ export default function App() {
           onRoomJoined={handleRoomJoined}
           onLeaveRoom={handleLeaveRoom}
           onClose={() => setShowMultiplayerModal(false)}
+        />
+      )}
+
+      {showFundraisingModal && (
+        <FundraisingModal
+          game={game}
+          selectedTermSheet={selectedTermSheet}
+          onSelectTermSheet={(type) => {
+            setSelectedTermSheet(type);
+            setShowFundraisingModal(false);
+          }}
+          onClose={() => setShowFundraisingModal(false)}
         />
       )}
 

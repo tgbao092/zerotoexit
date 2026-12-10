@@ -1,5 +1,7 @@
 import type {
   Competitor,
+  DepartmentHeadcount,
+  DepartmentId,
   Executive,
   FundingRoundConfig,
   GameState,
@@ -7,12 +9,65 @@ import type {
   IndustryId,
   MacroCycle,
   MarketSentimentId,
+  TermSheetType,
 } from './types';
 
 export const MAX_QUARTERS = 16;
 export const MAX_ENDLESS_QUARTERS = 1000;
-export const MIN_BASE_BURN_RATE = 20_000;
+export const MIN_BASE_BURN_RATE = 15_000;
 export const MAX_VALUATION = 1_000_000_000_000;
+
+export const DEPARTMENT_CONFIG: Record<
+  DepartmentId,
+  {
+    id: DepartmentId;
+    label: string;
+    quarterlySalary: number;
+    hiringFee: number;
+    severance: number;
+    maxHeadcount: number;
+    summary: string;
+  }
+> = {
+  engineers: {
+    id: 'engineers',
+    label: 'Kỹ sư (R&D)',
+    quarterlySalary: 3_500,
+    hiringFee: 4_000,
+    severance: 2_500,
+    maxHeadcount: 15,
+    summary: '+SP khi R&D · giảm nợ kỹ thuật khi ≥ 5',
+  },
+  sales: {
+    id: 'sales',
+    label: 'Kinh doanh (Sales)',
+    quarterlySalary: 3_000,
+    hiringFee: 3_500,
+    severance: 2_000,
+    maxHeadcount: 15,
+    summary: '-3% CAC/người · tăng hiệu quả Sales B2B',
+  },
+  ops: {
+    id: 'ops',
+    label: 'Vận hành (Ops)',
+    quarterlySalary: 2_500,
+    hiringFee: 3_000,
+    severance: 1_800,
+    maxHeadcount: 15,
+    summary: '-3.5% chi phí biến đổi/người · ổn định tinh thần',
+  },
+};
+
+export function computeDepartmentPayroll(
+  departments: DepartmentHeadcount,
+): number {
+  return (
+    Math.max(0, departments.engineers) *
+      DEPARTMENT_CONFIG.engineers.quarterlySalary +
+    Math.max(0, departments.sales) * DEPARTMENT_CONFIG.sales.quarterlySalary +
+    Math.max(0, departments.ops) * DEPARTMENT_CONFIG.ops.quarterlySalary
+  );
+}
 
 export const IPO_THRESHOLDS = {
   minAnnualizedRevenue: 1_600_000, // $400K/Q
@@ -171,11 +226,12 @@ export const INDUSTRIES: Record<IndustryId, IndustryConfig> = {
     description:
       'Phần mềm B2B & AI tự động hóa: chi phí vận hành cân bằng, tăng trưởng doanh thu định kỳ ổn định.',
     initialCash: 250_000,
-    initialBaseBurnRate: 45_000,
+    initialBaseBurnRate: 29_500,
     initialProductScore: 25,
     initialUsers: 120,
     initialArpu: 160,
     initialMorale: 80,
+    initialDepartments: { engineers: 2, sales: 2, ops: 1 },
     tam: 60_000,
     grossMargin: 0.78,
     baseCac: 110,
@@ -190,11 +246,12 @@ export const INDUSTRIES: Record<IndustryId, IndustryConfig> = {
     description:
       'Thanh toán & tài chính số: vốn khởi đầu dồi dào, ARPU cao nhưng đốt tiền nền và rủi ro pháp lý lớn.',
     initialCash: 340_000,
-    initialBaseBurnRate: 56_000,
+    initialBaseBurnRate: 38_000,
     initialProductScore: 30,
     initialUsers: 95,
     initialArpu: 225,
     initialMorale: 76,
+    initialDepartments: { engineers: 2, sales: 2, ops: 2 },
     tam: 48_000,
     grossMargin: 0.55,
     baseCac: 145,
@@ -209,11 +266,12 @@ export const INDUSTRIES: Record<IndustryId, IndustryConfig> = {
     description:
       'Thương mại điện tử & D2C: tệp người dùng ban đầu lớn, dễ viral nhưng biên doanh thu mỏng hơn.',
     initialCash: 220_000,
-    initialBaseBurnRate: 46_000,
+    initialBaseBurnRate: 28_500,
     initialProductScore: 22,
     initialUsers: 220,
     initialArpu: 95,
     initialMorale: 82,
+    initialDepartments: { engineers: 1, sales: 3, ops: 2 },
     tam: 90_000,
     grossMargin: 0.3,
     baseCac: 65,
@@ -228,11 +286,12 @@ export const INDUSTRIES: Record<IndustryId, IndustryConfig> = {
     description:
       'Giáo dục & y tế số: đốt tiền tinh gọn, đội ngũ gắn kết cao, phù hợp chiến lược tăng trưởng dài hạn.',
     initialCash: 240_000,
-    initialBaseBurnRate: 42_000,
+    initialBaseBurnRate: 27_000,
     initialProductScore: 28,
     initialUsers: 145,
     initialArpu: 135,
     initialMorale: 86,
+    initialDepartments: { engineers: 2, sales: 1, ops: 2 },
     tam: 55_000,
     grossMargin: 0.65,
     baseCac: 95,
@@ -348,8 +407,10 @@ export function computeEffectiveCac(state: GameState): number {
   const industryConfig = INDUSTRIES[state.industry] ?? INDUSTRIES.saas_ai;
   const { saturation } = computeMarketSaturation(state);
   const cmo = (state.executives ?? []).find((e) => e.role === 'CMO');
+  const salesCount = Math.max(0, state.departments?.sales ?? 0);
   const saturationCacMult = 1 + (1 - saturation) * 2.5;
   const cmoCacFactor = cmo ? Math.max(0.64, 1 - cmo.power * 0.12) : 1;
+  const salesCacFactor = Math.max(0.7, 1 - salesCount * 0.03);
   const sentimentCacFactor = state.marketSentiment === 'tech_wave' ? 0.85 : 1;
   return Math.max(
     25,
@@ -357,6 +418,7 @@ export function computeEffectiveCac(state: GameState): number {
       industryConfig.baseCac *
         saturationCacMult *
         cmoCacFactor *
+        salesCacFactor *
         sentimentCacFactor,
     ),
   );
@@ -378,6 +440,89 @@ export function computeFundingDilution(
     6,
     28,
   );
+}
+
+export interface TermSheetOffer {
+  type: TermSheetType;
+  title: string;
+  badge: string;
+  description: string;
+  cashGain: number;
+  equityDilution: number;
+  baseBurnIncrease: number;
+  moraleBonus: number;
+  valuationMultiplierBonus: number;
+  liquidationPreferenceMultiple: number;
+  convertibleDebt: number;
+  riskWarning?: string;
+}
+
+export function getTermSheetOffers(
+  state: GameState,
+  roundIndex: number,
+): TermSheetOffer[] {
+  const round = FUNDING_ROUNDS[roundIndex];
+  if (!round) return [];
+  const standardDilution = computeFundingDilution(state, roundIndex);
+  const aggressiveCash = Math.round(round.cashGain * 1.35);
+  const aggressiveDilution = clampNumber(
+    Number((standardDilution * 0.72).toFixed(1)),
+    4,
+    24,
+  );
+  const noteCash = Math.round(round.cashGain * 0.65);
+  const noteDebt = Math.round(noteCash * 1.15);
+
+  return [
+    {
+      type: 'clean_standard',
+      title: 'Gói Tiêu chuẩn Sạch (Clean 1x)',
+      badge: 'An toàn · Khuyên dùng',
+      description:
+        'Định giá chuẩn thị trường, Liquidation Preference 1x (nhà đầu tư chỉ ưu tiên tối đa đúng số vốn đã rót hoặc chuyển đổi cổ phần).',
+      cashGain: round.cashGain,
+      equityDilution: standardDilution,
+      baseBurnIncrease: round.baseBurnIncrease,
+      moraleBonus: round.moraleBonus,
+      valuationMultiplierBonus: round.valuationMultiplierBonus,
+      liquidationPreferenceMultiple: 1,
+      convertibleDebt: 0,
+    },
+    {
+      type: 'aggressive_2x',
+      title: 'Gói Tăng trưởng Mạnh (2x Pref)',
+      badge: 'Tiền nhiều · Bẫy 2x',
+      description:
+        'Nhận thêm +35% tiền mặt và ít pha loãng hơn, nhưng kèm điều khoản Liquidation Preference 2x: nhà đầu tư thu hồi gấp đôi vốn trước khi chia cho Founder nếu Exit thấp!',
+      cashGain: aggressiveCash,
+      equityDilution: aggressiveDilution,
+      baseBurnIncrease: Math.round(round.baseBurnIncrease * 1.2),
+      moraleBonus: round.moraleBonus + 2,
+      valuationMultiplierBonus: Number(
+        (round.valuationMultiplierBonus + 0.3).toFixed(2),
+      ),
+      liquidationPreferenceMultiple: 2,
+      convertibleDebt: 0,
+      riskWarning: 'Nếu bán công ty giá thấp, Founder có thể nhận $0!',
+    },
+    {
+      type: 'convertible_note',
+      title: 'Trái phiếu Chuyển đổi (Convertible Note)',
+      badge: '0% Pha loãng ngay',
+      description:
+        'Giải ngân nhanh tiền mặt cỡ vừa mà không mất % cổ phần ngay lập tức, nhưng ghi nhận khoản nợ ưu tiên (+15% lãi) phải trả trước khi chia tiền lúc Exit.',
+      cashGain: noteCash,
+      equityDilution: 0,
+      baseBurnIncrease: Math.round(round.baseBurnIncrease * 0.6),
+      moraleBonus: Math.max(2, round.moraleBonus - 2),
+      valuationMultiplierBonus: Number(
+        (round.valuationMultiplierBonus * 0.5).toFixed(2),
+      ),
+      liquidationPreferenceMultiple: 0,
+      convertibleDebt: noteDebt,
+      riskWarning: `Cộng ${noteDebt.toLocaleString('en-US')} USD nợ ưu tiên lúc Exit`,
+    },
+  ];
 }
 
 export const INITIAL_EXECUTIVE_POOL: Executive[] = [

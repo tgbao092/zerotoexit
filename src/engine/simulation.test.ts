@@ -23,15 +23,18 @@ import {
   calculateRunwayMonths,
   computeCompanyValuation,
   computeEffectiveCac,
+  computeExitWaterfall,
   computeFundingDilution,
   computeMarketSaturation,
   computeMarketSentiment,
   computeQuarterlyRevenue,
   createInitialState,
   executeActiveIpo,
+  fireDepartmentStaff,
   fireExecutive,
   getAcquisitionCost,
   getMacroCycleForQuarter,
+  hireDepartmentStaff,
   hireExecutive,
   isEligibleForIpo,
   normalizeGameState,
@@ -992,5 +995,145 @@ describe('Daily Challenge, Seeded PRNG & Deterministic Replay', () => {
     expect(normalized.initialGameMode).toBe('standard');
     expect(normalized.challengeDate).toBeNull();
     expect(normalized.replayLog).toEqual([]);
+  });
+});
+
+describe('Departments & Term Sheets / Exit Waterfall (feat/departments-and-termsheets)', () => {
+  it('supports hiring/firing department staff and applies burn, CAC, variableCost, and R&D bonuses', () => {
+    let base = { ...createInitialState('saas_ai'), cash: 500_000 };
+    const startCac = computeEffectiveCac(base);
+
+    base = hireDepartmentStaff(base, 'engineers');
+    base = hireDepartmentStaff(base, 'engineers');
+    base = hireDepartmentStaff(base, 'engineers'); // now 5 engineers
+    base = hireDepartmentStaff(base, 'sales');
+    base = hireDepartmentStaff(base, 'sales'); // now 4 sales
+    base = hireDepartmentStaff(base, 'ops');
+    base = hireDepartmentStaff(base, 'ops'); // now 3 ops
+
+    expect(base.departments).toEqual({ engineers: 5, sales: 4, ops: 3 });
+    expect(computeEffectiveCac(base)).toBeLessThan(startCac);
+
+    const fired = fireDepartmentStaff(base, 'ops');
+    expect(fired.departments.ops).toBe(2);
+    expect(fired.morale).toBe(base.morale - 4);
+
+    const event = MARKET_EVENTS.find((e) => e.id === 'ai_productivity_boom')!;
+    const afterProd = resolveQuarterEvent(
+      {
+        ...base,
+        phase: 'event',
+        activeEvent: event,
+        pendingActions: ['product_sprint', 'b2b_sales'],
+      },
+      'reinvest_speed',
+    );
+    const plainAfterProd = resolveQuarterEvent(
+      {
+        ...createInitialState('saas_ai'),
+        cash: 500_000,
+        phase: 'event',
+        activeEvent: event,
+        pendingActions: ['product_sprint', 'b2b_sales'],
+      },
+      'reinvest_speed',
+    );
+    expect(afterProd.productScore).toBeGreaterThan(plainAfterProd.productScore);
+  });
+
+  it('computes Exit Waterfall accurately for Clean 1x, Aggressive 2x, and Convertible Note', () => {
+    // 1) Clean 1x: at high exit, investors convert to common (pro-rata > 1x pref)
+    const cleanHigh = computeExitWaterfall(10_000_000, 80, [
+      {
+        roundIndex: 0,
+        roundName: 'Angel',
+        quarter: 1,
+        termSheet: 'clean_standard',
+        cashRaised: 250_000,
+        equityDiluted: 20,
+        liquidationPreferenceMultiple: 1,
+        convertibleDebt: 0,
+      },
+    ]);
+    expect(cleanHigh.debtRepayment).toBe(0);
+    expect(cleanHigh.investorPreferencePayout).toBe(0);
+    expect(cleanHigh.founderPayout).toBe(8_000_000);
+
+    // 2) Aggressive 2x at low exit ($500K exit with $337.5K raised @ 2x = $675K pref):
+    // Investors take entire $500K; founder gets $0!
+    const aggressiveLow = computeExitWaterfall(500_000, 85, [
+      {
+        roundIndex: 0,
+        roundName: 'Angel',
+        quarter: 1,
+        termSheet: 'aggressive_2x',
+        cashRaised: 337_500,
+        equityDiluted: 15,
+        liquidationPreferenceMultiple: 2,
+        convertibleDebt: 0,
+      },
+    ]);
+    expect(aggressiveLow.investorPreferencePayout).toBe(500_000);
+    expect(aggressiveLow.founderPayout).toBe(0);
+
+    // 3) Convertible Note deducts debt first, then splits remaining common equity
+    const noteExit = computeExitWaterfall(1_000_000, 100, [
+      {
+        roundIndex: 0,
+        roundName: 'Angel',
+        quarter: 1,
+        termSheet: 'convertible_note',
+        cashRaised: 162_500,
+        equityDiluted: 0,
+        liquidationPreferenceMultiple: 0,
+        convertibleDebt: 186_875,
+      },
+    ]);
+    expect(noteExit.debtRepayment).toBe(186_875);
+    expect(noteExit.founderPayout).toBe(813_125);
+  });
+
+  it('replays department actions and Term Sheet fundraising deterministically by seed', () => {
+    let live = createInitialState('saas_ai', 'standard', {
+      seed: 'DEPT-TERM-SEED',
+      marketSentiment: 'capital_boom',
+    });
+    live = hireDepartmentStaff(live, 'engineers');
+    live = fireDepartmentStaff(live, 'ops');
+    live = submitQuarterActions(
+      live,
+      ['fundraise', 'product_sprint'],
+      undefined,
+      'aggressive_2x',
+    );
+    live = resolveQuarterEvent(live, live.activeEvent!.choices[0].id);
+
+    expect(live.fundingRounds).toHaveLength(1);
+    expect(live.fundingRounds[0].termSheet).toBe('aggressive_2x');
+    expect(live.fundingRounds[0].liquidationPreferenceMultiple).toBe(2);
+
+    const replayed = replayGameRun({
+      industry: live.industry,
+      gameMode: live.gameMode,
+      seed: live.seed,
+      marketSentiment: live.initialMarketSentiment,
+      commands: live.replayLog,
+    });
+    expect(replayed.departments).toEqual(live.departments);
+    expect(replayed.fundingRounds).toEqual(live.fundingRounds);
+    expect(replayed.history).toEqual(live.history);
+  });
+
+  it('backfills departments and fundingRounds for legacy saved_runs', () => {
+    const fresh = createInitialState('commerce');
+    const legacy = { ...fresh } as unknown as Record<string, unknown>;
+    delete legacy.departments;
+    delete legacy.fundingRounds;
+    delete legacy.pendingTermSheet;
+
+    const normalized = normalizeGameState(legacy as unknown as GameState);
+    expect(normalized.departments).toEqual(INDUSTRIES.commerce.initialDepartments);
+    expect(normalized.fundingRounds).toEqual([]);
+    expect(normalized.pendingTermSheet).toBeNull();
   });
 });

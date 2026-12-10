@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Briefcase, FileSpreadsheet, Radio, Swords, Users } from 'lucide-react';
 import type {
   Competitor,
+  DepartmentHeadcount,
+  DepartmentId,
   Executive,
   MultiplayerPlayer,
   MultiplayerRoom,
@@ -16,12 +18,15 @@ export type InspectorTab = 'competitors' | 'executives' | 'multiplayer' | 'log';
 
 interface RightInspectorPanelProps {
   competitors: Competitor[];
+  departments: DepartmentHeadcount;
   executives: Executive[];
   executivePool: Executive[];
   playerCash: number;
   playerRevenue: number;
   disabled: boolean;
   onAcquire: (competitorId: string) => void;
+  onHireDepartment: (department: DepartmentId) => void;
+  onFireDepartment: (department: DepartmentId) => void;
   onHireExecutive: (executiveId: string) => void;
   onRetainExecutive: (executiveId: string) => void;
   onFireExecutive: (executiveId: string) => void;
@@ -35,12 +40,15 @@ interface RightInspectorPanelProps {
 
 export function RightInspectorPanel({
   competitors,
+  departments,
   executives,
   executivePool,
   playerCash,
   playerRevenue,
   disabled,
   onAcquire,
+  onHireDepartment,
+  onFireDepartment,
   onHireExecutive,
   onRetainExecutive,
   onFireExecutive,
@@ -154,10 +162,13 @@ export function RightInspectorPanel({
 
       {activeTab === 'executives' && (
         <ExecutivesPanel
+          departments={departments}
           executives={executives}
           executivePool={executivePool}
           playerCash={playerCash}
           disabled={disabled}
+          onHireDepartment={onHireDepartment}
+          onFireDepartment={onFireDepartment}
           onHire={onHireExecutive}
           onRetain={onRetainExecutive}
           onFire={onFireExecutive}

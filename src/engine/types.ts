@@ -81,6 +81,40 @@ export interface Competitor {
   isAcquired: boolean;
 }
 
+export type DepartmentId = 'engineers' | 'sales' | 'ops';
+
+export interface DepartmentHeadcount {
+  engineers: number;
+  sales: number;
+  ops: number;
+}
+
+export type TermSheetType =
+  | 'clean_standard'
+  | 'aggressive_2x'
+  | 'convertible_note';
+
+export interface FundingRoundRecord {
+  roundIndex: number;
+  roundName: string;
+  quarter: number;
+  termSheet: TermSheetType;
+  cashRaised: number;
+  equityDiluted: number;
+  liquidationPreferenceMultiple: number;
+  convertibleDebt: number;
+}
+
+export interface ExitWaterfall {
+  grossExitValue: number;
+  debtRepayment: number;
+  investorPreferencePayout: number;
+  remainingCommonPool: number;
+  founderEquityPct: number;
+  founderPayout: number;
+  investorTotalPayout: number;
+}
+
 export interface IndustryConfig {
   id: IndustryId;
   name: string;
@@ -92,6 +126,7 @@ export interface IndustryConfig {
   initialUsers: number;
   initialArpu: number;
   initialMorale: number;
+  initialDepartments: DepartmentHeadcount;
   tam: number;
   grossMargin: number;
   baseCac: number;
@@ -218,12 +253,15 @@ export interface EndgameReport {
   annualizedRevenue: number;
   revenueGrowthMultiple: number;
   quartersSurvived: number;
+  waterfall?: ExitWaterfall;
 }
 
 export type ReplayCommand =
   | { type: 'hire_executive'; executiveId: string }
   | { type: 'retain_executive'; executiveId: string }
   | { type: 'fire_executive'; executiveId: string }
+  | { type: 'hire_department'; department: DepartmentId }
+  | { type: 'fire_department'; department: DepartmentId }
   | { type: 'acquire_competitor'; competitorId: string }
   | {
       type: 'execute_ipo';
@@ -235,6 +273,7 @@ export type ReplayCommand =
       type: 'quarter_turn';
       actions: [ActionId, ActionId];
       eventChoiceId: string;
+      termSheet?: TermSheetType;
     };
 
 export interface GameState {
@@ -262,6 +301,9 @@ export interface GameState {
   morale: number;
   equity: number;
   fundingRound: number;
+  fundingRounds: FundingRoundRecord[];
+  pendingTermSheet?: TermSheetType | null;
+  departments: DepartmentHeadcount;
   competitors: Competitor[];
   executives: Executive[];
   executivePool: Executive[];

@@ -6,10 +6,13 @@ import {
 } from './actions';
 import {
   computeCompetitorUsers,
+  computeDepartmentPayroll,
   computeEffectiveCac,
   computeFundingDilution,
   computeMarketSaturation,
+  DEPARTMENT_CONFIG,
   FUNDING_ROUNDS,
+  getTermSheetOffers,
   INDUSTRIES,
   INITIAL_COMPETITORS_BY_INDUSTRY,
   INITIAL_EXECUTIVE_POOL,
@@ -32,10 +35,14 @@ import { createSeededRng, generateRunSeed } from './rng';
 import type {
   ActionId,
   Competitor,
+  DepartmentHeadcount,
+  DepartmentId,
   EndgameReport,
   Executive,
   ExecutiveRole,
   ExitTier,
+  ExitWaterfall,
+  FundingRoundRecord,
   GambleOutcome,
   GameMode,
   GameState,
@@ -45,6 +52,7 @@ import type {
   MarketSentimentId,
   QuarterSnapshot,
   ReplayCommand,
+  TermSheetType,
 } from './types';
 
 function clamp(value: number, min: number, max: number): number {
@@ -116,6 +124,23 @@ export function normalizeGameState(state: GameState): GameState {
       ? state.seed.trim()
       : 'LEGACY-SEED';
 
+  const industryConfig = INDUSTRIES[state.industry] ?? INDUSTRIES.saas_ai;
+  const rawDepts = state.departments as Partial<DepartmentHeadcount> | undefined;
+  const departments: DepartmentHeadcount = {
+    engineers:
+      typeof rawDepts?.engineers === 'number' && Number.isFinite(rawDepts.engineers)
+        ? Math.max(0, Math.round(rawDepts.engineers))
+        : industryConfig.initialDepartments.engineers,
+    sales:
+      typeof rawDepts?.sales === 'number' && Number.isFinite(rawDepts.sales)
+        ? Math.max(0, Math.round(rawDepts.sales))
+        : industryConfig.initialDepartments.sales,
+    ops:
+      typeof rawDepts?.ops === 'number' && Number.isFinite(rawDepts.ops)
+        ? Math.max(0, Math.round(rawDepts.ops))
+        : industryConfig.initialDepartments.ops,
+  };
+
   return {
     ...state,
     seed,
@@ -128,6 +153,9 @@ export function normalizeGameState(state: GameState): GameState {
         ? state.rngStep
         : Math.max(0, state.quarter * 10),
     replayLog: Array.isArray(state.replayLog) ? state.replayLog : [],
+    departments,
+    fundingRounds: Array.isArray(state.fundingRounds) ? state.fundingRounds : [],
+    pendingTermSheet: state.pendingTermSheet ?? null,
     executives,
     executivePool,
     marketSentiment: state.marketSentiment ?? null,
@@ -271,7 +299,12 @@ export function createInitialState(
     config.revenueBias,
     macroCfg.revenueMultiplier,
   );
-  const initialBurn = Math.round(config.initialBaseBurnRate * config.burnBias);
+  const initialDepartments: DepartmentHeadcount = {
+    ...config.initialDepartments,
+  };
+  const initialBurn =
+    Math.round(config.initialBaseBurnRate * config.burnBias) +
+    computeDepartmentPayroll(initialDepartments);
   const initialValuation = computeCompanyValuation(
     initialRevenue,
     initialRevenue,
@@ -334,6 +367,9 @@ export function createInitialState(
     morale: config.initialMorale,
     equity: 100,
     fundingRound: 0,
+    fundingRounds: [],
+    pendingTermSheet: null,
+    departments: initialDepartments,
     competitors,
     executives: [],
     executivePool: createInitialExecutivePool(),
@@ -533,6 +569,110 @@ export function fireExecutive(state: GameState, executiveId: string): GameState 
   };
 }
 
+export function hireDepartmentStaff(
+  rawState: GameState,
+  department: DepartmentId,
+): GameState {
+  const state = normalizeGameState(rawState);
+  if (state.phase !== 'planning') {
+    throw new Error('Chỉ có thể tuyển nhân sự trong giai đoạn lập kế hoạch.');
+  }
+  const cfg = DEPARTMENT_CONFIG[department];
+  if (state.departments[department] >= cfg.maxHeadcount) {
+    throw new Error(`Bộ phận ${cfg.label} đã đạt giới hạn tối đa.`);
+  }
+  if (state.cash < cfg.hiringFee) {
+    throw new Error('Không đủ tiền mặt để trả phí tuyển dụng.');
+  }
+  return {
+    ...state,
+    cash: state.cash - cfg.hiringFee,
+    departments: {
+      ...state.departments,
+      [department]: state.departments[department] + 1,
+    },
+    replayLog: [
+      ...state.replayLog,
+      { type: 'hire_department', department },
+    ],
+  };
+}
+
+export function fireDepartmentStaff(
+  rawState: GameState,
+  department: DepartmentId,
+): GameState {
+  const state = normalizeGameState(rawState);
+  if (state.phase !== 'planning') {
+    throw new Error('Chỉ có thể cắt giảm nhân sự trong giai đoạn lập kế hoạch.');
+  }
+  const cfg = DEPARTMENT_CONFIG[department];
+  if (state.departments[department] <= 0) {
+    throw new Error(`Bộ phận ${cfg.label} không còn nhân sự để sa thải.`);
+  }
+  if (state.cash < cfg.severance) {
+    throw new Error('Không đủ tiền mặt để trả chi phí đền bù.');
+  }
+  return {
+    ...state,
+    cash: state.cash - cfg.severance,
+    morale: clamp(state.morale - 4, 0, 100),
+    departments: {
+      ...state.departments,
+      [department]: state.departments[department] - 1,
+    },
+    replayLog: [
+      ...state.replayLog,
+      { type: 'fire_department', department },
+    ],
+  };
+}
+
+export function computeExitWaterfall(
+  grossExitValue: number,
+  founderEquityPct: number,
+  fundingRounds: FundingRoundRecord[] = [],
+): ExitWaterfall {
+  const safeExit = Math.max(0, Math.round(grossExitValue));
+  const safeFounderPct = clamp(founderEquityPct, 0, 100);
+  const totalDebt = fundingRounds.reduce(
+    (sum, r) => sum + Math.max(0, r.convertibleDebt),
+    0,
+  );
+  const debtRepayment = Math.min(safeExit, totalDebt);
+  const afterDebt = Math.max(0, safeExit - debtRepayment);
+
+  const totalPrefClaim = fundingRounds.reduce(
+    (sum, r) =>
+      sum + Math.max(0, Math.round(r.cashRaised * r.liquidationPreferenceMultiple)),
+    0,
+  );
+  const investorCommonPct = Math.max(0, (100 - safeFounderPct) / 100);
+  const investorProRata = Math.round(afterDebt * investorCommonPct);
+
+  let investorPreferencePayout = 0;
+  let remainingCommonPool = afterDebt;
+  let founderPayout = Math.round(afterDebt * (safeFounderPct / 100));
+
+  if (totalPrefClaim > investorProRata && totalPrefClaim > 0) {
+    investorPreferencePayout = Math.min(afterDebt, totalPrefClaim);
+    remainingCommonPool = Math.max(0, afterDebt - investorPreferencePayout);
+    founderPayout = remainingCommonPool;
+  }
+
+  const investorTotalPayout = Math.max(0, safeExit - founderPayout);
+
+  return {
+    grossExitValue: safeExit,
+    debtRepayment,
+    investorPreferencePayout,
+    remainingCommonPool,
+    founderEquityPct: safeFounderPct,
+    founderPayout,
+    investorTotalPayout,
+  };
+}
+
 export function executeActiveIpo(
   state: GameState,
   strategy: IpoStrategy,
@@ -597,7 +737,12 @@ export function executeActiveIpo(
   const allowEndless = continueEndless && !normalized.challengeDate;
 
   if (!allowEndless) {
-    const founderPayout = Math.round(newValuation * (newEquity / 100));
+    const waterfall = computeExitWaterfall(
+      newValuation,
+      newEquity,
+      normalized.fundingRounds,
+    );
+    const founderPayout = waterfall.founderPayout;
     const revenueGrowthMultiple = Number(
       (normalized.revenue / Math.max(1, initialRevenue)).toFixed(1),
     );
@@ -630,6 +775,7 @@ export function executeActiveIpo(
           1,
           normalized.history.filter((h) => h.quarter > 0).length,
         ),
+        waterfall,
       },
     };
   }
@@ -657,6 +803,7 @@ export function submitQuarterActions(
   state: GameState,
   actionIds: [ActionId, ActionId],
   customRng?: () => number,
+  termSheet?: TermSheetType,
 ): GameState {
   const normalized = normalizeGameState(state);
   if (normalized.phase !== 'planning') {
@@ -696,6 +843,9 @@ export function submitQuarterActions(
     rngStep: normalized.rngStep + 1,
     activeEvent: event,
     pendingActions: actionIds,
+    pendingTermSheet: actionIds.includes('fundraise')
+      ? termSheet ?? 'clean_standard'
+      : null,
     seenEventIds: nextSeenIds,
   };
 }
@@ -707,11 +857,17 @@ function buildEndgameVictory(
   equity: number,
   forcedTier?: ExitTier,
   quartersSurvived?: number,
+  fundingRoundsOverride?: FundingRoundRecord[],
 ): EndgameReport {
   const initialRevenue = state.history[0]?.revenue || 1;
   const revenueGrowthMultiple = Number((finalRevenue / initialRevenue).toFixed(1));
   const annualizedRevenue = finalRevenue * 4;
-  const founderPayout = Math.round(valuation * (equity / 100));
+  const waterfall = computeExitWaterfall(
+    valuation,
+    equity,
+    fundingRoundsOverride ?? state.fundingRounds ?? [],
+  );
+  const founderPayout = waterfall.founderPayout;
 
   let exitTier: ExitTier = forcedTier ?? 'sme';
   let exitTitle = 'SME — Công ty vừa và nhỏ bền vững';
@@ -749,6 +905,7 @@ function buildEndgameVictory(
     annualizedRevenue,
     revenueGrowthMultiple,
     quartersSurvived: quartersSurvived ?? state.maxQuarters,
+    waterfall,
   };
 }
 
@@ -828,7 +985,11 @@ export function resolveQuarterEvent(
   let morale = state.morale;
   let equity = state.equity;
   let fundingRound = state.fundingRound;
+  const nextFundingRounds = [...(state.fundingRounds ?? [])];
   let valuationMultiplierBonus = state.valuationMultiplierBonus;
+  const engCount = Math.max(0, state.departments?.engineers ?? 0);
+  const salesCount = Math.max(0, state.departments?.sales ?? 0);
+  const opsCount = Math.max(0, state.departments?.ops ?? 0);
   let oneTimeActionCost = 0;
   let hitLeader = false;
   let predatoryHitRivals = false;
@@ -854,7 +1015,8 @@ export function resolveQuarterEvent(
 
     switch (actionId) {
       case 'product_sprint':
-        productScore += 10 + (cto ? cto.power * 2 : 0);
+        productScore +=
+          10 + (cto ? cto.power * 2 : 0) + Math.min(8, Math.floor(engCount * 0.8));
         baseBurnRate += 2_000;
         morale -= 4;
         break;
@@ -876,11 +1038,16 @@ export function resolveQuarterEvent(
         morale += 14;
         productScore += 2;
         break;
-      case 'b2b_sales':
-        arpu = Math.round(arpu * 1.12);
-        users += Math.max(8, Math.round(25 * growthSaturationFactor));
+      case 'b2b_sales': {
+        const salesArpuMult = 1.12 + Math.min(0.08, salesCount * 0.015);
+        arpu = Math.round(arpu * salesArpuMult);
+        users += Math.max(
+          8,
+          Math.round((25 + salesCount * 4) * growthSaturationFactor),
+        );
         morale -= 3;
         break;
+      }
       case 'competitive_strike':
         hitLeader = true;
         users += Math.round(users * 0.08 * growthSaturationFactor);
@@ -889,13 +1056,28 @@ export function resolveQuarterEvent(
       case 'fundraise': {
         const round = FUNDING_ROUNDS[fundingRound];
         if (round) {
-          const effectiveDilution = computeFundingDilution(state, fundingRound);
-          cash += round.cashGain;
-          equity = clamp(equity - effectiveDilution, 1, 100);
-          baseBurnRate += round.baseBurnIncrease;
-          morale += round.moraleBonus;
-          valuationMultiplierBonus += round.valuationMultiplierBonus;
-          fundingRound += 1;
+          const offers = getTermSheetOffers(state, fundingRound);
+          const chosenType = state.pendingTermSheet ?? 'clean_standard';
+          const offer =
+            offers.find((o) => o.type === chosenType) ?? offers[0];
+          if (offer) {
+            cash += offer.cashGain;
+            equity = clamp(equity - offer.equityDilution, 1, 100);
+            baseBurnRate += offer.baseBurnIncrease;
+            morale += offer.moraleBonus;
+            valuationMultiplierBonus += offer.valuationMultiplierBonus;
+            nextFundingRounds.push({
+              roundIndex: fundingRound,
+              roundName: round.name,
+              quarter: state.quarter,
+              termSheet: offer.type,
+              cashRaised: offer.cashGain,
+              equityDiluted: offer.equityDilution,
+              liquidationPreferenceMultiple: offer.liquidationPreferenceMultiple,
+              convertibleDebt: offer.convertibleDebt,
+            });
+            fundingRound += 1;
+          }
         }
         break;
       }
@@ -1097,13 +1279,17 @@ export function resolveQuarterEvent(
     users += Math.round((users - state.users) * 0.15 * growthSaturationFactor);
   }
 
-  // Tech debt decay & user churn
+  // Tech debt decay, ops morale stability & user churn
   const hasProductSprint = state.pendingActions.includes('product_sprint');
   const techDebtDecay = Math.max(
     1,
-    (users > 3_000 ? 4 : 3) - (hasProductSprint ? 1 : 0) - (cto ? 1 : 0),
+    (users > 3_000 ? 4 : 3) -
+      (hasProductSprint ? 1 : 0) -
+      (cto ? 1 : 0) -
+      (engCount >= 5 ? 1 : 0),
   );
   productScore -= techDebtDecay;
+  morale += Math.min(4, Math.floor(opsCount / 2));
 
   const churnRate = clamp(
     0.03 +
@@ -1205,12 +1391,17 @@ export function resolveQuarterEvent(
     (sum, e) => sum + e.quarterlySalary,
     0,
   );
-  const variableCost =
-    Math.round(quarterRevenue * (1 - industryConfig.grossMargin)) +
-    Math.round(users * 4.5);
+  const deptPayroll = computeDepartmentPayroll(state.departments);
+  const opsCostFactor = Math.max(0.65, 1 - opsCount * 0.035);
+  const variableCost = Math.round(
+    (Math.round(quarterRevenue * (1 - industryConfig.grossMargin)) +
+      Math.round(users * 4.5)) *
+      opsCostFactor,
+  );
   let totalQuarterBurn = Math.max(
     0,
     Math.round(baseBurnRate * industryConfig.burnBias * cfoBurnFactor) +
+      deptPayroll +
       variableCost +
       execSalaries +
       oneTimeActionCost +
@@ -1363,6 +1554,7 @@ export function resolveQuarterEvent(
       equity,
       'acquisition',
       state.quarter,
+      nextFundingRounds,
     );
   } else if (
     state.gameMode === 'standard' &&
@@ -1377,6 +1569,7 @@ export function resolveQuarterEvent(
       equity,
       undefined,
       MAX_QUARTERS,
+      nextFundingRounds,
     );
   } else if (
     state.gameMode === 'endless' &&
@@ -1391,6 +1584,7 @@ export function resolveQuarterEvent(
       equity,
       undefined,
       MAX_ENDLESS_QUARTERS,
+      nextFundingRounds,
     );
   }
 
@@ -1408,6 +1602,7 @@ export function resolveQuarterEvent(
         type: 'quarter_turn',
         actions: [...state.pendingActions] as [ActionId, ActionId],
         eventChoiceId: choiceId,
+        ...(state.pendingTermSheet ? { termSheet: state.pendingTermSheet } : {}),
       },
     ],
     cash: newCash,
@@ -1422,6 +1617,8 @@ export function resolveQuarterEvent(
     morale,
     equity,
     fundingRound,
+    fundingRounds: nextFundingRounds,
+    pendingTermSheet: null,
     competitors: advancedCompetitors,
     executives: nextExecutives,
     executivePool: nextExecutivePool,
@@ -1464,6 +1661,12 @@ export function replayGameRun(params: {
       case 'fire_executive':
         state = fireExecutive(state, cmd.executiveId);
         break;
+      case 'hire_department':
+        state = hireDepartmentStaff(state, cmd.department);
+        break;
+      case 'fire_department':
+        state = fireDepartmentStaff(state, cmd.department);
+        break;
       case 'acquire_competitor':
         state = acquireCompetitor(state, cmd.competitorId);
         break;
@@ -1476,7 +1679,7 @@ export function replayGameRun(params: {
         );
         break;
       case 'quarter_turn':
-        state = submitQuarterActions(state, cmd.actions);
+        state = submitQuarterActions(state, cmd.actions, undefined, cmd.termSheet);
         state = resolveQuarterEvent(state, cmd.eventChoiceId);
         break;
     }
