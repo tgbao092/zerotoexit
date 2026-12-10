@@ -30,7 +30,7 @@ export {
   computeFundingDilution,
   computeMarketSaturation,
 };
-import { pickMarketEvent } from './events';
+import { buildConsequenceEvent, pickMarketEvent } from './events';
 import { createSeededRng, generateRunSeed } from './rng';
 import type {
   ActionId,
@@ -49,7 +49,9 @@ import type {
   IndustryId,
   IpoStrategy,
   MacroCycle,
+  MarketNewsSnapshot,
   MarketSentimentId,
+  PendingConsequence,
   QuarterSnapshot,
   ReplayCommand,
   TermSheetType,
@@ -125,6 +127,19 @@ export function normalizeGameState(state: GameState): GameState {
       : 'LEGACY-SEED';
 
   const industryConfig = INDUSTRIES[state.industry] ?? INDUSTRIES.saas_ai;
+  const seedCompetitors =
+    INITIAL_COMPETITORS_BY_INDUSTRY[industryConfig.id] ??
+    INITIAL_COMPETITORS_BY_INDUSTRY.saas_ai;
+  const competitors = (state.competitors ?? []).map((c, idx) => {
+    if (c.personality) return c;
+    const matched =
+      seedCompetitors.find((sc) => sc.id === c.id) ?? seedCompetitors[idx];
+    return {
+      ...c,
+      personality: matched?.personality ?? 'cautious',
+    };
+  });
+
   const rawDepts = state.departments as Partial<DepartmentHeadcount> | undefined;
   const departments: DepartmentHeadcount = {
     engineers:
@@ -154,11 +169,16 @@ export function normalizeGameState(state: GameState): GameState {
         : Math.max(0, state.quarter * 10),
     replayLog: Array.isArray(state.replayLog) ? state.replayLog : [],
     departments,
+    competitors,
     fundingRounds: Array.isArray(state.fundingRounds) ? state.fundingRounds : [],
     pendingTermSheet: state.pendingTermSheet ?? null,
     executives,
     executivePool,
     marketSentiment: state.marketSentiment ?? null,
+    newsSnapshot: state.newsSnapshot ?? null,
+    pendingConsequences: Array.isArray(state.pendingConsequences)
+      ? state.pendingConsequences
+      : [],
     quarterlyWildcardActions,
     predatoryPricingQuarters:
       typeof state.predatoryPricingQuarters === 'number'
@@ -282,12 +302,15 @@ export function createInitialState(
   options?: {
     seed?: string;
     marketSentiment?: MarketSentimentId | null;
+    newsSnapshot?: MarketNewsSnapshot | null;
     challengeDate?: string | null;
   },
 ): GameState {
   const config = INDUSTRIES[industry] ?? INDUSTRIES.saas_ai;
   const seed = options?.seed?.trim() || generateRunSeed();
-  const initialMarketSentiment = options?.marketSentiment ?? null;
+  const initialMarketSentiment =
+    options?.newsSnapshot?.sentiment ?? options?.marketSentiment ?? null;
+  const newsSnapshot = options?.newsSnapshot ?? null;
   const challengeDate = options?.challengeDate ?? null;
   const macroCycle = getMacroCycleForQuarter(1, gameMode);
   const macroCfg = MACRO_CYCLE_CONFIG[macroCycle];
@@ -374,6 +397,8 @@ export function createInitialState(
     executives: [],
     executivePool: createInitialExecutivePool(),
     marketSentiment: initialMarketSentiment,
+    newsSnapshot,
+    pendingConsequences: [],
     quarterlyWildcardActions: pickQuarterlyWildcards(
       config.id,
       3,
@@ -822,6 +847,29 @@ export function submitQuarterActions(
   }
 
   const rng = customRng ?? createSeededRng(normalized.seed, normalized.rngStep);
+  const dueIdx = normalized.pendingConsequences.findIndex(
+    (c) => c.triggerQuarter <= normalized.quarter,
+  );
+
+  if (dueIdx >= 0) {
+    const due = normalized.pendingConsequences[dueIdx];
+    const remainingConsequences = normalized.pendingConsequences.filter(
+      (_, i) => i !== dueIdx,
+    );
+    const event = buildConsequenceEvent(due, normalized.competitors);
+    return {
+      ...normalized,
+      phase: 'event',
+      rngStep: normalized.rngStep + 1,
+      activeEvent: event,
+      pendingActions: actionIds,
+      pendingTermSheet: actionIds.includes('fundraise')
+        ? termSheet ?? 'clean_standard'
+        : null,
+      pendingConsequences: remainingConsequences,
+    };
+  }
+
   const industryConfig = INDUSTRIES[normalized.industry] ?? INDUSTRIES.saas_ai;
   const { event, nextSeenIds } = pickMarketEvent(
     normalized.seenEventIds,
@@ -921,32 +969,93 @@ function advanceCompetitors(
       ? active.reduce((best, c) => (c.revenue > best.revenue ? c : best)).id
       : null;
 
-  const baseGrowth =
-    macroCycle === 'boom' ? 1.1 : macroCycle === 'recession' ? 1.01 : 1.06;
-
   return competitors.map((c) => {
     if (c.isAcquired) return c;
+    const personality = c.personality ?? 'cautious';
+
     if (hitLeader && c.id === leaderId) {
-      const nextRev = Math.max(5_000, Math.round(c.revenue * 0.85));
-      const nextProd = clamp(c.productScore - 4, 10, 98);
+      const strikeImpact =
+        personality === 'deep_pocket'
+          ? 0.92
+          : personality === 'aggressive'
+            ? 0.9
+            : 0.85;
+      const nextRev = Math.max(5_000, Math.round(c.revenue * strikeImpact));
+      const nextProd = clamp(c.productScore - 3, 10, 98);
       const nextVal = Math.round(nextRev * 4 * (3 + nextProd / 25));
       return {
         ...c,
         revenue: nextRev,
         productScore: nextProd,
         valuation: nextVal,
+        lastReaction:
+          personality === 'aggressive'
+            ? 'Phản công giữ khách hàng chủ chốt'
+            : personality === 'deep_pocket'
+              ? 'Bơm tiền giữ chân đội ngũ'
+              : 'Co cụm bảo vệ thị phần cốt lõi',
       };
     }
 
-    const growthFactor = predatoryHitAll ? 0.88 : baseGrowth;
-    const nextRev = Math.max(5_000, Math.round(c.revenue * growthFactor));
-    const nextProd = clamp(c.productScore + 2, 10, 98);
+    if (predatoryHitAll) {
+      const warFactor =
+        personality === 'deep_pocket'
+          ? 0.98
+          : personality === 'aggressive'
+            ? 0.96
+            : 0.88;
+      const prodDelta = personality === 'deep_pocket' ? 3 : 2;
+      const nextRev = Math.max(5_000, Math.round(c.revenue * warFactor));
+      const nextProd = clamp(c.productScore + prodDelta, 10, 98);
+      const nextVal = Math.round(nextRev * 4 * (3 + nextProd / 25));
+      return {
+        ...c,
+        revenue: nextRev,
+        productScore: nextProd,
+        valuation: nextVal,
+        lastReaction:
+          personality === 'aggressive'
+            ? 'Đáp trả chiến tranh giá quyết liệt'
+            : personality === 'deep_pocket'
+              ? 'Bơm vốn bảo vệ thị phần'
+              : 'Nhường giá thấp, giữ biên lợi nhuận',
+      };
+    }
+
+    const baseGrowth =
+      personality === 'aggressive'
+        ? macroCycle === 'boom'
+          ? 1.12
+          : macroCycle === 'recession'
+            ? 1.0
+            : 1.07
+        : personality === 'deep_pocket'
+          ? macroCycle === 'boom'
+            ? 1.1
+            : macroCycle === 'recession'
+              ? 1.02
+              : 1.06
+          : macroCycle === 'boom'
+            ? 1.07
+            : macroCycle === 'recession'
+              ? 1.04
+              : 1.05;
+
+    const prodGain = personality === 'cautious' ? 3 : 2;
+    const nextRev = Math.max(5_000, Math.round(c.revenue * baseGrowth));
+    const nextProd = clamp(c.productScore + prodGain, 10, 98);
     const nextVal = Math.round(nextRev * 4 * (3 + nextProd / 25));
     return {
       ...c,
       revenue: nextRev,
       productScore: nextProd,
       valuation: nextVal,
+      lastReaction:
+        personality === 'aggressive'
+          ? 'Đẩy mạnh đốt tiền mở rộng thị phần'
+          : personality === 'deep_pocket'
+            ? 'Tích lũy vốn, theo dõi cơ hội M&A'
+            : 'Tăng trưởng chắc chắn, tối ưu sản phẩm',
     };
   });
 }
@@ -1498,9 +1607,75 @@ export function resolveQuarterEvent(
     equity,
     actionsTaken: [...state.pendingActions],
     ...(gambleOutcomes.length > 0 ? { gambleOutcomes } : {}),
+    ...(state.activeEvent.causalLink
+      ? { causalLink: state.activeEvent.causalLink }
+      : {}),
     eventTitle: state.activeEvent.title,
     eventChoiceLabel: choice.label,
   };
+
+  // Schedule deterministic follow-up consequences from risky actions or cash distress
+  const nextConsequences: PendingConsequence[] = [
+    ...(state.pendingConsequences ?? []),
+  ];
+  const queueConsequence = (item: PendingConsequence) => {
+    if (!nextConsequences.some((c) => c.id === item.id)) {
+      nextConsequences.push(item);
+    }
+  };
+
+  for (const outcome of gambleOutcomes) {
+    if (!outcome.success) continue;
+    if (
+      outcome.actionId === 'regulatory_arbitrage' ||
+      outcome.actionId === 'aggressive_data_monetization'
+    ) {
+      queueConsequence({
+        id: 'consequence_regulatory_crackdown',
+        triggerQuarter: state.quarter + 2,
+        sourceQuarter: state.quarter,
+        sourceLabel: outcome.actionTitle,
+      });
+    } else if (
+      outcome.actionId === 'gray_hat_viral' ||
+      outcome.actionId === 'founder_stunt_pr'
+    ) {
+      queueConsequence({
+        id: 'consequence_viral_backlash',
+        triggerQuarter: state.quarter + 2,
+        sourceQuarter: state.quarter,
+        sourceLabel: outcome.actionTitle,
+      });
+    } else if (outcome.actionId === 'all_in_ai_pivot') {
+      queueConsequence({
+        id: 'consequence_ai_breakthrough_reward',
+        triggerQuarter: state.quarter + 2,
+        sourceQuarter: state.quarter,
+        sourceLabel: outcome.actionTitle,
+      });
+    }
+  }
+
+  const deepPocketRival = advancedCompetitors.find(
+    (c) =>
+      !c.isAcquired &&
+      c.personality === 'deep_pocket' &&
+      c.valuation >= quarterValuation * 2,
+  );
+  if (
+    deepPocketRival &&
+    newCash > 0 &&
+    newCash < totalQuarterBurn * 2.5 &&
+    state.quarter >= 3
+  ) {
+    queueConsequence({
+      id: 'consequence_distressed_buyout',
+      triggerQuarter: state.quarter + 1,
+      sourceQuarter: state.quarter,
+      sourceLabel: `Quỹ tiền mặt mỏng trước ${deepPocketRival.name}`,
+      rivalId: deepPocketRival.id,
+    });
+  }
 
   const delta = {
     cash: newCash - state.cash,
@@ -1622,6 +1797,7 @@ export function resolveQuarterEvent(
     competitors: advancedCompetitors,
     executives: nextExecutives,
     executivePool: nextExecutivePool,
+    pendingConsequences: nextConsequences,
     quarterlyWildcardActions: pickQuarterlyWildcards(state.industry, 3, rng),
     predatoryPricingQuarters,
     activeEvent: null,
@@ -1637,12 +1813,14 @@ export function replayGameRun(params: {
   gameMode: GameMode;
   seed: string;
   marketSentiment: MarketSentimentId | null;
+  newsSnapshot?: MarketNewsSnapshot | null;
   challengeDate?: string | null;
   commands: ReplayCommand[];
 }): GameState {
   let state = createInitialState(params.industry, params.gameMode, {
     seed: params.seed,
     marketSentiment: params.marketSentiment,
+    newsSnapshot: params.newsSnapshot ?? null,
     challengeDate: params.challengeDate ?? null,
   });
 

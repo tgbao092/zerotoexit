@@ -98,6 +98,11 @@ export function QuarterLog({ history, embedded = false }: QuarterLogProps) {
                   <div className="mt-0.5 text-[11px] text-slate-500">
                     Sự kiện: {item.eventTitle} ({item.eventChoiceLabel})
                   </div>
+                  {item.causalLink && (
+                    <div className="mt-0.5 text-[10px] font-medium text-cyan-300/90">
+                      ↳ {item.causalLink}
+                    </div>
+                  )}
                 </li>
               );
             })}

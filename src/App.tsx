@@ -42,6 +42,7 @@ import type {
   DepartmentId,
   GameState,
   IpoStrategy,
+  MarketNewsSnapshot,
   MarketSentimentId,
   MultiplayerPlayer,
   MultiplayerRoom,
@@ -101,6 +102,14 @@ export default function App() {
   const [liveSentiment, setLiveSentiment] = useState<MarketSentimentId>(() =>
     computeMarketSentiment(FALLBACK_MARKET_NEWS),
   );
+  const [liveNewsSnapshot, setLiveNewsSnapshot] =
+    useState<MarketNewsSnapshot>(() => ({
+      sentiment: computeMarketSentiment(FALLBACK_MARKET_NEWS),
+      headline: FALLBACK_MARKET_NEWS[0].title,
+      source: FALLBACK_MARKET_NEWS[0].source,
+      tag: FALLBACK_MARKET_NEWS[0].tag,
+      capturedAt: FALLBACK_MARKET_NEWS[0].publishedAt,
+    }));
 
   const [mpRoom, setMpRoom] = useState<MultiplayerRoom | null>(null);
   const [mpPlayers, setMpPlayers] = useState<MultiplayerPlayer[]>([]);
@@ -112,6 +121,7 @@ export default function App() {
   const mpStartedRef = useRef<boolean>(false);
   const runProfileRef = useRef<RunProfile | null>(runProfile);
   const liveSentimentRef = useRef<MarketSentimentId>(liveSentiment);
+  const liveNewsSnapshotRef = useRef<MarketNewsSnapshot>(liveNewsSnapshot);
 
   useEffect(() => {
     runProfileRef.current = runProfile;
@@ -120,6 +130,10 @@ export default function App() {
   useEffect(() => {
     liveSentimentRef.current = liveSentiment;
   }, [liveSentiment]);
+
+  useEffect(() => {
+    liveNewsSnapshotRef.current = liveNewsSnapshot;
+  }, [liveNewsSnapshot]);
 
   const localPlayerId = useMemo(() => getOrCreatePlayerId(authUser), [authUser]);
   const availableActions = getAvailableActions(game);
@@ -168,6 +182,7 @@ export default function App() {
             ...prev,
             marketSentiment: liveSentiment,
             initialMarketSentiment: liveSentiment,
+            newsSnapshot: liveNewsSnapshotRef.current,
           },
     );
   }, [liveSentiment, screenMode]);
@@ -208,13 +223,22 @@ export default function App() {
       setShowFundraisingModal(false);
       setSelectedTermSheet('clean_standard');
       setScreenMode('game');
+      const resolvedSentiment =
+        options?.marketSentiment !== undefined
+          ? options.marketSentiment
+          : liveSentimentRef.current;
+      const resolvedSnapshot =
+        resolvedSentiment === null
+          ? null
+          : options?.marketSentiment !== undefined
+            ? { ...liveNewsSnapshotRef.current, sentiment: resolvedSentiment }
+            : liveNewsSnapshotRef.current;
+
       setGame(
         createInitialState(profile.industry, profile.gameMode ?? 'standard', {
           seed: options?.seed,
-          marketSentiment:
-            options?.marketSentiment !== undefined
-              ? options.marketSentiment
-              : liveSentimentRef.current,
+          marketSentiment: resolvedSentiment,
+          newsSnapshot: resolvedSnapshot,
           challengeDate: options?.challengeDate ?? profile.challengeDate ?? null,
         }),
       );
@@ -626,7 +650,10 @@ export default function App() {
       <div inert={hasBlockingModal || undefined}>
         {screenMode === 'hub' ? (
           <>
-            <MarketNewsTicker onSentimentChange={setLiveSentiment} />
+            <MarketNewsTicker
+              onSentimentChange={setLiveSentiment}
+              onNewsSnapshotChange={setLiveNewsSnapshot}
+            />
             {activeView === 'leaderboard' ? (
               <main className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6">
                 <button
@@ -676,6 +703,7 @@ export default function App() {
               gameMode={game.gameMode}
               macroCycle={game.macroCycle}
               marketSentiment={game.marketSentiment}
+              newsSnapshot={game.newsSnapshot}
               hasIpoed={game.hasIpoed}
               ipoTicker={game.ipoTicker}
               canIpo={canIpo}
@@ -706,7 +734,11 @@ export default function App() {
               onReset={handleReset}
             />
 
-            <MarketNewsTicker onSentimentChange={setLiveSentiment} />
+            <MarketNewsTicker
+              onSentimentChange={setLiveSentiment}
+              onNewsSnapshotChange={setLiveNewsSnapshot}
+              lockedNewsSnapshot={game.newsSnapshot}
+            />
 
             <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-4 pb-20 sm:px-6 lg:pb-6">
               {activeView === 'leaderboard' ? (

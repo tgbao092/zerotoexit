@@ -15,6 +15,9 @@ const CRISIS_EVENT_IDS = new Set([
   'macro_slowdown',
   'c_level_poaching',
   'c_level_conflict',
+  'consequence_regulatory_crackdown',
+  'consequence_viral_backlash',
+  'consequence_distressed_buyout',
 ]);
 
 export function EventModal({
@@ -77,6 +80,12 @@ export function EventModal({
             </span>
           )}
         </div>
+
+        {event.causalLink && (
+          <div className="mt-3 rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-3 py-1.5 text-xs font-medium text-cyan-200">
+            ↳ {event.causalLink}
+          </div>
+        )}
 
         <h2
           id="event-modal-title"

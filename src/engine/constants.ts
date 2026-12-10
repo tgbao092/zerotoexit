@@ -1,5 +1,6 @@
 import type {
   Competitor,
+  CompetitorPersonality,
   DepartmentHeadcount,
   DepartmentId,
   Executive,
@@ -108,6 +109,27 @@ export const MACRO_CYCLE_CONFIG: Record<
   },
 };
 
+export const COMPETITOR_PERSONALITY_CONFIG: Record<
+  CompetitorPersonality,
+  { label: string; description: string; badgeClass: string }
+> = {
+  aggressive: {
+    label: 'Hung hăng',
+    description: 'Mở rộng nhanh và sẵn sàng đáp trả trực diện khi bị giảm giá cạnh tranh.',
+    badgeClass: 'border-rose-500/40 bg-rose-500/15 text-rose-300',
+  },
+  deep_pocket: {
+    label: 'Giàu vốn',
+    description: 'Chống chịu tốt trước chiến tranh giá và có thể gửi đề nghị thâu tóm khi bạn yếu tiền.',
+    badgeClass: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
+  },
+  cautious: {
+    label: 'Thận trọng',
+    description: 'Tăng trưởng ổn định, ưu tiên biên lợi nhuận và chất lượng sản phẩm.',
+    badgeClass: 'border-sky-500/40 bg-sky-500/15 text-sky-300',
+  },
+};
+
 export const INITIAL_COMPETITORS_BY_INDUSTRY: Record<
   IndustryId,
   Omit<Competitor, 'marketShare' | 'isAcquired'>[]
@@ -117,6 +139,7 @@ export const INITIAL_COMPETITORS_BY_INDUSTRY: Record<
       id: 'comp_saas_1',
       name: 'VortexCloud AI',
       tagline: 'Tự động hóa quy trình B2B',
+      personality: 'deep_pocket',
       revenue: 24_000,
       productScore: 34,
       valuation: 650_000,
@@ -125,6 +148,7 @@ export const INITIAL_COMPETITORS_BY_INDUSTRY: Record<
       id: 'comp_saas_2',
       name: 'PromptScale',
       tagline: 'Copilot cho đội Sales',
+      personality: 'aggressive',
       revenue: 18_000,
       productScore: 28,
       valuation: 420_000,
@@ -133,6 +157,7 @@ export const INITIAL_COMPETITORS_BY_INDUSTRY: Record<
       id: 'comp_saas_3',
       name: 'KiloOps',
       tagline: 'Giám sát hạ tầng đám mây',
+      personality: 'cautious',
       revenue: 15_000,
       productScore: 24,
       valuation: 350_000,
@@ -143,6 +168,7 @@ export const INITIAL_COMPETITORS_BY_INDUSTRY: Record<
       id: 'comp_fin_1',
       name: 'PayGrid VN',
       tagline: 'Cổng thanh toán đa kênh',
+      personality: 'deep_pocket',
       revenue: 32_000,
       productScore: 36,
       valuation: 900_000,
@@ -151,6 +177,7 @@ export const INITIAL_COMPETITORS_BY_INDUSTRY: Record<
       id: 'comp_fin_2',
       name: 'CreditFlow',
       tagline: 'Chấm điểm tín dụng SME',
+      personality: 'aggressive',
       revenue: 25_000,
       productScore: 31,
       valuation: 680_000,
@@ -159,6 +186,7 @@ export const INITIAL_COMPETITORS_BY_INDUSTRY: Record<
       id: 'comp_fin_3',
       name: 'VaultLedger',
       tagline: 'Quản trị ngân quỹ doanh nghiệp',
+      personality: 'cautious',
       revenue: 19_000,
       productScore: 26,
       valuation: 480_000,
@@ -169,6 +197,7 @@ export const INITIAL_COMPETITORS_BY_INDUSTRY: Record<
       id: 'comp_com_1',
       name: 'FlashCart',
       tagline: 'Giao nhanh D2C 2 giờ',
+      personality: 'aggressive',
       revenue: 28_000,
       productScore: 30,
       valuation: 600_000,
@@ -177,6 +206,7 @@ export const INITIAL_COMPETITORS_BY_INDUSTRY: Record<
       id: 'comp_com_2',
       name: 'SocialMart',
       tagline: 'Thương mại qua livestream',
+      personality: 'deep_pocket',
       revenue: 22_000,
       productScore: 27,
       valuation: 460_000,
@@ -185,6 +215,7 @@ export const INITIAL_COMPETITORS_BY_INDUSTRY: Record<
       id: 'comp_com_3',
       name: 'BoxDirect',
       tagline: 'Chuỗi cung ứng hàng tiêu dùng',
+      personality: 'cautious',
       revenue: 16_000,
       productScore: 23,
       valuation: 340_000,
@@ -195,6 +226,7 @@ export const INITIAL_COMPETITORS_BY_INDUSTRY: Record<
       id: 'comp_ed_1',
       name: 'MedMind Care',
       tagline: 'Khám từ xa & hồ sơ số',
+      personality: 'deep_pocket',
       revenue: 21_000,
       productScore: 33,
       valuation: 580_000,
@@ -203,6 +235,7 @@ export const INITIAL_COMPETITORS_BY_INDUSTRY: Record<
       id: 'comp_ed_2',
       name: 'SkillForge',
       tagline: 'Đào tạo AI cho doanh nghiệp',
+      personality: 'aggressive',
       revenue: 17_500,
       productScore: 29,
       valuation: 430_000,
@@ -211,6 +244,7 @@ export const INITIAL_COMPETITORS_BY_INDUSTRY: Record<
       id: 'comp_ed_3',
       name: 'VitaTrack',
       tagline: 'Theo dõi sức khỏe định kỳ',
+      personality: 'cautious',
       revenue: 14_000,
       productScore: 25,
       valuation: 320_000,

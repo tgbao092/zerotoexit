@@ -70,15 +70,41 @@ export type FailureReason = 'bankruptcy' | 'burnout';
 
 export type EventCategory = 'Thị trường' | 'Đối thủ' | 'Khách hàng' | 'Nội bộ';
 
+export type CompetitorPersonality = 'aggressive' | 'cautious' | 'deep_pocket';
+
 export interface Competitor {
   id: string;
   name: string;
   tagline: string;
+  personality: CompetitorPersonality;
+  lastReaction?: string;
   revenue: number;
   productScore: number;
   valuation: number;
   marketShare: number;
   isAcquired: boolean;
+}
+
+export type ConsequenceEventId =
+  | 'consequence_regulatory_crackdown'
+  | 'consequence_viral_backlash'
+  | 'consequence_ai_breakthrough_reward'
+  | 'consequence_distressed_buyout';
+
+export interface PendingConsequence {
+  id: ConsequenceEventId;
+  triggerQuarter: number;
+  sourceQuarter: number;
+  sourceLabel: string;
+  rivalId?: string;
+}
+
+export interface MarketNewsSnapshot {
+  sentiment: MarketSentimentId;
+  headline: string;
+  source: string;
+  tag: string;
+  capturedAt: string;
 }
 
 export type DepartmentId = 'engineers' | 'sales' | 'ops';
@@ -210,6 +236,7 @@ export interface MarketEvent {
   title: string;
   category: EventCategory;
   description: string;
+  causalLink?: string;
   choices: EventChoice[];
 }
 
@@ -226,6 +253,7 @@ export interface QuarterSnapshot {
   equity: number;
   actionsTaken: ActionId[];
   gambleOutcomes?: GambleOutcome[];
+  causalLink?: string;
   eventTitle: string;
   eventChoiceLabel: string;
 }
@@ -308,6 +336,8 @@ export interface GameState {
   executives: Executive[];
   executivePool: Executive[];
   marketSentiment: MarketSentimentId | null;
+  newsSnapshot?: MarketNewsSnapshot | null;
+  pendingConsequences: PendingConsequence[];
   quarterlyWildcardActions: ActionId[];
   predatoryPricingQuarters: number;
   hasIpoed: boolean;

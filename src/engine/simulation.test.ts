@@ -1137,3 +1137,132 @@ describe('Departments & Term Sheets / Exit Waterfall (feat/departments-and-terms
     expect(normalized.pendingTermSheet).toBeNull();
   });
 });
+
+describe('AI Personalities, Consequence Chains & News Snapshot (feat/ai-personalities-and-chains)', () => {
+  it('assigns distinct personalities and reacts differently to predatory pricing', () => {
+    const base = { ...createInitialState('saas_ai'), cash: 500_000 };
+    const personalities = base.competitors.map((c) => c.personality);
+    expect(personalities).toContain('deep_pocket');
+    expect(personalities).toContain('aggressive');
+    expect(personalities).toContain('cautious');
+
+    const event = MARKET_EVENTS.find((e) => e.id === 'ai_productivity_boom')!;
+    const afterWar = resolveQuarterEvent(
+      {
+        ...base,
+        phase: 'event',
+        activeEvent: event,
+        pendingActions: ['predatory_pricing', 'team_culture'],
+      },
+      'reinvest_speed',
+    );
+
+    const deepPocket = afterWar.competitors.find(
+      (c) => c.personality === 'deep_pocket',
+    )!;
+    const aggressive = afterWar.competitors.find(
+      (c) => c.personality === 'aggressive',
+    )!;
+    const cautious = afterWar.competitors.find(
+      (c) => c.personality === 'cautious',
+    )!;
+
+    expect(deepPocket.lastReaction).toContain('Bơm vốn');
+    expect(aggressive.lastReaction).toContain('Đáp trả');
+    expect(cautious.lastReaction).toContain('biên lợi nhuận');
+  });
+
+  it('triggers consequence chain 2 quarters after winning all_in_ai_pivot and replays identically with newsSnapshot', () => {
+    const snapshot = {
+      sentiment: 'tech_wave' as const,
+      headline: 'AI bứt phá doanh thu doanh nghiệp',
+      source: 'VnExpress',
+      tag: 'Công nghệ & AI',
+      capturedAt: '2026-12-10T08:00:00Z',
+    };
+
+    // Seed chosen so rng() < 0.6 on Q1 all_in_ai_pivot; verify consequence fires on Q3
+    let live = {
+      ...createInitialState('saas_ai', 'standard', {
+        seed: 'CHAIN-TEST-01',
+        newsSnapshot: snapshot,
+      }),
+      cash: 800_000,
+    };
+
+    // Q1: force win on all_in_ai_pivot by picking seed or deterministic rng
+    const event = MARKET_EVENTS.find((e) => e.id === 'ai_productivity_boom')!;
+    live = resolveQuarterEvent(
+      {
+        ...live,
+        phase: 'event',
+        activeEvent: event,
+        pendingActions: ['all_in_ai_pivot', 'team_culture'],
+      },
+      'reinvest_speed',
+      () => 0.1,
+    );
+    expect(live.pendingConsequences).toHaveLength(1);
+    expect(live.pendingConsequences[0]).toMatchObject({
+      id: 'consequence_ai_breakthrough_reward',
+      triggerQuarter: 3,
+      sourceQuarter: 1,
+    });
+
+    // Q2: normal turn
+    live = submitQuarterActions(live, ['team_culture', 'b2b_sales']);
+    live = resolveQuarterEvent(live, live.activeEvent!.choices[0].id);
+    expect(live.quarter).toBe(3);
+
+    // Q3: consequence triggers automatically
+    live = submitQuarterActions(live, ['team_culture', 'b2b_sales']);
+    expect(live.activeEvent?.id).toBe('consequence_ai_breakthrough_reward');
+    expect(live.activeEvent?.causalLink).toContain('Hệ quả từ Quý 1');
+
+    live = resolveQuarterEvent(live, 'license_upfront');
+    const q3Log = live.history[live.history.length - 1];
+    expect(q3Log.causalLink).toContain('Hệ quả từ Quý 1');
+
+    // Full seeded replay with locked newsSnapshot (from Q1 normal seeded run)
+    let seededLive = createInitialState('saas_ai', 'standard', {
+      seed: 'REPLAY-SNAPSHOT-77',
+      newsSnapshot: snapshot,
+    });
+    for (let i = 0; i < 4 && seededLive.phase !== 'gameover'; i += 1) {
+      const avail = getAvailableActions(seededLive)
+        .filter((a) => a.available)
+        .map((a) => a.definition.id);
+      seededLive = submitQuarterActions(seededLive, [avail[0], avail[1]]);
+      seededLive = resolveQuarterEvent(
+        seededLive,
+        seededLive.activeEvent!.choices[0].id,
+      );
+    }
+
+    const replayed = replayGameRun({
+      industry: seededLive.industry,
+      gameMode: seededLive.gameMode,
+      seed: seededLive.seed,
+      marketSentiment: seededLive.initialMarketSentiment,
+      newsSnapshot: seededLive.newsSnapshot,
+      commands: seededLive.replayLog,
+    });
+    expect(replayed.newsSnapshot).toEqual(snapshot);
+    expect(replayed.history).toEqual(seededLive.history);
+  });
+
+  it('backfills competitor personalities, pendingConsequences, and newsSnapshot for legacy saves', () => {
+    const fresh = createInitialState('fintech');
+    const legacy = {
+      ...fresh,
+      competitors: fresh.competitors.map(({ personality: _p, ...rest }) => rest),
+    } as unknown as Record<string, unknown>;
+    delete legacy.pendingConsequences;
+    delete legacy.newsSnapshot;
+
+    const normalized = normalizeGameState(legacy as unknown as GameState);
+    expect(normalized.competitors.every((c) => Boolean(c.personality))).toBe(true);
+    expect(normalized.pendingConsequences).toEqual([]);
+    expect(normalized.newsSnapshot).toBeNull();
+  });
+});

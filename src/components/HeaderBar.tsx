@@ -19,7 +19,12 @@ import {
 } from 'lucide-react';
 import { MACRO_CYCLE_CONFIG, MARKET_SENTIMENT_CONFIG } from '../engine/constants';
 import { calculateRunwayMonths, formatCurrency } from '../engine/simulation';
-import type { GameMode, MacroCycle, MarketSentimentId } from '../engine/types';
+import type {
+  GameMode,
+  MacroCycle,
+  MarketNewsSnapshot,
+  MarketSentimentId,
+} from '../engine/types';
 import type { AuthUser } from '../services/auth';
 
 export type ActiveView = 'dashboard' | 'leaderboard' | 'history';
@@ -30,6 +35,7 @@ interface HeaderBarProps {
   gameMode: GameMode;
   macroCycle: MacroCycle;
   marketSentiment?: MarketSentimentId | null;
+  newsSnapshot?: MarketNewsSnapshot | null;
   hasIpoed: boolean;
   ipoTicker: string | null;
   canIpo: boolean;
@@ -59,6 +65,7 @@ export function HeaderBar({
   gameMode,
   macroCycle,
   marketSentiment,
+  newsSnapshot,
   hasIpoed,
   ipoTicker,
   canIpo,
@@ -152,7 +159,9 @@ export function HeaderBar({
               )}
               {marketSentiment && (
                 <span
-                  title={`Tâm lý Thị trường hôm nay (${MARKET_SENTIMENT_CONFIG[marketSentiment].label}): ${MARKET_SENTIMENT_CONFIG[marketSentiment].effectSummary}`}
+                  title={`Tâm lý Thị trường (${MARKET_SENTIMENT_CONFIG[marketSentiment].label}): ${MARKET_SENTIMENT_CONFIG[marketSentiment].effectSummary}${
+                    newsSnapshot ? ` · Tin chốt ván: "${newsSnapshot.headline}"` : ''
+                  }`}
                   className={`rounded border px-2 py-0.5 text-[11px] font-medium ${MARKET_SENTIMENT_CONFIG[marketSentiment].badgeClass}`}
                 >
                   Thị trường: {MARKET_SENTIMENT_CONFIG[marketSentiment].shortLabel}

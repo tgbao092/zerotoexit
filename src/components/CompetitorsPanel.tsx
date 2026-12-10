@@ -1,4 +1,5 @@
 import { Building2, CheckCircle2, Swords } from 'lucide-react';
+import { COMPETITOR_PERSONALITY_CONFIG } from '../engine/constants';
 import { formatCurrency, getAcquisitionCost } from '../engine/simulation';
 import type { Competitor } from '../engine/types';
 
@@ -63,6 +64,8 @@ export function CompetitorsPanel({
         {competitors.map((comp) => {
           const cost = getAcquisitionCost(comp);
           const canAfford = !comp.isAcquired && playerCash >= cost && !disabled;
+          const personalityMeta =
+            COMPETITOR_PERSONALITY_CONFIG[comp.personality ?? 'cautious'];
 
           return (
             <div
@@ -76,7 +79,7 @@ export function CompetitorsPanel({
               <div>
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <Building2
                         className="h-3.5 w-3.5 text-slate-400"
                         aria-hidden="true"
@@ -84,6 +87,12 @@ export function CompetitorsPanel({
                       <h3 className="text-xs font-semibold text-zinc-100">
                         {comp.name}
                       </h3>
+                      <span
+                        title={personalityMeta.description}
+                        className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${personalityMeta.badgeClass}`}
+                      >
+                        {personalityMeta.label}
+                      </span>
                     </div>
                     <p className="mt-0.5 text-[11px] text-slate-500">
                       {comp.tagline}
@@ -95,24 +104,31 @@ export function CompetitorsPanel({
                 </div>
 
                 {!comp.isAcquired && (
-                  <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-slate-800/80 pt-2 font-mono tabular-nums text-[11px]">
-                    <div>
-                      <div className="text-[10px] text-slate-500">Doanh thu</div>
-                      <div className="text-sky-400">
-                        {formatCurrency(comp.revenue)}
+                  <>
+                    <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-slate-800/80 pt-2 font-mono tabular-nums text-[11px]">
+                      <div>
+                        <div className="text-[10px] text-slate-500">Doanh thu</div>
+                        <div className="text-sky-400">
+                          {formatCurrency(comp.revenue)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500">SP</div>
+                        <div className="text-zinc-200">{comp.productScore}/100</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500">Định giá</div>
+                        <div className="text-cyan-300">
+                          {formatCurrency(comp.valuation)}
+                        </div>
                       </div>
                     </div>
-                    <div>
-                      <div className="text-[10px] text-slate-500">SP</div>
-                      <div className="text-zinc-200">{comp.productScore}/100</div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] text-slate-500">Định giá</div>
-                      <div className="text-cyan-300">
-                        {formatCurrency(comp.valuation)}
+                    {comp.lastReaction && (
+                      <div className="mt-1.5 rounded border border-slate-800/90 bg-slate-900/70 px-2 py-1 text-[10px] text-slate-300">
+                        Phản ứng: {comp.lastReaction}
                       </div>
-                    </div>
-                  </div>
+                    )}
+                  </>
                 )}
               </div>
 

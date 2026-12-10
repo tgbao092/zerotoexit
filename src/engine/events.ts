@@ -3,6 +3,7 @@ import type {
   EventCategory,
   Executive,
   MarketEvent,
+  PendingConsequence,
 } from './types';
 
 export const MARKET_EVENTS: MarketEvent[] = [
@@ -521,6 +522,127 @@ export function buildCLevelConflictEvent(
       },
     ],
   };
+}
+
+export function buildConsequenceEvent(
+  consequence: PendingConsequence,
+  competitors: Competitor[],
+): MarketEvent {
+  const causalLink = `Hệ quả từ Quý ${consequence.sourceQuarter}: ${consequence.sourceLabel}`;
+  const rival =
+    competitors.find((c) => c.id === consequence.rivalId && !c.isAcquired) ??
+    competitors.find((c) => !c.isAcquired);
+
+  switch (consequence.id) {
+    case 'consequence_regulatory_crackdown':
+      return {
+        id: 'consequence_regulatory_crackdown',
+        title: 'Hậu kiểm Pháp lý & Dữ liệu từ cơ quan quản lý',
+        category: 'Khách hàng',
+        causalLink,
+        description:
+          'Cơ quan chức năng mở đợt rà soát hồ sơ tuân thủ sau chiến dịch tăng trưởng lách luật / khai thác dữ liệu trước đó.',
+        choices: [
+          {
+            id: 'settle_compliance',
+            label: 'Nộp phạt hành chính & chuẩn hóa quy trình ngay',
+            description: 'Dứt điểm rủi ro pháp lý để giữ uy tín dài hạn.',
+            impactHint: '-$65K Tiền mặt, +3 Chất lượng SP, -3 Tinh thần',
+            effect: { cashDelta: -65_000, productDelta: 3, moraleDelta: -3 },
+          },
+          {
+            id: 'contest_audit',
+            label: 'Thuê luật sư kháng nghị & thu hẹp tính năng nhạy cảm',
+            description: 'Giảm tiền phạt nhưng làm gián đoạn tăng trưởng người dùng.',
+            impactHint: '+$25K Chi phí quý, -14% Người dùng, -6 Tinh thần',
+            effect: {
+              burnDelta: 25_000,
+              usersMultiplier: 0.86,
+              moraleDelta: -6,
+            },
+          },
+        ],
+      };
+
+    case 'consequence_viral_backlash':
+      return {
+        id: 'consequence_viral_backlash',
+        title: 'Làn sóng Phản ứng Cộng đồng hậu Viral',
+        category: 'Thị trường',
+        causalLink,
+        description:
+          'Người dùng mới phàn nàn về chiến thuật mời gọi "vùng xám" / phát ngôn gây tranh cãi trước đây.',
+        choices: [
+          {
+            id: 'public_apology_cleanup',
+            label: 'Công khai xin lỗi & tặng gói ưu đãi giữ chân',
+            description: 'Giảm doanh thu ngắn hạn nhưng phục hồi niềm tin.',
+            impactHint: '-12% Doanh thu quý, +4 Tinh thần',
+            effect: { revenueMultiplier: 0.88, moraleDelta: 4 },
+          },
+          {
+            id: 'ignore_backlash',
+            label: 'Phớt lờ dư luận, tập trung chạy tiếp phễu tăng trưởng',
+            description: 'Không tốn tiền mặt nhưng tỷ lệ rời bỏ tăng cao.',
+            impactHint: '-16% Người dùng, -8 Tinh thần',
+            effect: { usersMultiplier: 0.84, moraleDelta: -8 },
+          },
+        ],
+      };
+
+    case 'consequence_ai_breakthrough_reward':
+      return {
+        id: 'consequence_ai_breakthrough_reward',
+        title: 'Hợp đồng Bản quyền Lõi AI Thế hệ mới',
+        category: 'Khách hàng',
+        causalLink,
+        description:
+          'Thành quả từ cú đặt cược Lõi AI trước đó thu hút hai đối tác lớn muốn mua bản quyền tích hợp.',
+        choices: [
+          {
+            id: 'license_upfront',
+            label: 'Nhận phí bản quyền trả trước 1 lần',
+            description: 'Bơm ngay lượng tiền mặt lớn và nâng bội số định giá.',
+            impactHint: '+$140K Tiền mặt, +0.4x Định giá',
+            effect: { cashDelta: 140_000, valuationMultiplierDelta: 0.4 },
+          },
+          {
+            id: 'recurring_oem',
+            label: 'Ký chia sẻ doanh thu định kỳ (OEM)',
+            description: 'Tăng ARPU dài hạn và thu hút thêm người dùng B2B.',
+            impactHint: '+15% ARPU, +10% Người dùng',
+            effect: { arpuMultiplier: 1.15, usersMultiplier: 1.1 },
+          },
+        ],
+      };
+
+    case 'consequence_distressed_buyout': {
+      const buyerName = rival?.name ?? 'Tập đoàn dẫn đầu';
+      return {
+        id: 'consequence_distressed_buyout',
+        title: `${buyerName} gửi đề nghị thâu tóm giá thấp`,
+        category: 'Đối thủ',
+        causalLink,
+        description: `Nhận thấy quỹ tiền mặt của bạn đang mỏng, ${buyerName} (${rival?.personality === 'deep_pocket' ? 'Giàu vốn' : 'Đối thủ lớn'}) đề nghị mua lại công ty ngay với mức giá chiết khấu.`,
+        choices: [
+          {
+            id: 'accept_distressed_exit',
+            label: 'Chấp nhận bán lại để chốt thoái vốn an toàn',
+            description: 'Kết thúc ván ngay với trạng thái M&A (Acquired).',
+            impactHint: 'Kết thúc ván ngay · M&A (Acquired)',
+            effect: { immediateExitTier: 'acquisition' },
+          },
+          {
+            id: 'reject_distressed_offer',
+            label: 'Từ chối bán rẻ — Tự lực tái cấu trúc',
+            description: 'Đội ngũ quyết tâm chiến đấu độc lập, tinh thần tăng nhẹ.',
+            impactHint: '+5 Tinh thần, +0.2x Định giá',
+            effect: { moraleDelta: 5, valuationMultiplierDelta: 0.2 },
+          },
+        ],
+      };
+    }
+  }
 }
 
 export function pickMarketEvent(

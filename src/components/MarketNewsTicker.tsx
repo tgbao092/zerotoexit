@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Activity, ExternalLink, Newspaper, RefreshCw, X } from 'lucide-react';
 import { MARKET_SENTIMENT_CONFIG } from '../engine/constants';
 import { computeMarketSentiment } from '../engine/simulation';
-import type { MarketSentimentId } from '../engine/types';
+import type { MarketNewsSnapshot, MarketSentimentId } from '../engine/types';
 import {
   FALLBACK_MARKET_NEWS,
   fetchMarketNews,
@@ -29,9 +29,15 @@ function formatVietnamTime(isoString: string | null): string | null {
 
 interface MarketNewsTickerProps {
   onSentimentChange?: (sentiment: MarketSentimentId) => void;
+  onNewsSnapshotChange?: (snapshot: MarketNewsSnapshot) => void;
+  lockedNewsSnapshot?: MarketNewsSnapshot | null;
 }
 
-export function MarketNewsTicker({ onSentimentChange }: MarketNewsTickerProps) {
+export function MarketNewsTicker({
+  onSentimentChange,
+  onNewsSnapshotChange,
+  lockedNewsSnapshot,
+}: MarketNewsTickerProps) {
   const [items, setItems] = useState<MarketNewsItem[]>(FALLBACK_MARKET_NEWS);
   const [isLive, setIsLive] = useState(false);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
@@ -42,10 +48,29 @@ export function MarketNewsTicker({ onSentimentChange }: MarketNewsTickerProps) {
 
   const sentiment = computeMarketSentiment(items);
   const sentimentCfg = MARKET_SENTIMENT_CONFIG[sentiment];
+  const activeSentimentCfg = lockedNewsSnapshot
+    ? MARKET_SENTIMENT_CONFIG[lockedNewsSnapshot.sentiment]
+    : sentimentCfg;
 
   useEffect(() => {
     onSentimentChange?.(sentiment);
-  }, [onSentimentChange, sentiment]);
+    const lead =
+      items.find(
+        (it) =>
+          (sentiment === 'tech_wave' && it.tag === 'Công nghệ & AI') ||
+          (sentiment === 'capital_boom' && it.tag === 'Thị trường vốn') ||
+          (sentiment === 'macro_caution' && it.tag === 'Vĩ mô'),
+      ) ?? items[0];
+    if (lead) {
+      onNewsSnapshotChange?.({
+        sentiment,
+        headline: lead.title,
+        source: lead.source,
+        tag: lead.tag,
+        capturedAt: fetchedAt ?? new Date().toISOString(),
+      });
+    }
+  }, [fetchedAt, items, onNewsSnapshotChange, onSentimentChange, sentiment]);
 
   const loadNews = useCallback(async (forceRefresh = false) => {
     setIsRefreshing(true);
@@ -175,14 +200,24 @@ export function MarketNewsTicker({ onSentimentChange }: MarketNewsTickerProps) {
                   )}
                 </p>
                 <div
-                  className={`mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] ${sentimentCfg.badgeClass}`}
+                  className={`mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] ${activeSentimentCfg.badgeClass}`}
                 >
                   <Activity className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span className="font-semibold">
-                    Tâm lý Thị trường hôm nay: {sentimentCfg.label}
+                    {lockedNewsSnapshot
+                      ? `Snapshot ván chơi: ${activeSentimentCfg.label}`
+                      : `Tâm lý Thị trường hôm nay: ${activeSentimentCfg.label}`}
                   </span>
-                  <span className="opacity-85">({sentimentCfg.effectSummary})</span>
+                  <span className="opacity-85">
+                    ({activeSentimentCfg.effectSummary})
+                  </span>
                 </div>
+                {lockedNewsSnapshot && (
+                  <p className="mt-1 text-[11px] text-slate-400">
+                    Tin chốt lúc vào ván: &ldquo;{lockedNewsSnapshot.headline}&rdquo; —{' '}
+                    {lockedNewsSnapshot.source}
+                  </p>
+                )}
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 <button
