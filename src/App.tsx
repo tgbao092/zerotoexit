@@ -59,12 +59,12 @@ import {
   type AuthUser,
 } from './services/auth';
 import {
-  applyMultiplayerAuctionBid,
-  broadcastRoomAuction,
-  createMultiplayerAuction,
   getOrCreatePlayerId,
   leaveRoom,
-  settleMultiplayerAuction,
+  offerMpTakeover,
+  placeMpAuctionBid,
+  settleMpAuction,
+  startMpContractAuction,
   subscribeToRoom,
   syncPlayerProgress,
 } from './services/multiplayer';
@@ -74,7 +74,11 @@ import {
   saveProgress,
   type SavedRunSnapshot,
 } from './services/saveGame';
-import { saveCompletedRun, type RunProfile } from './services/telemetry';
+import {
+  requestServerRunSeed,
+  saveCompletedRun,
+  type RunProfile,
+} from './services/telemetry';
 import {
   applyTheme,
   getStoredTheme,
@@ -86,6 +90,35 @@ import {
 type ScreenMode = 'hub' | 'game';
 
 const GUIDE_SEEN_KEY = 'zero_to_exit_seen_guide';
+
+function applySettledMpAuctionToGame(
+  prev: GameState,
+  auction: MultiplayerAuctionState,
+  localPlayerId: string,
+): GameState | null {
+  const role =
+    auction.leaderPlayerId === localPlayerId
+      ? 'winner'
+      : auction.type === 'player_takeover' &&
+          auction.targetPlayerId === localPlayerId
+        ? 'acquired_target'
+        : null;
+  if (!role) return null;
+
+  const applied = applyMultiplayerAuctionOutcome(prev, {
+    role,
+    amount: auction.currentBid,
+    title: auction.title,
+    type: auction.type,
+  });
+  return {
+    ...applied,
+    replayLog: [
+      ...applied.replayLog,
+      { type: 'mp_auction_outcome', auctionId: auction.auctionId },
+    ],
+  };
+}
 
 export default function App() {
   const [screenMode, setScreenMode] = useState<ScreenMode>('hub');
@@ -231,6 +264,7 @@ export default function App() {
       profile: RunProfile,
       options?: {
         seed?: string;
+        seedToken?: string | null;
         marketSentiment?: MarketSentimentId | null;
         challengeDate?: string | null;
       },
@@ -256,6 +290,7 @@ export default function App() {
       setGame(
         createInitialState(profile.industry, profile.gameMode ?? 'standard', {
           seed: options?.seed,
+          seedToken: options?.seedToken ?? null,
           marketSentiment: resolvedSentiment,
           newsSnapshot: resolvedSnapshot,
           challengeDate: options?.challengeDate ?? profile.challengeDate ?? null,
@@ -272,6 +307,22 @@ export default function App() {
       quarterStartRef.current = Date.now();
     },
     [],
+  );
+
+  const handleStartNewRun = useCallback(
+    async (profile: RunProfile) => {
+      const seedRes = await requestServerRunSeed();
+      if (seedRes.ok) {
+        startFreshGame(profile, {
+          seed: seedRes.seed,
+          seedToken: seedRes.seedToken,
+        });
+        return;
+      }
+      // Allow local/offline play without a server seed token (submit-run will reject unverified runs)
+      startFreshGame(profile);
+    },
+    [startFreshGame],
   );
 
   const handleStartDailyChallenge = useCallback(() => {
@@ -368,32 +419,16 @@ export default function App() {
           !settledMpAuctionIdsRef.current.has(incoming.auctionId)
         ) {
           settledMpAuctionIdsRef.current.add(incoming.auctionId);
-          if (incoming.leaderPlayerId === localPlayerId) {
-            setGame((prev) => {
-              const next = applyMultiplayerAuctionOutcome(prev, {
-                role: 'winner',
-                amount: incoming.currentBid,
-                title: incoming.title,
-                type: incoming.type,
-              });
-              void syncPlayerProgress(mpRoom.id, localPlayerId, next);
-              return next;
-            });
-          } else if (
-            incoming.type === 'player_takeover' &&
-            incoming.targetPlayerId === localPlayerId
-          ) {
-            setGame((prev) => {
-              const next = applyMultiplayerAuctionOutcome(prev, {
-                role: 'acquired_target',
-                amount: incoming.currentBid,
-                title: incoming.title,
-                type: incoming.type,
-              });
-              void syncPlayerProgress(mpRoom.id, localPlayerId, next);
-              return next;
-            });
-          }
+          setGame((prev) => {
+            const next = applySettledMpAuctionToGame(
+              prev,
+              incoming,
+              localPlayerId,
+            );
+            if (!next) return prev;
+            void syncPlayerProgress(mpRoom.id, localPlayerId, next);
+            return next;
+          });
         }
       },
     });
@@ -441,6 +476,9 @@ export default function App() {
         setSavedRun(null);
         void clearSavedProgress(authUser?.id ?? null);
       }
+      if (mpRoom) {
+        return;
+      }
       void persistRun(
         runProfile,
         game,
@@ -448,7 +486,7 @@ export default function App() {
         authUser?.id ?? null,
       );
     }
-  }, [authUser?.id, game, persistRun, runProfile]);
+  }, [authUser?.id, game, mpRoom, persistRun, runProfile]);
 
   const handleRoomJoined = (
     room: MultiplayerRoom,
@@ -641,86 +679,64 @@ export default function App() {
     setShowGuideModal(false);
   }, []);
 
-  const handleStartMpContractAuction = () => {
+  const handleStartMpContractAuction = async () => {
     if (!mpRoom || mpRoom.status !== 'playing') return;
-    const companyName = runProfile?.companyName ?? 'Startup';
-    const startBid = Math.max(30_000, Math.round(game.valuation * 0.08));
-    const auction = createMultiplayerAuction({
-      roomId: mpRoom.id,
-      type: 'strategic_contract',
-      title: 'Đấu giá Gói thầu Chiến lược Phòng',
-      description: `${companyName} mở phiên đấu giá gói thầu doanh nghiệp & IP lõi cho toàn phòng.`,
-      initiatorPlayerId: localPlayerId,
-      initiatorName: companyName,
-      targetCompanyName: 'Gói thầu Enterprise & IP',
-      targetValuation: Math.round(startBid * 3),
-      startingPrice: startBid,
-      rewardSummary: '+120 Users, +6 SP, +12% ARPU, +0.3x Định giá',
-    });
-    setActiveMpAuction(auction);
-    setShowMpAuctionModal(true);
-    void broadcastRoomAuction(mpRoom.id, auction);
+    const res = await startMpContractAuction(mpRoom.id);
+    if (res.ok) {
+      setActiveMpAuction(res.data);
+      setShowMpAuctionModal(true);
+    }
   };
 
-  const handleOfferMpTakeover = (target: MultiplayerPlayer) => {
+  const handleOfferMpTakeover = async (target: MultiplayerPlayer) => {
     if (!mpRoom || mpRoom.status !== 'playing') return;
-    const companyName = runProfile?.companyName ?? 'Startup';
     const offerPrice = Math.max(80_000, Math.round(target.valuation * 1.1));
     if (game.cash < offerPrice) return;
-    const auction = createMultiplayerAuction({
-      roomId: mpRoom.id,
-      type: 'player_takeover',
-      title: `Chào mua M&A: ${target.company_name}`,
-      description: `${companyName} gửi đề nghị thâu tóm ${target.company_name} với giá ${offerPrice.toLocaleString('en-US')} USD.`,
-      initiatorPlayerId: localPlayerId,
-      initiatorName: companyName,
-      targetPlayerId: target.player_id,
-      targetCompanyName: target.company_name,
-      targetValuation: target.valuation,
-      startingPrice: offerPrice,
-      rewardSummary: 'Bên mua: +180 Users, +5 SP, +18% Val | Bên bán: M&A Exit',
-    });
-    setActiveMpAuction(auction);
-    setShowMpAuctionModal(true);
-    void broadcastRoomAuction(mpRoom.id, auction);
+    const res = await offerMpTakeover(mpRoom.id, target.player_id);
+    if (res.ok) {
+      setActiveMpAuction(res.data);
+      setShowMpAuctionModal(true);
+    }
   };
 
-  const handleMpAuctionBid = (amount: number) => {
+  const handleMpAuctionBid = async (amount: number) => {
     if (!mpRoom || !activeMpAuction) return;
-    const companyName = runProfile?.companyName ?? 'Startup';
-    const updated = applyMultiplayerAuctionBid(
-      activeMpAuction,
-      { playerId: localPlayerId, companyName },
+    const res = await placeMpAuctionBid(
+      mpRoom.id,
+      activeMpAuction.auctionId,
       amount,
     );
-    setActiveMpAuction(updated);
-    void broadcastRoomAuction(mpRoom.id, updated);
+    if (res.ok) {
+      setActiveMpAuction(res.data);
+    }
   };
 
-  const handleSettleMpAuction = (status: 'settled' | 'rejected') => {
+  const handleSettleMpAuction = async (status: 'settled' | 'rejected') => {
     if (!mpRoom || !activeMpAuction) return;
-    const companyName = runProfile?.companyName ?? 'Startup';
-    const settled = settleMultiplayerAuction(activeMpAuction, status, {
-      playerId: localPlayerId,
-      companyName,
-    });
+    const res = await settleMpAuction(
+      mpRoom.id,
+      activeMpAuction.auctionId,
+      status,
+    );
+    if (!res.ok) return;
+
+    const settled = res.data;
     setActiveMpAuction(settled);
-    void broadcastRoomAuction(mpRoom.id, settled);
     if (
-      status === 'settled' &&
+      settled.status === 'settled' &&
       !settledMpAuctionIdsRef.current.has(settled.auctionId)
     ) {
       settledMpAuctionIdsRef.current.add(settled.auctionId);
-      if (settled.leaderPlayerId === localPlayerId) {
-        const next = applyMultiplayerAuctionOutcome(game, {
-          role: 'winner',
-          amount: settled.currentBid,
-          title: settled.title,
-          type: settled.type,
-        });
-        setGame(next);
+      setGame((prev) => {
+        const next = applySettledMpAuctionToGame(
+          prev,
+          settled,
+          localPlayerId,
+        );
+        if (!next) return prev;
         void syncPlayerProgress(mpRoom.id, localPlayerId, next);
-      }
+        return next;
+      });
     }
     setShowMpAuctionModal(false);
   };
@@ -1018,8 +1034,8 @@ export default function App() {
                         players={mpPlayers}
                         localPlayerId={localPlayerId}
                         activeMpAuction={activeMpAuction}
-                        onStartMpContractAuction={handleStartMpContractAuction}
-                        onOfferMpTakeover={handleOfferMpTakeover}
+                        onStartMpContractAuction={() => void handleStartMpContractAuction()}
+                        onOfferMpTakeover={(target) => void handleOfferMpTakeover(target)}
                         onOpenMpAuctionModal={() => setShowMpAuctionModal(true)}
                         onOpenMultiplayer={() => setShowMultiplayerModal(true)}
                         onLeaveRoom={handleLeaveRoom}
@@ -1057,7 +1073,7 @@ export default function App() {
           onOpenMultiplayer={() => setShowMultiplayerModal(true)}
           onSignOut={handleSignOut}
           onClose={() => setShowSetupModal(false)}
-          onStart={startFreshGame}
+          onStart={(profile) => void handleStartNewRun(profile)}
         />
       )}
 
@@ -1134,10 +1150,10 @@ export default function App() {
           mpAuction={activeMpAuction}
           localPlayerId={localPlayerId}
           playerCash={game.cash}
-          onBid={handleMpAuctionBid}
-          onAcceptTakeover={() => handleSettleMpAuction('settled')}
-          onRejectOrClose={() => handleSettleMpAuction('rejected')}
-          onSettle={() => handleSettleMpAuction('settled')}
+          onBid={(amount) => void handleMpAuctionBid(amount)}
+          onAcceptTakeover={() => void handleSettleMpAuction('settled')}
+          onRejectOrClose={() => void handleSettleMpAuction('rejected')}
+          onSettle={() => void handleSettleMpAuction('settled')}
           onClose={() => setShowMpAuctionModal(false)}
         />
       )}

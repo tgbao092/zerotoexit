@@ -2,25 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createInitialState } from '../engine/simulation';
 import type { MultiplayerPlayer, MultiplayerRoom } from '../engine/types';
 
-const mockMaybeSingle = vi.fn();
-const mockSingle = vi.fn();
-const mockSelect = vi.fn(() => ({
-  single: mockSingle,
-  maybeSingle: mockMaybeSingle,
-  eq: vi.fn(() => ({
-    maybeSingle: mockMaybeSingle,
-    order: vi.fn(() => mockMaybeSingle()),
-  })),
-}));
-const mockEqChain = vi.fn();
 const mockFrom = vi.fn();
-
-const mockSend = vi.fn().mockResolvedValue('ok');
+const mockGetSession = vi.fn();
 const mockRemoveChannel = vi.fn();
 const mockChannelObj = {
   on: vi.fn(),
   subscribe: vi.fn(),
-  send: mockSend,
 };
 mockChannelObj.on.mockReturnValue(mockChannelObj);
 mockChannelObj.subscribe.mockReturnValue(mockChannelObj);
@@ -32,6 +19,7 @@ const mockState = {
     from: mockFrom,
     channel: mockChannel,
     removeChannel: mockRemoveChannel,
+    auth: { getSession: mockGetSession },
   },
 };
 
@@ -45,18 +33,18 @@ vi.mock('./supabase', () => ({
 }));
 
 import {
-  applyMultiplayerAuctionBid,
   areAllPlayersFinished,
-  broadcastRoomAuction,
-  createMultiplayerAuction,
   createRoom,
   generateRoomCode,
   getOrCreatePlayerId,
   joinRoom,
   leaveRoom,
   normalizeRoomCode,
-  settleMultiplayerAuction,
+  offerMpTakeover,
+  placeMpAuctionBid,
+  settleMpAuction,
   sortRoomPlayers,
+  startMpContractAuction,
   startRoomMatch,
   subscribeToRoom,
   syncPlayerProgress,
@@ -90,7 +78,7 @@ function makePlayer(overrides: Partial<MultiplayerPlayer>): MultiplayerPlayer {
   };
 }
 
-describe('Multiplayer service (Phase 3 Realtime)', () => {
+describe('Multiplayer service (Server-Authoritative API & Realtime)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockState.isSupabaseConfigured = true;
@@ -98,7 +86,10 @@ describe('Multiplayer service (Phase 3 Realtime)', () => {
       from: mockFrom,
       channel: mockChannel,
       removeChannel: mockRemoveChannel,
+      auth: { getSession: mockGetSession },
     };
+    mockGetSession.mockResolvedValue({ data: { session: null } });
+
     const store: Record<string, string> = {};
     vi.stubGlobal('window', {
       sessionStorage: {
@@ -106,15 +97,16 @@ describe('Multiplayer service (Phase 3 Realtime)', () => {
         setItem: (k: string, v: string) => {
           store[k] = v;
         },
+        removeItem: (k: string) => {
+          delete store[k];
+        },
       },
     });
   });
 
   it('generates valid 6-character uppercase room codes and normalizes user input', () => {
-    const code = generateRoomCode(() => 0);
-    expect(code).toMatch(/^[A-Z0-9]{6}$/);
+    expect(generateRoomCode(() => 0)).toMatch(/^[A-Z0-9]{6}$/);
     expect(generateRoomCode(() => 0.99)).toMatch(/^[A-Z0-9]{6}$/);
-
     expect(normalizeRoomCode('ab-12!cd9')).toBe('AB12CD');
     expect(normalizeRoomCode('  z9k3m2 ')).toBe('Z9K3M2');
   });
@@ -146,7 +138,9 @@ describe('Multiplayer service (Phase 3 Realtime)', () => {
     ]);
 
     expect(areAllPlayersFinished([])).toBe(false);
-    expect(areAllPlayersFinished([p1, makePlayer({ is_finished: true })])).toBe(false);
+    expect(areAllPlayersFinished([p1, makePlayer({ is_finished: true })])).toBe(
+      false,
+    );
     expect(
       areAllPlayersFinished([
         makePlayer({ is_finished: true }),
@@ -173,264 +167,138 @@ describe('Multiplayer service (Phase 3 Realtime)', () => {
     });
   });
 
-  it('validates room code length and rejects joining non-lobby or full rooms', async () => {
+  it('validates room code length before calling /api/multiplayer', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
     expect(await joinRoom('AB1', 'p1', null, sampleProfile)).toMatchObject({
       ok: false,
       reason: 'error',
     });
-
-    const playingRoom: MultiplayerRoom = {
-      id: 'room-1',
-      room_code: 'AB12CD',
-      host_player_id: 'host-1',
-      host_name: 'Host',
-      status: 'playing',
-      max_quarters: 16,
-      created_at: '2026-12-10T00:00:00Z',
-    };
-
-    mockFrom.mockReturnValueOnce({
-      select: () => ({
-        eq: () => ({
-          maybeSingle: vi.fn().mockResolvedValueOnce({
-            data: playingRoom,
-            error: null,
-          }),
-        }),
-      }),
-    });
-
-    const res = await joinRoom('ab12cd', 'p2', null, sampleProfile);
-    expect(res).toEqual({
-      ok: false,
-      reason: 'error',
-      message: 'Phòng này đã bắt đầu hoặc đã kết thúc.',
-    });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('creates a room and inserts host player cleanly', async () => {
+  it('creates room, caches mpToken, and sends x-mp-token on subsequent room actions', async () => {
     const createdRoom: MultiplayerRoom = {
-      id: 'room-uuid',
+      id: 'room-uuid-1',
       room_code: 'XYZ123',
       host_player_id: 'host-1',
       host_name: 'Minh Nguyen',
       status: 'lobby',
       max_quarters: 16,
+      seed: 'SEED-1',
       created_at: '2026-12-10T00:00:00Z',
     };
     const hostPlayer = makePlayer({
-      room_id: 'room-uuid',
+      room_id: 'room-uuid-1',
       player_id: 'host-1',
-      cash: createInitialState('saas_ai').cash,
     });
 
-    mockFrom
-      .mockReturnValueOnce({
-        insert: () => ({
-          select: () => ({
-            single: vi.fn().mockResolvedValueOnce({
-              data: createdRoom,
-              error: null,
-            }),
-          }),
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          room: createdRoom,
+          players: [hostPlayer],
+          playerId: 'host-1',
+          mpToken: 'mp.signed.token',
         }),
       })
-      .mockReturnValueOnce({
-        insert: () => ({
-          select: () => ({
-            single: vi.fn().mockResolvedValueOnce({
-              data: hostPlayer,
-              error: null,
-            }),
-          }),
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          room: { ...createdRoom, status: 'playing' },
         }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          player: hostPlayer,
+          roomStatus: 'playing',
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true }),
       });
+    vi.stubGlobal('fetch', fetchMock);
 
-    const res = await createRoom('host-1', null, sampleProfile);
-    expect(res).toEqual({
+    const createRes = await createRoom('host-1', null, sampleProfile);
+    expect(createRes).toEqual({
       ok: true,
       data: {
-        room: {
-          ...createdRoom,
-          seed: 'ROOM-XYZ123',
-          market_sentiment: null,
-        },
+        room: createdRoom,
         players: [hostPlayer],
+        playerId: 'host-1',
       },
     });
-  });
 
-  it('deletes entire room when host leaves in lobby, or only player row when playing', async () => {
-    const deleteEq = vi.fn().mockResolvedValue({ error: null });
-    const deleteEq2 = vi.fn().mockResolvedValue({ error: null });
-    mockFrom.mockImplementation(() => ({
-      delete: () => ({
-        eq: (col: string, val: string) => {
-          mockEqChain(col, val);
-          return col === 'id' ? deleteEq() : { eq: deleteEq2 };
-        },
-      }),
-      select: () => ({
-        eq: () => ({
-          order: vi.fn().mockResolvedValue({ data: [], error: null }),
-        }),
-      }),
-    }));
-
-    const lobbyRoom: MultiplayerRoom = {
-      id: 'room-1',
-      room_code: 'ABC123',
-      host_player_id: 'host-1',
-      host_name: 'Host',
-      status: 'lobby',
-      max_quarters: 16,
-      created_at: '2026-12-10T00:00:00Z',
-    };
-
-    await leaveRoom(lobbyRoom, 'host-1');
-    expect(mockEqChain).toHaveBeenCalledWith('id', 'room-1');
-
-    await leaveRoom({ ...lobbyRoom, status: 'playing' }, 'host-1');
-    expect(mockEqChain).toHaveBeenCalledWith('room_id', 'room-1');
-    expect(deleteEq2).toHaveBeenCalled();
-
-    void mockSelect;
-  });
-
-  it('rejects joining a full room (>= 8 players)', async () => {
-    const lobbyRoom: MultiplayerRoom = {
-      id: 'room-full',
-      room_code: 'FULL88',
-      host_player_id: 'host-1',
-      host_name: 'Host',
-      status: 'lobby',
-      max_quarters: 16,
-      created_at: '2026-12-10T00:00:00Z',
-    };
-    const eightPlayers = Array.from({ length: 8 }, (_, i) =>
-      makePlayer({ player_id: `p-${i}` }),
+    const startRes = await startRoomMatch('room-uuid-1', 'host-1');
+    expect(startRes.ok).toBe(true);
+    const [, startInit] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect((startInit.headers as Record<string, string>)['x-mp-token']).toBe(
+      'mp.signed.token',
     );
 
-    mockFrom
-      .mockReturnValueOnce({
-        select: () => ({
-          eq: () => ({
-            maybeSingle: vi.fn().mockResolvedValueOnce({
-              data: lobbyRoom,
-              error: null,
-            }),
-          }),
-        }),
-      })
-      .mockReturnValueOnce({
-        select: () => ({
-          eq: () => ({
-            order: vi.fn().mockResolvedValueOnce({
-              data: eightPlayers,
-              error: null,
-            }),
-          }),
-        }),
-      });
+    const game = createInitialState('saas_ai');
+    const syncRes = await syncPlayerProgress('room-uuid-1', 'host-1', game);
+    expect(syncRes).toEqual({ ok: true, data: undefined });
 
-    const res = await joinRoom('FULL88', 'p-9', null, sampleProfile);
-    expect(res).toEqual({
-      ok: false,
-      reason: 'error',
-      message: 'Phòng đã đạt tối đa 8 người chơi.',
-    });
+    const leaveRes = await leaveRoom(createdRoom, 'host-1');
+    expect(leaveRes).toEqual({ ok: true, data: undefined });
   });
 
-  it('syncPlayerProgress transitions room to finished when all players finish, and subscribeToRoom cleans up channel', async () => {
-    const updateRoomEq2 = vi.fn().mockResolvedValueOnce({ error: null });
-    const updateRoomEq1 = vi.fn(() => ({ eq: updateRoomEq2 }));
-    const updatePlayerEq2 = vi.fn().mockResolvedValueOnce({ error: null });
-    const updatePlayerEq1 = vi.fn(() => ({ eq: updatePlayerEq2 }));
-
-    mockFrom
-      .mockReturnValueOnce({ update: () => ({ eq: updatePlayerEq1 }) })
-      .mockReturnValueOnce({
-        select: () => ({
-          eq: () => ({
-            order: vi.fn().mockResolvedValueOnce({
-              data: [makePlayer({ player_id: 'p1', is_finished: true })],
-              error: null,
-            }),
-          }),
-        }),
-      })
-      .mockReturnValueOnce({ update: () => ({ eq: updateRoomEq1 }) });
-
-    const finishedGame = {
-      ...createInitialState('saas_ai'),
-      phase: 'gameover' as const,
-      endgame: {
-        victory: true,
-        exitTier: 'ipo' as const,
-        valuation: 20_000_000,
-        founderPayout: 20_000_000,
-        finalRevenue: 500_000,
-        annualizedRevenue: 2_000_000,
-        revenueGrowthMultiple: 20,
-        quartersSurvived: 16,
-      },
-    };
-
-    expect(await syncPlayerProgress('room-1', 'p1', finishedGame)).toEqual({
-      ok: true,
-      data: undefined,
-    });
-    expect(updateRoomEq1).toHaveBeenCalledWith('id', 'room-1');
-
-    const unsubscribe = subscribeToRoom('room-1', {
-      onRoomUpdate: vi.fn(),
-      onRoomDeleted: vi.fn(),
-      onPlayersChange: vi.fn(),
-    });
-    expect(mockChannel).toHaveBeenCalledWith('room:room-1');
-    unsubscribe();
-    expect(mockRemoveChannel).toHaveBeenCalledWith(mockChannelObj);
-  });
-
-  it('creates, bids, settles, and broadcasts Multiplayer auctions over room channel', async () => {
-    const auction = createMultiplayerAuction({
+  it('routes multiplayer auctions through /api/multiplayer and subscribes to multiplayer_auctions', async () => {
+    const sampleAuction = {
+      auctionId: 'mp_auc_1',
       roomId: 'room-auc',
-      type: 'strategic_contract',
+      type: 'strategic_contract' as const,
       title: 'Gói thầu Phòng',
-      description: 'Đấu giá gói thầu',
-      initiatorPlayerId: 'p1',
-      initiatorName: 'Alpha AI',
+      description: 'Desc',
       targetCompanyName: 'Enterprise IP',
       targetValuation: 300_000,
+      initiatorPlayerId: 'p1',
+      initiatorName: 'Alpha AI',
       startingPrice: 100_000,
+      currentBid: 100_000,
+      leaderPlayerId: 'p1',
+      leaderName: 'Alpha AI',
+      status: 'open' as const,
       rewardSummary: '+120 Users',
+      bids: [],
+      createdAt: '2026-12-10T00:00:00Z',
+    };
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true, auction: sampleAuction }),
     });
-    expect(auction.status).toBe('open');
-    expect(auction.currentBid).toBe(100_000);
+    vi.stubGlobal('fetch', fetchMock);
 
-    const outbid = applyMultiplayerAuctionBid(
-      auction,
-      { playerId: 'p2', companyName: 'Beta Cloud' },
-      120_000,
-    );
-    expect(outbid.leaderPlayerId).toBe('p2');
-    expect(outbid.currentBid).toBe(120_000);
-    expect(outbid.bids).toHaveLength(2);
-
-    // Lower bid is ignored
-    expect(
-      applyMultiplayerAuctionBid(
-        outbid,
-        { playerId: 'p1', companyName: 'Alpha AI' },
-        110_000,
-      ).currentBid,
-    ).toBe(120_000);
-
-    const settled = settleMultiplayerAuction(outbid, 'settled', {
-      playerId: 'p2',
-      companyName: 'Beta Cloud',
+    expect(await startMpContractAuction('room-auc')).toMatchObject({
+      ok: true,
+      data: sampleAuction,
     });
-    expect(settled.status).toBe('settled');
+    expect(await offerMpTakeover('room-auc', 'p2')).toMatchObject({
+      ok: true,
+      data: sampleAuction,
+    });
+    expect(await placeMpAuctionBid('room-auc', 'mp_auc_1', 120_000)).toMatchObject({
+      ok: true,
+      data: sampleAuction,
+    });
+    expect(await settleMpAuction('room-auc', 'mp_auc_1', 'settled')).toMatchObject({
+      ok: true,
+      data: sampleAuction,
+    });
 
     const unsubscribe = subscribeToRoom('room-auc', {
       onRoomUpdate: vi.fn(),
@@ -438,12 +306,16 @@ describe('Multiplayer service (Phase 3 Realtime)', () => {
       onPlayersChange: vi.fn(),
       onAuctionUpdate: vi.fn(),
     });
-    await broadcastRoomAuction('room-auc', settled);
-    expect(mockSend).toHaveBeenCalledWith({
-      type: 'broadcast',
-      event: 'auction_sync',
-      payload: settled,
-    });
+    expect(mockChannel).toHaveBeenCalledWith('room:room-auc');
+    expect(mockChannelObj.on).toHaveBeenCalledWith(
+      'postgres_changes',
+      expect.objectContaining({
+        table: 'multiplayer_auctions',
+        filter: 'room_id=eq.room-auc',
+      }),
+      expect.any(Function),
+    );
     unsubscribe();
+    expect(mockRemoveChannel).toHaveBeenCalledWith(mockChannelObj);
   });
 });

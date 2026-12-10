@@ -1,6 +1,3 @@
-import { INDUSTRIES, MAX_QUARTERS, MAX_VALUATION } from '../engine/constants';
-import { generateRunSeed, getMultiplayerRoomSeed } from '../engine/rng';
-import { createInitialState } from '../engine/simulation';
 import type {
   GameState,
   MarketSentimentId,
@@ -10,16 +7,97 @@ import type {
 } from '../engine/types';
 import type { AuthUser } from './auth';
 import { isSupabaseConfigured, supabase } from './supabase';
-import { mapEndingStatus, type RunProfile } from './telemetry';
+import type { RunProfile } from './telemetry';
 
 export const MAX_ROOM_PLAYERS = 8;
 
 const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const GUEST_STORAGE_KEY = 'zte_guest_player_id';
+const MP_TOKEN_PREFIX = 'zte_mp_token_';
+
+const mpTokens = new Map<string, string>();
 
 export type RoomActionResult<T = void> =
   | { ok: true; data: T }
   | { ok: false; reason: 'not_configured' | 'error'; message: string };
+
+interface DbAuctionPayload {
+  id: string;
+  room_id: string;
+  type: 'strategic_contract' | 'player_takeover';
+  title: string;
+  description: string;
+  target_player_id?: string | null;
+  target_company_name: string;
+  target_valuation: number;
+  initiator_player_id: string;
+  initiator_name: string;
+  starting_price: number;
+  current_bid: number;
+  leader_player_id: string;
+  leader_name: string;
+  status: 'open' | 'settled' | 'rejected';
+  reward_summary: string;
+  bids?: MultiplayerAuctionState['bids'];
+  created_at: string;
+}
+
+function mapDbAuctionRow(row: DbAuctionPayload): MultiplayerAuctionState {
+  return {
+    auctionId: row.id,
+    roomId: row.room_id,
+    type: row.type,
+    title: row.title,
+    description: row.description,
+    ...(row.target_player_id ? { targetPlayerId: row.target_player_id } : {}),
+    targetCompanyName: row.target_company_name,
+    targetValuation: Number(row.target_valuation),
+    initiatorPlayerId: row.initiator_player_id,
+    initiatorName: row.initiator_name,
+    startingPrice: Number(row.starting_price),
+    currentBid: Number(row.current_bid),
+    leaderPlayerId: row.leader_player_id,
+    leaderName: row.leader_name,
+    status: row.status,
+    rewardSummary: row.reward_summary,
+    bids: Array.isArray(row.bids) ? row.bids : [],
+    createdAt: row.created_at,
+  };
+}
+
+function saveMpToken(roomId: string, token: string): void {
+  mpTokens.set(roomId, token);
+  try {
+    window.sessionStorage.setItem(`${MP_TOKEN_PREFIX}${roomId}`, token);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function getMpToken(roomId?: string): string | null {
+  if (!roomId) return null;
+  const cached = mpTokens.get(roomId);
+  if (cached) return cached;
+  try {
+    const stored = window.sessionStorage.getItem(`${MP_TOKEN_PREFIX}${roomId}`);
+    if (stored) {
+      mpTokens.set(roomId, stored);
+      return stored;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return null;
+}
+
+function clearMpToken(roomId: string): void {
+  mpTokens.delete(roomId);
+  try {
+    window.sessionStorage.removeItem(`${MP_TOKEN_PREFIX}${roomId}`);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export function generateRoomCode(rng: () => number = Math.random): string {
   let code = '';
@@ -56,6 +134,15 @@ export function getOrCreatePlayerId(authUser: AuthUser | null): string {
   }
 }
 
+export function syncGuestPlayerId(playerId: string): void {
+  if (!playerId.startsWith('guest_')) return;
+  try {
+    window.sessionStorage.setItem(GUEST_STORAGE_KEY, playerId);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function sortRoomPlayers(
   players: MultiplayerPlayer[],
 ): MultiplayerPlayer[] {
@@ -70,9 +157,81 @@ export function areAllPlayersFinished(players: MultiplayerPlayer[]): boolean {
   return players.length > 0 && players.every((p) => p.is_finished);
 }
 
-function sanitizeText(value: string, maxLen: number, fallback: string): string {
-  const trimmed = value.trim();
-  return trimmed ? trimmed.slice(0, maxLen) : fallback;
+async function callMultiplayerApi<T extends Record<string, unknown>>(
+  payload: Record<string, unknown>,
+  roomId?: string,
+): Promise<RoomActionResult<T>> {
+  if (!isSupabaseConfigured || !supabase) {
+    return {
+      ok: false,
+      reason: 'not_configured',
+      message: 'Chưa cấu hình Supabase (.env).',
+    };
+  }
+  if (typeof fetch !== 'function') {
+    return {
+      ok: false,
+      reason: 'error',
+      message: 'Trình duyệt không hỗ trợ fetch.',
+    };
+  }
+
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (supabase.auth?.getSession) {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData?.session?.access_token;
+      if (accessToken) {
+        headers.Authorization = `Bearer ${accessToken}`;
+      }
+    }
+    const mpToken = getMpToken(roomId);
+    if (mpToken) {
+      headers['x-mp-token'] = mpToken;
+    }
+
+    const res = await fetch('/api/multiplayer', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        ...payload,
+        ...(mpToken ? { mpToken } : {}),
+      }),
+    });
+
+    const json = (await res.json().catch(() => ({}))) as T & {
+      ok?: boolean;
+      reason?: string;
+      error?: string;
+    };
+
+    if (res.ok && json.ok) {
+      return { ok: true, data: json };
+    }
+
+    if (res.status === 503 && json.reason === 'server_not_configured') {
+      return {
+        ok: false,
+        reason: 'not_configured',
+        message: json.error ?? 'Multiplayer server chưa được cấu hình.',
+      };
+    }
+
+    return {
+      ok: false,
+      reason: 'error',
+      message: json.error ?? 'Thao tác Multiplayer trên server thất bại.',
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      reason: 'error',
+      message:
+        err instanceof Error ? err.message : 'Lỗi kết nối /api/multiplayer.',
+    };
+  }
 }
 
 export async function fetchRoomPlayers(
@@ -111,143 +270,57 @@ export async function fetchRoomPlayers(
 
 export async function createRoom(
   playerId: string,
-  userId: string | null,
+  _userId: string | null,
   profile: RunProfile,
   marketSentiment: MarketSentimentId | null = null,
 ): Promise<
-  RoomActionResult<{ room: MultiplayerRoom; players: MultiplayerPlayer[] }>
+  RoomActionResult<{
+    room: MultiplayerRoom;
+    players: MultiplayerPlayer[];
+    playerId?: string;
+  }>
 > {
-  if (!isSupabaseConfigured || !supabase) {
-    return {
-      ok: false,
-      reason: 'not_configured',
-      message: 'Chưa cấu hình Supabase (.env).',
-    };
+  const res = await callMultiplayerApi<{
+    room: MultiplayerRoom;
+    players: MultiplayerPlayer[];
+    playerId?: string;
+    mpToken?: string;
+  }>({
+    action: 'create_room',
+    playerId,
+    profile,
+    marketSentiment,
+  });
+
+  if (!res.ok) return res;
+  if (res.data.mpToken) {
+    saveMpToken(res.data.room.id, res.data.mpToken);
   }
-
-  const hostName = sanitizeText(profile.founderName, 80, 'Founder');
-  const companyName = sanitizeText(profile.companyName, 80, 'Startup');
-  const industryConfig = INDUSTRIES[profile.industry] ?? INDUSTRIES.saas_ai;
-  const initial = createInitialState(industryConfig.id);
-  const roomSeed = generateRunSeed();
-
-  try {
-    let createdRoom: MultiplayerRoom | null = null;
-    let lastError = 'Không thể tạo phòng.';
-
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const code = generateRoomCode();
-      const baseInsert = {
-        room_code: code,
-        host_player_id: playerId,
-        host_name: hostName,
-        status: 'lobby' as const,
-        max_quarters: MAX_QUARTERS,
-      };
-      let { data, error } = await supabase
-        .from('multiplayer_rooms')
-        .insert({
-          ...baseInsert,
-          seed: roomSeed,
-          market_sentiment: marketSentiment,
-        })
-        .select('*')
-        .single();
-
-      // Fallback for unmigrated databases without seed/market_sentiment columns
-      if (
-        error &&
-        (error.code === '42703' ||
-          error.code === 'PGRST204' ||
-          error.message?.includes('seed') ||
-          error.message?.includes('market_sentiment'))
-      ) {
-        const fallbackRes = await supabase
-          .from('multiplayer_rooms')
-          .insert(baseInsert)
-          .select('*')
-          .single();
-        data = fallbackRes.data;
-        error = fallbackRes.error;
-      }
-
-      if (!error && data) {
-        const row = data as MultiplayerRoom;
-        createdRoom = {
-          ...row,
-          seed: row.seed || getMultiplayerRoomSeed(row.room_code),
-          market_sentiment: row.market_sentiment ?? marketSentiment,
-        };
-        break;
-      }
-      lastError = error?.message ?? lastError;
-    }
-
-    if (!createdRoom) {
-      return { ok: false, reason: 'error', message: lastError };
-    }
-
-    const { data: playerRow, error: playerErr } = await supabase
-      .from('multiplayer_players')
-      .insert({
-        room_id: createdRoom.id,
-        player_id: playerId,
-        user_id: userId,
-        display_name: hostName,
-        company_name: companyName,
-        industry: industryConfig.name,
-        quarter: initial.quarter,
-        cash: initial.cash,
-        revenue: initial.revenue,
-        valuation: initial.valuation,
-        equity: initial.equity,
-        ending_status: null,
-        is_finished: false,
-      })
-      .select('*')
-      .single();
-
-    if (playerErr || !playerRow) {
-      await supabase.from('multiplayer_rooms').delete().eq('id', createdRoom.id);
-      return {
-        ok: false,
-        reason: 'error',
-        message: playerErr?.message ?? 'Không thể thêm chủ phòng.',
-      };
-    }
-
-    return {
-      ok: true,
-      data: {
-        room: createdRoom,
-        players: [playerRow as MultiplayerPlayer],
-      },
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      reason: 'error',
-      message: err instanceof Error ? err.message : 'Lỗi tạo phòng.',
-    };
+  if (res.data.playerId) {
+    syncGuestPlayerId(res.data.playerId);
   }
+  return {
+    ok: true,
+    data: {
+      room: res.data.room,
+      players: res.data.players,
+      playerId: res.data.playerId,
+    },
+  };
 }
 
 export async function joinRoom(
   rawRoomCode: string,
   playerId: string,
-  userId: string | null,
+  _userId: string | null,
   profile: RunProfile,
 ): Promise<
-  RoomActionResult<{ room: MultiplayerRoom; players: MultiplayerPlayer[] }>
+  RoomActionResult<{
+    room: MultiplayerRoom;
+    players: MultiplayerPlayer[];
+    playerId?: string;
+  }>
 > {
-  if (!isSupabaseConfigured || !supabase) {
-    return {
-      ok: false,
-      reason: 'not_configured',
-      message: 'Chưa cấu hình Supabase (.env).',
-    };
-  }
-
   const code = normalizeRoomCode(rawRoomCode);
   if (code.length !== 6) {
     return {
@@ -257,232 +330,155 @@ export async function joinRoom(
     };
   }
 
-  try {
-    const { data: roomData, error: roomErr } = await supabase
-      .from('multiplayer_rooms')
-      .select('*')
-      .eq('room_code', code)
-      .maybeSingle();
+  const res = await callMultiplayerApi<{
+    room: MultiplayerRoom;
+    players: MultiplayerPlayer[];
+    playerId?: string;
+    mpToken?: string;
+  }>({
+    action: 'join_room',
+    roomCode: code,
+    playerId,
+    profile,
+  });
 
-    if (roomErr) {
-      return { ok: false, reason: 'error', message: roomErr.message };
-    }
-    if (!roomData) {
-      return {
-        ok: false,
-        reason: 'error',
-        message: `Không tìm thấy phòng với mã ${code}.`,
-      };
-    }
-
-    const room = roomData as MultiplayerRoom;
-    if (room.status !== 'lobby') {
-      return {
-        ok: false,
-        reason: 'error',
-        message: 'Phòng này đã bắt đầu hoặc đã kết thúc.',
-      };
-    }
-
-    const existingRes = await fetchRoomPlayers(room.id);
-    if (!existingRes.ok) return existingRes;
-
-    const alreadyIn = existingRes.data.some((p) => p.player_id === playerId);
-    if (!alreadyIn && existingRes.data.length >= MAX_ROOM_PLAYERS) {
-      return {
-        ok: false,
-        reason: 'error',
-        message: `Phòng đã đạt tối đa ${MAX_ROOM_PLAYERS} người chơi.`,
-      };
-    }
-
-    const displayName = sanitizeText(profile.founderName, 80, 'Founder');
-    const companyName = sanitizeText(profile.companyName, 80, 'Startup');
-    const industryConfig = INDUSTRIES[profile.industry] ?? INDUSTRIES.saas_ai;
-    const initial = createInitialState(industryConfig.id);
-
-    const { error: upsertErr } = await supabase
-      .from('multiplayer_players')
-      .upsert(
-        {
-          room_id: room.id,
-          player_id: playerId,
-          user_id: userId,
-          display_name: displayName,
-          company_name: companyName,
-          industry: industryConfig.name,
-          quarter: initial.quarter,
-          cash: initial.cash,
-          revenue: initial.revenue,
-          valuation: initial.valuation,
-          equity: initial.equity,
-          ending_status: null,
-          is_finished: false,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'room_id,player_id' },
-      );
-
-    if (upsertErr) {
-      return { ok: false, reason: 'error', message: upsertErr.message };
-    }
-
-    const updatedPlayers = await fetchRoomPlayers(room.id);
-    if (!updatedPlayers.ok) return updatedPlayers;
-
-    return {
-      ok: true,
-      data: { room, players: updatedPlayers.data },
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      reason: 'error',
-      message: err instanceof Error ? err.message : 'Lỗi tham gia phòng.',
-    };
+  if (!res.ok) return res;
+  if (res.data.mpToken) {
+    saveMpToken(res.data.room.id, res.data.mpToken);
   }
+  if (res.data.playerId) {
+    syncGuestPlayerId(res.data.playerId);
+  }
+  return {
+    ok: true,
+    data: {
+      room: res.data.room,
+      players: sortRoomPlayers(res.data.players),
+      playerId: res.data.playerId,
+    },
+  };
 }
 
 export async function startRoomMatch(
   roomId: string,
   hostPlayerId: string,
 ): Promise<RoomActionResult<MultiplayerRoom>> {
-  if (!isSupabaseConfigured || !supabase) {
-    return {
-      ok: false,
-      reason: 'not_configured',
-      message: 'Chưa cấu hình Supabase (.env).',
-    };
-  }
-
-  try {
-    const { data, error } = await supabase
-      .from('multiplayer_rooms')
-      .update({ status: 'playing' })
-      .eq('id', roomId)
-      .eq('host_player_id', hostPlayerId)
-      .eq('status', 'lobby')
-      .select('*')
-      .single();
-
-    if (error || !data) {
-      return {
-        ok: false,
-        reason: 'error',
-        message: error?.message ?? 'Không thể bắt đầu trận đấu.',
-      };
-    }
-
-    return { ok: true, data: data as MultiplayerRoom };
-  } catch (err) {
-    return {
-      ok: false,
-      reason: 'error',
-      message: err instanceof Error ? err.message : 'Lỗi bắt đầu trận đấu.',
-    };
-  }
+  const res = await callMultiplayerApi<{ room: MultiplayerRoom }>(
+    {
+      action: 'start_room',
+      roomId,
+      playerId: hostPlayerId,
+    },
+    roomId,
+  );
+  if (!res.ok) return res;
+  return { ok: true, data: res.data.room };
 }
 
 export async function syncPlayerProgress(
   roomId: string,
-  playerId: string,
+  _playerId: string,
   game: GameState,
 ): Promise<RoomActionResult<void>> {
-  if (!isSupabaseConfigured || !supabase) {
-    return {
-      ok: false,
-      reason: 'not_configured',
-      message: 'Chưa cấu hình Supabase (.env).',
-    };
-  }
-
-  const isFinished = game.phase === 'gameover' && Boolean(game.endgame);
-  const endingStatus =
-    isFinished && game.endgame ? mapEndingStatus(game.endgame) : null;
-
-  try {
-    const { error } = await supabase
-      .from('multiplayer_players')
-      .update({
-        quarter: Math.max(1, Math.min(MAX_QUARTERS, game.quarter)),
-        cash: Math.round(game.cash),
-        revenue: Math.max(0, Math.round(game.revenue)),
-        valuation: Math.max(0, Math.min(MAX_VALUATION, Math.round(game.valuation))),
-        equity: Number(Math.max(0, Math.min(100, game.equity)).toFixed(2)),
-        ending_status: endingStatus,
-        is_finished: isFinished,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('room_id', roomId)
-      .eq('player_id', playerId);
-
-    if (error) {
-      return { ok: false, reason: 'error', message: error.message };
-    }
-
-    if (isFinished) {
-      const playersRes = await fetchRoomPlayers(roomId);
-      if (playersRes.ok && areAllPlayersFinished(playersRes.data)) {
-        await supabase
-          .from('multiplayer_rooms')
-          .update({ status: 'finished' })
-          .eq('id', roomId)
-          .eq('status', 'playing');
-      }
-    }
-
-    return { ok: true, data: undefined };
-  } catch (err) {
-    return {
-      ok: false,
-      reason: 'error',
-      message: err instanceof Error ? err.message : 'Lỗi đồng bộ tiến độ.',
-    };
-  }
+  const res = await callMultiplayerApi<Record<string, unknown>>(
+    {
+      action: 'sync_progress',
+      roomId,
+      commands: game.replayLog,
+    },
+    roomId,
+  );
+  if (!res.ok) return res;
+  return { ok: true, data: undefined };
 }
 
 export async function leaveRoom(
   room: MultiplayerRoom,
-  playerId: string,
+  _playerId: string,
 ): Promise<RoomActionResult<void>> {
   if (!isSupabaseConfigured || !supabase) {
+    clearMpToken(room.id);
     return { ok: true, data: undefined };
   }
 
-  try {
-    if (room.status === 'lobby' && room.host_player_id === playerId) {
-      const { error } = await supabase
-        .from('multiplayer_rooms')
-        .delete()
-        .eq('id', room.id);
-      if (error) return { ok: false, reason: 'error', message: error.message };
-    } else {
-      const { error } = await supabase
-        .from('multiplayer_players')
-        .delete()
-        .eq('room_id', room.id)
-        .eq('player_id', playerId);
-      if (error) return { ok: false, reason: 'error', message: error.message };
+  const res = await callMultiplayerApi<Record<string, unknown>>(
+    {
+      action: 'leave_room',
+      roomId: room.id,
+    },
+    room.id,
+  );
+  clearMpToken(room.id);
+  if (!res.ok) return res;
+  return { ok: true, data: undefined };
+}
 
-      if (room.status === 'playing') {
-        const remaining = await fetchRoomPlayers(room.id);
-        if (remaining.ok && areAllPlayersFinished(remaining.data)) {
-          await supabase
-            .from('multiplayer_rooms')
-            .update({ status: 'finished' })
-            .eq('id', room.id)
-            .eq('status', 'playing');
-        }
-      }
-    }
-    return { ok: true, data: undefined };
-  } catch (err) {
-    return {
-      ok: false,
-      reason: 'error',
-      message: err instanceof Error ? err.message : 'Lỗi rời phòng.',
-    };
-  }
+export async function startMpContractAuction(
+  roomId: string,
+): Promise<RoomActionResult<MultiplayerAuctionState>> {
+  const res = await callMultiplayerApi<{ auction: MultiplayerAuctionState }>(
+    {
+      action: 'auction_create',
+      roomId,
+      type: 'strategic_contract',
+    },
+    roomId,
+  );
+  if (!res.ok) return res;
+  return { ok: true, data: res.data.auction };
+}
+
+export async function offerMpTakeover(
+  roomId: string,
+  targetPlayerId: string,
+): Promise<RoomActionResult<MultiplayerAuctionState>> {
+  const res = await callMultiplayerApi<{ auction: MultiplayerAuctionState }>(
+    {
+      action: 'auction_create',
+      roomId,
+      type: 'player_takeover',
+      targetPlayerId,
+    },
+    roomId,
+  );
+  if (!res.ok) return res;
+  return { ok: true, data: res.data.auction };
+}
+
+export async function placeMpAuctionBid(
+  roomId: string,
+  auctionId: string,
+  amount: number,
+): Promise<RoomActionResult<MultiplayerAuctionState>> {
+  const res = await callMultiplayerApi<{ auction: MultiplayerAuctionState }>(
+    {
+      action: 'auction_bid',
+      roomId,
+      auctionId,
+      amount,
+    },
+    roomId,
+  );
+  if (!res.ok) return res;
+  return { ok: true, data: res.data.auction };
+}
+
+export async function settleMpAuction(
+  roomId: string,
+  auctionId: string,
+  status: 'settled' | 'rejected',
+): Promise<RoomActionResult<MultiplayerAuctionState>> {
+  const res = await callMultiplayerApi<{ auction: MultiplayerAuctionState }>(
+    {
+      action: 'auction_settle',
+      roomId,
+      auctionId,
+      status,
+    },
+    roomId,
+  );
+  if (!res.ok) return res;
+  return { ok: true, data: res.data.auction };
 }
 
 export interface RoomSubscriptionHandlers {
@@ -490,126 +486,6 @@ export interface RoomSubscriptionHandlers {
   onRoomDeleted: () => void;
   onPlayersChange: (players: MultiplayerPlayer[]) => void;
   onAuctionUpdate?: (auction: MultiplayerAuctionState) => void;
-}
-
-const activeRoomChannels = new Map<
-  string,
-  ReturnType<NonNullable<typeof supabase>['channel']>
->();
-
-export function createMultiplayerAuction(params: {
-  roomId: string;
-  type: 'strategic_contract' | 'player_takeover';
-  title: string;
-  description: string;
-  initiatorPlayerId: string;
-  initiatorName: string;
-  targetPlayerId?: string;
-  targetCompanyName: string;
-  targetValuation: number;
-  startingPrice: number;
-  rewardSummary: string;
-}): MultiplayerAuctionState {
-  const safeStart = Math.max(10_000, Math.round(params.startingPrice));
-  const now = new Date().toISOString();
-  return {
-    auctionId: `mp_auc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    roomId: params.roomId,
-    type: params.type,
-    title: params.title,
-    description: params.description,
-    targetPlayerId: params.targetPlayerId,
-    targetCompanyName: params.targetCompanyName,
-    targetValuation: Math.round(params.targetValuation),
-    initiatorPlayerId: params.initiatorPlayerId,
-    initiatorName: params.initiatorName,
-    startingPrice: safeStart,
-    currentBid: safeStart,
-    leaderPlayerId: params.initiatorPlayerId,
-    leaderName: params.initiatorName,
-    status: 'open',
-    rewardSummary: params.rewardSummary,
-    bids: [
-      {
-        playerId: params.initiatorPlayerId,
-        companyName: params.initiatorName,
-        amount: safeStart,
-        action: 'bid',
-        timestamp: now,
-      },
-    ],
-    createdAt: now,
-  };
-}
-
-export function applyMultiplayerAuctionBid(
-  auction: MultiplayerAuctionState,
-  bidder: { playerId: string; companyName: string },
-  amount: number,
-  action: 'bid' | 'counter' = 'bid',
-): MultiplayerAuctionState {
-  if (auction.status !== 'open') return auction;
-  const safeAmount = Math.round(amount);
-  if (safeAmount <= auction.currentBid) return auction;
-  return {
-    ...auction,
-    currentBid: safeAmount,
-    leaderPlayerId: bidder.playerId,
-    leaderName: bidder.companyName,
-    bids: [
-      ...auction.bids,
-      {
-        playerId: bidder.playerId,
-        companyName: bidder.companyName,
-        amount: safeAmount,
-        action,
-        timestamp: new Date().toISOString(),
-      },
-    ],
-  };
-}
-
-export function settleMultiplayerAuction(
-  auction: MultiplayerAuctionState,
-  status: 'settled' | 'rejected',
-  actor?: { playerId: string; companyName: string },
-): MultiplayerAuctionState {
-  if (auction.status !== 'open') return auction;
-  return {
-    ...auction,
-    status,
-    bids: actor
-      ? [
-          ...auction.bids,
-          {
-            playerId: actor.playerId,
-            companyName: actor.companyName,
-            amount: auction.currentBid,
-            action: status === 'settled' ? 'accept' : 'pass',
-            timestamp: new Date().toISOString(),
-          },
-        ]
-      : auction.bids,
-  };
-}
-
-export async function broadcastRoomAuction(
-  roomId: string,
-  auction: MultiplayerAuctionState,
-): Promise<void> {
-  const channel = activeRoomChannels.get(roomId) as
-    | { send?: (msg: unknown) => Promise<unknown> }
-    | undefined;
-  if (!channel || typeof channel.send !== 'function') return;
-  try {
-    await channel.send({
-      type: 'broadcast',
-      event: 'auction_sync',
-      payload: auction,
-    });
-  } catch {
-    // Ignore transient realtime broadcast failures
-  }
 }
 
 export function subscribeToRoom(
@@ -672,21 +548,25 @@ export function subscribeToRoom(
       },
     )
     .on(
-      'broadcast',
-      { event: 'auction_sync' },
-      (msg: { payload?: unknown }) => {
-        if (active && msg?.payload && handlers.onAuctionUpdate) {
-          handlers.onAuctionUpdate(msg.payload as MultiplayerAuctionState);
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'multiplayer_auctions',
+        filter: `room_id=eq.${roomId}`,
+      },
+      (payload) => {
+        if (active && payload.new && handlers.onAuctionUpdate) {
+          handlers.onAuctionUpdate(
+            mapDbAuctionRow(payload.new as DbAuctionPayload),
+          );
         }
       },
     )
     .subscribe();
 
-  activeRoomChannels.set(roomId, channel);
-
   return () => {
     active = false;
-    activeRoomChannels.delete(roomId);
     void client.removeChannel(channel);
   };
 }

@@ -1,4 +1,3 @@
-import { createClient } from '@supabase/supabase-js';
 import { INDUSTRIES, MAX_VALUATION } from '../src/engine/constants';
 import {
   getDailyChallengeConfig,
@@ -12,6 +11,16 @@ import type {
   MarketSentimentId,
   ReplayCommand,
 } from '../src/engine/types';
+import {
+  type ApiReq,
+  type ApiRes,
+  getSigningSecret,
+  getSupabaseAdmin,
+  parseJsonBody,
+  sanitizeText,
+  verifyBearerUserId,
+  verifyHmacToken,
+} from './_lib/serverAuth';
 
 interface SubmitRunRequestBody {
   profile?: {
@@ -22,12 +31,21 @@ interface SubmitRunRequestBody {
     difficulty?: DifficultyLevel;
   };
   seed?: string;
+  seedToken?: string | null;
   initialGameMode?: GameMode;
   difficulty?: DifficultyLevel;
   initialMarketSentiment?: MarketSentimentId | null;
   challengeDate?: string | null;
   commands?: ReplayCommand[];
   decisionTimesMs?: Record<number, number>;
+}
+
+interface RunSeedTokenPayload {
+  typ?: string;
+  tid?: string;
+  seed?: string;
+  uid?: string | null;
+  exp?: number;
 }
 
 const VALID_INDUSTRIES = new Set<IndustryId>([
@@ -43,12 +61,6 @@ const VALID_SENTIMENTS = new Set<MarketSentimentId>([
   'macro_caution',
 ]);
 
-function sanitizeText(value: unknown, maxLen: number, fallback: string): string {
-  if (typeof value !== 'string') return fallback;
-  const trimmed = value.trim();
-  return trimmed ? trimmed.slice(0, maxLen) : fallback;
-}
-
 function mapEndingStatus(
   endgame: NonNullable<ReturnType<typeof replayGameRun>['endgame']>,
 ): 'bankrupt' | 'burnout' | 'sme' | 'acquired' | 'ipo' {
@@ -60,17 +72,7 @@ function mapEndingStatus(
   return 'sme';
 }
 
-export default async function handler(
-  req: {
-    method?: string;
-    headers?: Record<string, string | string[] | undefined>;
-    body?: unknown;
-  },
-  res: {
-    status: (code: number) => { json: (body: unknown) => void };
-    setHeader: (name: string, value: string) => void;
-  },
-): Promise<void> {
+export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
 
   if (req.method !== 'POST') {
@@ -78,11 +80,8 @@ export default async function handler(
     return;
   }
 
-  const supabaseUrl =
-    process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (!supabaseUrl || !serviceRoleKey) {
+  const admin = getSupabaseAdmin();
+  if (!admin) {
     res.status(503).json({
       ok: false,
       reason: 'server_not_configured',
@@ -91,13 +90,8 @@ export default async function handler(
     return;
   }
 
-  let body: SubmitRunRequestBody;
-  try {
-    body =
-      typeof req.body === 'string'
-        ? (JSON.parse(req.body) as SubmitRunRequestBody)
-        : ((req.body ?? {}) as SubmitRunRequestBody);
-  } catch {
+  const body = parseJsonBody<SubmitRunRequestBody>(req);
+  if (!body) {
     res.status(400).json({ ok: false, error: 'Invalid JSON body.' });
     return;
   }
@@ -108,6 +102,14 @@ export default async function handler(
     body.commands.length > 1500
   ) {
     res.status(400).json({ ok: false, error: 'Invalid replay commands.' });
+    return;
+  }
+
+  if (body.commands.some((cmd) => cmd?.type === 'mp_auction_outcome')) {
+    res.status(400).json({
+      ok: false,
+      error: 'Multiplayer auction commands cannot be submitted to solo leaderboard.',
+    });
     return;
   }
 
@@ -159,6 +161,95 @@ export default async function handler(
     return;
   }
 
+  const verifiedUserId = await verifyBearerUserId(req, admin);
+  let verifiedTokenId: string | null = null;
+
+  // Normal runs (non-Daily Challenge) require a valid, unconsumed one-time seedToken
+  if (!validatedChallengeDate) {
+    const secret = getSigningSecret();
+    if (!secret) {
+      res.status(503).json({
+        ok: false,
+        reason: 'server_not_configured',
+        error: 'Server seed signing credentials are not configured.',
+      });
+      return;
+    }
+
+    const rawToken =
+      typeof body.seedToken === 'string' ? body.seedToken.trim() : '';
+    if (!rawToken) {
+      res.status(400).json({
+        ok: false,
+        error:
+          'Ván chơi thiếu chữ ký seed từ server nên không thể ghi lên Bảng xếp hạng.',
+      });
+      return;
+    }
+
+    const tokenPayload = verifyHmacToken<RunSeedTokenPayload>(rawToken, secret);
+    if (
+      !tokenPayload ||
+      tokenPayload.typ !== 'run_seed' ||
+      typeof tokenPayload.tid !== 'string' ||
+      !tokenPayload.tid ||
+      tokenPayload.seed !== effectiveSeed ||
+      typeof tokenPayload.exp !== 'number' ||
+      Date.now() > tokenPayload.exp
+    ) {
+      res.status(400).json({
+        ok: false,
+        error: 'Chữ ký seed không hợp lệ hoặc đã hết hạn.',
+      });
+      return;
+    }
+
+    if (
+      tokenPayload.uid !== undefined &&
+      tokenPayload.uid !== null &&
+      tokenPayload.uid !== verifiedUserId
+    ) {
+      res.status(403).json({
+        ok: false,
+        error: 'Seed không thuộc tài khoản đang đăng nhập.',
+      });
+      return;
+    }
+
+    const { data: seedRow, error: seedLookupErr } = await admin
+      .from('run_seed_tokens')
+      .select('id, consumed_at, expires_at')
+      .eq('id', tokenPayload.tid)
+      .eq('seed', effectiveSeed)
+      .maybeSingle();
+
+    if (seedLookupErr || !seedRow) {
+      res.status(400).json({
+        ok: false,
+        error: 'Không tìm thấy seed hợp lệ trên hệ thống.',
+      });
+      return;
+    }
+
+    if (seedRow.consumed_at) {
+      res.status(400).json({
+        ok: false,
+        error: 'Seed của ván chơi này đã được sử dụng trước đó.',
+      });
+      return;
+    }
+
+    if (Date.parse(String(seedRow.expires_at)) <= Date.now()) {
+      res.status(400).json({
+        ok: false,
+        error: 'Seed của ván chơi này đã hết hạn.',
+      });
+      return;
+    }
+
+    verifiedTokenId = tokenPayload.tid;
+  }
+
   let verifiedGame;
   try {
     verifiedGame = replayGameRun({
@@ -187,23 +278,6 @@ export default async function handler(
     return;
   }
 
-  const admin = createClient(supabaseUrl, serviceRoleKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-
-  let verifiedUserId: string | null = null;
-  const authHeader = req.headers?.authorization ?? req.headers?.Authorization;
-  const bearer = Array.isArray(authHeader) ? authHeader[0] : authHeader;
-  if (typeof bearer === 'string' && bearer.startsWith('Bearer ')) {
-    const token = bearer.slice(7).trim();
-    if (token) {
-      const { data } = await admin.auth.getUser(token);
-      if (data?.user?.id) {
-        verifiedUserId = data.user.id;
-      }
-    }
-  }
-
   // Daily Challenge: record only the first valid official attempt per account per UTC day
   if (validatedChallengeDate && verifiedUserId) {
     const { data: existingDaily } = await admin
@@ -220,6 +294,28 @@ export default async function handler(
         alreadyRecorded: true,
         verifiedValuation: existingDaily.final_valuation,
         endingStatus: existingDaily.ending_status,
+      });
+      return;
+    }
+  }
+
+  // Atomically consume the one-time seed token before inserting into startup_runs
+  if (verifiedTokenId) {
+    const nowIso = new Date().toISOString();
+    const { data: consumedRow, error: consumeErr } = await admin
+      .from('run_seed_tokens')
+      .update({ consumed_at: nowIso })
+      .eq('id', verifiedTokenId)
+      .eq('seed', effectiveSeed)
+      .is('consumed_at', null)
+      .gt('expires_at', nowIso)
+      .select('id')
+      .maybeSingle();
+
+    if (consumeErr || !consumedRow?.id) {
+      res.status(409).json({
+        ok: false,
+        error: 'Seed của ván chơi này đã được sử dụng hoặc hết hạn.',
       });
       return;
     }

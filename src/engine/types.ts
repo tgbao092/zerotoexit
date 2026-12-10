@@ -380,7 +380,8 @@ export type ReplayCommand =
       actions: [ActionId, ActionId];
       eventChoiceId: string;
       termSheet?: TermSheetType;
-    };
+    }
+  | { type: 'mp_auction_outcome'; auctionId: string };
 
 export interface GameState {
   industry: IndustryId;
@@ -389,6 +390,7 @@ export interface GameState {
   difficulty: DifficultyLevel;
   macroCycle: MacroCycle;
   seed: string;
+  seedToken?: string | null;
   initialMarketSentiment: MarketSentimentId | null;
   challengeDate?: string | null;
   rngStep: number;
@@ -438,6 +440,7 @@ export interface MultiplayerRoom {
   id: string;
   room_code: string;
   host_player_id: string;
+  host_user_id?: string | null;
   host_name: string;
   status: RoomStatus;
   max_quarters: number;
@@ -454,6 +457,7 @@ export interface MultiplayerPlayer {
   display_name: string;
   company_name: string;
   industry: string;
+  industry_id?: IndustryId | null;
   quarter: number;
   cash: number;
   revenue: number;

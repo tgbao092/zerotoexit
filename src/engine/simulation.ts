@@ -185,6 +185,10 @@ export function normalizeGameState(state: GameState): GameState {
   return {
     ...state,
     seed,
+    seedToken:
+      typeof state.seedToken === 'string' && state.seedToken.trim()
+        ? state.seedToken.trim()
+        : null,
     initialGameMode: state.initialGameMode ?? state.gameMode,
     difficulty: state.difficulty === 'hard' ? 'hard' : 'standard',
     techDebt:
@@ -318,6 +322,7 @@ export function createInitialState(
   gameMode: GameMode = 'standard',
   options?: {
     seed?: string;
+    seedToken?: string | null;
     marketSentiment?: MarketSentimentId | null;
     newsSnapshot?: MarketNewsSnapshot | null;
     challengeDate?: string | null;
@@ -392,6 +397,7 @@ export function createInitialState(
     difficulty,
     macroCycle,
     seed,
+    seedToken: options?.seedToken ?? null,
     initialMarketSentiment,
     challengeDate,
     rngStep: 0,
@@ -2029,6 +2035,12 @@ export function replayGameRun(params: {
   newsSnapshot?: MarketNewsSnapshot | null;
   challengeDate?: string | null;
   commands: ReplayCommand[];
+  resolveMpAuction?: (auctionId: string) => {
+    role: 'winner' | 'acquired_target';
+    amount: number;
+    title: string;
+    type: 'strategic_contract' | 'player_takeover';
+  } | null;
 }): GameState {
   let state = createInitialState(params.industry, params.gameMode, {
     seed: params.seed,
@@ -2074,6 +2086,21 @@ export function replayGameRun(params: {
         state = submitQuarterActions(state, cmd.actions, undefined, cmd.termSheet);
         state = resolveQuarterEvent(state, cmd.eventChoiceId);
         break;
+      case 'mp_auction_outcome': {
+        if (!params.resolveMpAuction) {
+          throw new Error(
+            'Lệnh đấu giá Multiplayer không hợp lệ trong chế độ chơi đơn.',
+          );
+        }
+        const resolved = params.resolveMpAuction(cmd.auctionId);
+        if (!resolved) {
+          throw new Error(
+            'Không tìm thấy giao dịch đấu giá hợp lệ trên server.',
+          );
+        }
+        state = applyMultiplayerAuctionOutcome(state, resolved);
+        break;
+      }
     }
   }
 

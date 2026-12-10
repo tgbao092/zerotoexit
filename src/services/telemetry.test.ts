@@ -1,20 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createInitialState } from '../engine/simulation';
-import type { EndgameReport, GameState, QuarterSnapshot } from '../engine/types';
+import type { EndgameReport, GameState } from '../engine/types';
 
-const mockRpc = vi.fn();
 const mockLimit = vi.fn();
 const mockOrder2 = vi.fn(() => ({ limit: mockLimit }));
 const mockOrder1 = vi.fn(() => ({ order: mockOrder2, limit: mockLimit }));
 const mockEq = vi.fn(() => ({ order: mockOrder1 }));
 const mockSelect = vi.fn(() => ({ order: mockOrder1, eq: mockEq }));
 const mockFrom = vi.fn(() => ({ select: mockSelect }));
+const mockRpc = vi.fn();
+const mockGetSession = vi.fn();
 
 const mockSupabaseState = {
   isSupabaseConfigured: true,
   supabase: {
     rpc: mockRpc,
     from: mockFrom,
+    auth: { getSession: mockGetSession },
   },
 };
 
@@ -28,12 +30,11 @@ vi.mock('./supabase', () => ({
 }));
 
 import {
-  buildQuarterlyLogPayloads,
-  buildRunPayload,
   fetchLeaderboard,
   fetchRunQuarterlyLogs,
   fetchUserRuns,
   mapEndingStatus,
+  requestServerRunSeed,
   saveCompletedRun,
   type RunProfile,
 } from './telemetry';
@@ -44,27 +45,19 @@ const sampleProfile: RunProfile = {
   industry: 'saas_ai',
 };
 
-function makeCompletedGame(): GameState {
+function makeCompletedGame(overrides: Partial<GameState> = {}): GameState {
   return {
-    ...createInitialState('saas_ai'),
+    ...createInitialState('saas_ai', 'standard', {
+      seed: 'ZTE-SERVERSEED1',
+      seedToken: 'signed.token',
+    }),
     phase: 'gameover',
     equity: 73,
-    history: [
-      createInitialState('saas_ai').history[0],
+    replayLog: [
       {
-        quarter: 1,
-        cash: 215_000,
-        revenue: 22_000,
-        burnRate: 57_000,
-        netCashFlow: -35_000,
-        valuation: 620_000,
-        productScore: 35,
-        users: 210,
-        morale: 78,
-        equity: 100,
-        actionsTaken: ['product_sprint', 'growth_campaign'],
-        eventTitle: 'Suy thoái vĩ mô nhẹ',
-        eventChoiceLabel: 'Giảm giá 15% để giữ chân khách hàng',
+        type: 'quarter_turn',
+        actions: ['product_sprint', 'growth_campaign'],
+        eventChoiceId: 'c1',
       },
     ],
     endgame: {
@@ -79,14 +72,20 @@ function makeCompletedGame(): GameState {
       revenueGrowthMultiple: 43.1,
       quartersSurvived: 16,
     },
+    ...overrides,
   };
 }
 
-describe('Supabase telemetry service (Phase 2 Auth & History)', () => {
+describe('Supabase telemetry service (Server-Verified Only)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockSupabaseState.isSupabaseConfigured = true;
-    mockSupabaseState.supabase = { rpc: mockRpc, from: mockFrom };
+    mockSupabaseState.supabase = {
+      rpc: mockRpc,
+      from: mockFrom,
+      auth: { getSession: mockGetSession },
+    };
+    mockGetSession.mockResolvedValue({ data: { session: null } });
   });
 
   it('maps all 5 endgame outcomes to SQL ending_status values', () => {
@@ -107,133 +106,120 @@ describe('Supabase telemetry service (Phase 2 Auth & History)', () => {
     expect(mapEndingStatus({ ...base, victory: true, exitTier: 'ipo' })).toBe('ipo');
   });
 
-  it('builds sanitized startup_runs payload for both Guest (null) and Authenticated user', () => {
-    const state = makeCompletedGame();
-    expect(buildRunPayload(sampleProfile, state)).toEqual({
-      user_id: null,
-      founder_name: 'Minh Nguyen',
-      company_name: 'NovaFlow AI',
-      industry: 'SaaS / AI',
-      game_mode: 'standard',
-      quarters_survived: 16,
-      ending_status: 'ipo',
-      final_valuation: 24_500_000,
-      founder_equity_pct: 73,
+  it('requestServerRunSeed requests /api/start-run and handles 429 rate limits', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          seed: 'ZTE-ABC123',
+          seedToken: 'tok.sig',
+          expiresAt: '2026-12-17T00:00:00Z',
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        json: async () => ({
+          ok: false,
+          reason: 'rate_limited',
+          error: 'Quá nhanh',
+        }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    mockGetSession.mockResolvedValueOnce({
+      data: { session: { access_token: 'jwt-123' } },
     });
-
-    expect(buildRunPayload(sampleProfile, state, 'user-uuid-123').user_id).toBe(
-      'user-uuid-123',
-    );
-
-    const blankProfile: RunProfile = {
-      founderName: '   ',
-      companyName: 'X'.repeat(120),
-      industry: 'fintech',
-    };
-    const sanitized = buildRunPayload(blankProfile, {
-      ...state,
-      industry: 'fintech',
-    });
-    expect(sanitized.founder_name).toBe('Founder');
-    expect(sanitized.company_name).toHaveLength(80);
-    expect(sanitized.industry).toBe('FinTech');
-
-    expect(() => buildRunPayload(sampleProfile, createInitialState())).toThrow();
-  });
-
-  it('builds quarterly_logs batch with user_id, excluding Q0 baseline, and clamping decision_time_ms', () => {
-    const history: QuarterSnapshot[] = [
-      createInitialState('saas_ai').history[0],
-      {
-        quarter: 1,
-        cash: 215_000,
-        revenue: 22_000,
-        burnRate: 57_000,
-        netCashFlow: -35_000,
-        valuation: 620_000,
-        productScore: 35,
-        users: 210,
-        morale: 78,
-        equity: 100,
-        actionsTaken: ['product_sprint', 'growth_campaign'],
-        eventTitle: 'Suy thoái vĩ mô nhẹ',
-        eventChoiceLabel: 'Giảm giá 15% để giữ chân khách hàng',
-      },
-    ];
-
-    const logs = buildQuarterlyLogPayloads(
-      'run-uuid-1',
-      sampleProfile,
-      history,
-      { 1: 12_450.7 },
-      'user-uuid-123',
-    );
-
-    expect(logs).toHaveLength(1);
-    expect(logs[0].user_id).toBe('user-uuid-123');
-    expect(logs[0].decision_time_ms).toBe(12_451);
-    expect(logs[0].decisions_made).toEqual({
-      actions: ['product_sprint', 'growth_campaign'],
-      event_choice: 'Giảm giá 15% để giữ chân khách hàng',
-    });
-  });
-
-  it('saveCompletedRun handles guest (user_id: null) and authenticated user_id via RPC', async () => {
-    const finished = makeCompletedGame();
-
-    mockRpc.mockResolvedValueOnce({ data: 'guest-run-uuid', error: null });
-    expect(await saveCompletedRun(sampleProfile, finished, { 1: 4000 }, null)).toEqual({
+    const okRes = await requestServerRunSeed();
+    expect(okRes).toEqual({
       ok: true,
-      runId: 'guest-run-uuid',
+      seed: 'ZTE-ABC123',
+      seedToken: 'tok.sig',
+      expiresAt: '2026-12-17T00:00:00Z',
     });
-    expect(mockRpc).toHaveBeenLastCalledWith(
-      'submit_completed_run',
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/start-run',
       expect.objectContaining({
-        run_data: expect.objectContaining({ user_id: null }),
-        logs_data: expect.arrayContaining([
-          expect.objectContaining({ user_id: null }),
-        ]),
+        method: 'POST',
+        headers: expect.objectContaining({ Authorization: 'Bearer jwt-123' }),
       }),
     );
 
-    mockRpc.mockResolvedValueOnce({ data: 'auth-run-uuid', error: null });
-    expect(
-      await saveCompletedRun(sampleProfile, finished, { 1: 5000 }, 'user-uuid-999'),
-    ).toEqual({
-      ok: true,
-      runId: 'auth-run-uuid',
+    const limitedRes = await requestServerRunSeed();
+    expect(limitedRes).toEqual({
+      ok: false,
+      reason: 'rate_limited',
+      message: 'Quá nhanh',
     });
-    expect(mockRpc).toHaveBeenLastCalledWith(
-      'submit_completed_run',
-      expect.objectContaining({
-        run_data: expect.objectContaining({ user_id: 'user-uuid-999' }),
-        logs_data: expect.arrayContaining([
-          expect.objectContaining({ user_id: 'user-uuid-999' }),
-        ]),
-      }),
-    );
   });
 
-  it('saveCompletedRun catches rejected network promises and unconfigured state gracefully', async () => {
-    const finished = makeCompletedGame();
+  it('saveCompletedRun posts to /api/submit-run with seedToken and NEVER calls client RPC fallback', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true, runId: 'verified-run-uuid' }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
 
-    mockSupabaseState.isSupabaseConfigured = false;
-    mockSupabaseState.supabase = null as unknown as typeof mockSupabaseState.supabase;
+    const finished = makeCompletedGame();
+    const res = await saveCompletedRun(sampleProfile, finished, { 1: 4000 }, null);
+    expect(res).toEqual({ ok: true, runId: 'verified-run-uuid' });
+    expect(mockRpc).not.toHaveBeenCalled();
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const parsedBody = JSON.parse(String(init.body)) as Record<string, unknown>;
+    expect(parsedBody.seed).toBe('ZTE-SERVERSEED1');
+    expect(parsedBody.seedToken).toBe('signed.token');
+  });
+
+  it('saveCompletedRun rejects multiplayer runs, missing replayLog, and server/network errors without RPC fallback', async () => {
+    const mpGame = makeCompletedGame({ hasMultiplayerInteraction: true });
+    expect(await saveCompletedRun(sampleProfile, mpGame, {})).toMatchObject({
+      ok: false,
+      reason: 'invalid_state',
+    });
+
+    const noReplay = makeCompletedGame({ replayLog: [] });
+    expect(await saveCompletedRun(sampleProfile, noReplay, {})).toMatchObject({
+      ok: false,
+      reason: 'invalid_state',
+    });
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        json: async () => ({ ok: false, error: 'Seed không hợp lệ' }),
+      })
+      .mockRejectedValueOnce(new Error('Network offline'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const finished = makeCompletedGame();
     expect(await saveCompletedRun(sampleProfile, finished, {})).toEqual({
       ok: false,
-      reason: 'not_configured',
+      reason: 'error',
+      message: 'Seed không hợp lệ',
     });
-
-    mockSupabaseState.isSupabaseConfigured = true;
-    mockSupabaseState.supabase = { rpc: mockRpc, from: mockFrom };
-
-    mockRpc.mockRejectedValueOnce(new Error('Network offline'));
-    await expect(
-      saveCompletedRun(sampleProfile, finished, { 1: 4200 }),
-    ).resolves.toEqual({
+    expect(await saveCompletedRun(sampleProfile, finished, {})).toEqual({
       ok: false,
       reason: 'error',
       message: 'Network offline',
+    });
+    expect(mockRpc).not.toHaveBeenCalled();
+  });
+
+  it('saveCompletedRun returns not_configured when Supabase is unconfigured', async () => {
+    mockSupabaseState.isSupabaseConfigured = false;
+    mockSupabaseState.supabase = null as unknown as typeof mockSupabaseState.supabase;
+    expect(
+      await saveCompletedRun(sampleProfile, makeCompletedGame(), {}),
+    ).toEqual({
+      ok: false,
+      reason: 'not_configured',
     });
   });
 
