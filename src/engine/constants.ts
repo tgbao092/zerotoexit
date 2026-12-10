@@ -1,10 +1,12 @@
 import type {
   Competitor,
+  Executive,
   FundingRoundConfig,
   GameState,
   IndustryConfig,
   IndustryId,
   MacroCycle,
+  MarketSentimentId,
 } from './types';
 
 export const MAX_QUARTERS = 16;
@@ -270,3 +272,142 @@ export const FUNDING_ROUNDS: FundingRoundConfig[] = [
     isUnlocked: (state: GameState) => state.revenue >= 120_000 && state.productScore >= 65,
   },
 ];
+
+export const INITIAL_EXECUTIVE_POOL: Executive[] = [
+  {
+    id: 'exec_cto_jr',
+    name: 'Nguyễn Minh Quân',
+    role: 'CTO',
+    tier: 'Junior',
+    quarterlySalary: 9_000,
+    signingBonus: 12_000,
+    loyalty: 75,
+    power: 1,
+    summary: '+2 SP/quý, +2 SP khi R&D, giảm ngưỡng sập hệ thống (-6)',
+  },
+  {
+    id: 'exec_cto_vet',
+    name: 'Trần Hoàng Bảo',
+    role: 'CTO',
+    tier: 'Veteran',
+    quarterlySalary: 16_000,
+    signingBonus: 25_000,
+    loyalty: 72,
+    power: 2,
+    summary: '+4 SP/quý, +4 SP khi R&D, giảm ngưỡng sập hệ thống (-12)',
+  },
+  {
+    id: 'exec_cto_star',
+    name: 'Lê Khắc Duy',
+    role: 'CTO',
+    tier: 'Star',
+    quarterlySalary: 26_000,
+    signingBonus: 45_000,
+    loyalty: 68,
+    power: 3,
+    summary: '+6 SP/quý, +6 SP khi R&D, giảm ngưỡng sập hệ thống (-18)',
+  },
+  {
+    id: 'exec_cmo_jr',
+    name: 'Phạm Thảo Vy',
+    role: 'CMO',
+    tier: 'Junior',
+    quarterlySalary: 8_500,
+    signingBonus: 11_000,
+    loyalty: 75,
+    power: 1,
+    summary: '+3% tăng trưởng tự nhiên, +5% Users khi Growth, giảm 25% ép thị phần',
+  },
+  {
+    id: 'exec_cmo_vet',
+    name: 'Đặng Ngọc Linh',
+    role: 'CMO',
+    tier: 'Veteran',
+    quarterlySalary: 15_000,
+    signingBonus: 24_000,
+    loyalty: 70,
+    power: 2,
+    summary: '+6% tăng trưởng tự nhiên, +10% Users khi Growth, giảm 50% ép thị phần',
+  },
+  {
+    id: 'exec_cmo_star',
+    name: 'Vũ Gia Hân',
+    role: 'CMO',
+    tier: 'Star',
+    quarterlySalary: 24_000,
+    signingBonus: 42_000,
+    loyalty: 66,
+    power: 3,
+    summary: '+9% tăng trưởng tự nhiên, +15% Users khi Growth, giảm 75% ép thị phần',
+  },
+  {
+    id: 'exec_cfo_jr',
+    name: 'Hoàng Đức Anh',
+    role: 'CFO',
+    tier: 'Junior',
+    quarterlySalary: 8_000,
+    signingBonus: 10_000,
+    loyalty: 76,
+    power: 1,
+    summary: '-4% Burn nền, giảm 1.5% pha loãng gọi vốn, +0.25x bội số định giá',
+  },
+  {
+    id: 'exec_cfo_vet',
+    name: 'Ngô Thanh Tùng',
+    role: 'CFO',
+    tier: 'Veteran',
+    quarterlySalary: 14_500,
+    signingBonus: 22_000,
+    loyalty: 72,
+    power: 2,
+    summary: '-8% Burn nền, giảm 3% pha loãng gọi vốn, +0.5x định giá & +8% IPO',
+  },
+  {
+    id: 'exec_cfo_star',
+    name: 'Bùi Phương Nam',
+    role: 'CFO',
+    tier: 'Star',
+    quarterlySalary: 23_000,
+    signingBonus: 40_000,
+    loyalty: 68,
+    power: 3,
+    summary: '-12% Burn nền, giảm 4.5% pha loãng gọi vốn, +0.75x định giá & +12% IPO',
+  },
+];
+
+export const MARKET_SENTIMENT_CONFIG: Record<
+  MarketSentimentId,
+  {
+    id: MarketSentimentId;
+    label: string;
+    shortLabel: string;
+    description: string;
+    effectSummary: string;
+    badgeClass: string;
+  }
+> = {
+  tech_wave: {
+    id: 'tech_wave',
+    label: 'Sóng Công nghệ & AI',
+    shortLabel: 'Sóng Tech & AI',
+    description: 'Tin tức công nghệ & AI chiếm ưu thế, dòng người dùng và định giá tech tăng mạnh.',
+    effectSummary: '+15% tăng trưởng user · +10% hệ số định giá (SaaS/AI) / +8% (ngành khác)',
+    badgeClass: 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300',
+  },
+  capital_boom: {
+    id: 'capital_boom',
+    label: 'Dòng vốn Sôi động',
+    shortLabel: 'Dòng vốn Sôi động',
+    description: 'Thị trường vốn tích cực, nhà đầu tư sẵn sàng trả giá cao cho cổ phần startup.',
+    effectSummary: '-2% pha loãng cổ phần khi gọi vốn · +12% định giá chào sàn IPO',
+    badgeClass: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
+  },
+  macro_caution: {
+    id: 'macro_caution',
+    label: 'Thận trọng Vĩ mô',
+    shortLabel: 'Thận trọng Vĩ mô',
+    description: 'Áp lực vĩ mô khiến chi phí vận hành tăng nhẹ, ưu ái doanh nghiệp có lãi.',
+    effectSummary: '+5% chi phí vận hành (burn) · +10% doanh thu nếu dòng tiền dương',
+    badgeClass: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
+  },
+};

@@ -1,23 +1,30 @@
 import { useEffect, useState } from 'react';
-import { FileSpreadsheet, Radio, Swords, Users } from 'lucide-react';
+import { Briefcase, FileSpreadsheet, Radio, Swords, Users } from 'lucide-react';
 import type {
   Competitor,
+  Executive,
   MultiplayerPlayer,
   MultiplayerRoom,
   QuarterSnapshot,
 } from '../engine/types';
 import { CompetitorsPanel } from './CompetitorsPanel';
+import { ExecutivesPanel } from './ExecutivesPanel';
 import { LiveRoomPanel } from './LiveRoomPanel';
 import { QuarterLog } from './QuarterLog';
 
-export type InspectorTab = 'competitors' | 'multiplayer' | 'log';
+export type InspectorTab = 'competitors' | 'executives' | 'multiplayer' | 'log';
 
 interface RightInspectorPanelProps {
   competitors: Competitor[];
+  executives: Executive[];
+  executivePool: Executive[];
   playerCash: number;
   playerRevenue: number;
   disabled: boolean;
   onAcquire: (competitorId: string) => void;
+  onHireExecutive: (executiveId: string) => void;
+  onRetainExecutive: (executiveId: string) => void;
+  onFireExecutive: (executiveId: string) => void;
   history: QuarterSnapshot[];
   room: MultiplayerRoom | null;
   players: MultiplayerPlayer[];
@@ -28,10 +35,15 @@ interface RightInspectorPanelProps {
 
 export function RightInspectorPanel({
   competitors,
+  executives,
+  executivePool,
   playerCash,
   playerRevenue,
   disabled,
   onAcquire,
+  onHireExecutive,
+  onRetainExecutive,
+  onFireExecutive,
   history,
   room,
   players,
@@ -54,7 +66,7 @@ export function RightInspectorPanel({
       aria-label="Bảng theo dõi thị trường, phòng chơi và nhật ký"
     >
       <div
-        className="mb-3 grid grid-cols-3 gap-1 rounded-lg border border-slate-800 bg-slate-950 p-1 text-[11px]"
+        className="mb-3 grid grid-cols-4 gap-1 rounded-lg border border-slate-800 bg-slate-950 p-1 text-[11px]"
         role="tablist"
         aria-label="Ngăn thông tin phụ"
       >
@@ -63,7 +75,7 @@ export function RightInspectorPanel({
           role="tab"
           aria-selected={activeTab === 'competitors'}
           onClick={() => setActiveTab('competitors')}
-          className={`inline-flex items-center justify-center gap-1 rounded-md px-2 py-1.5 font-medium transition-colors ${
+          className={`inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-1.5 font-medium transition-colors ${
             activeTab === 'competitors'
               ? 'bg-slate-800 text-zinc-100'
               : 'text-slate-400 hover:text-zinc-200'
@@ -71,6 +83,21 @@ export function RightInspectorPanel({
         >
           <Swords className="h-3 w-3 shrink-0 text-amber-400" aria-hidden="true" />
           <span className="truncate">Đối thủ</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'executives'}
+          onClick={() => setActiveTab('executives')}
+          className={`inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-1.5 font-medium transition-colors ${
+            activeTab === 'executives'
+              ? 'bg-slate-800 text-zinc-100'
+              : 'text-slate-400 hover:text-zinc-200'
+          }`}
+        >
+          <Briefcase className="h-3 w-3 shrink-0 text-emerald-400" aria-hidden="true" />
+          <span className="truncate">C-Level</span>
         </button>
 
         <button
@@ -122,6 +149,18 @@ export function RightInspectorPanel({
           playerRevenue={playerRevenue}
           disabled={disabled}
           onAcquire={onAcquire}
+        />
+      )}
+
+      {activeTab === 'executives' && (
+        <ExecutivesPanel
+          executives={executives}
+          executivePool={executivePool}
+          playerCash={playerCash}
+          disabled={disabled}
+          onHire={onHireExecutive}
+          onRetain={onRetainExecutive}
+          onFire={onFireExecutive}
         />
       )}
 

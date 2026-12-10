@@ -13,6 +13,8 @@ const CRISIS_EVENT_IDS = new Set([
   'burn_rate_audit',
   'pr_crisis_bug',
   'macro_slowdown',
+  'c_level_poaching',
+  'c_level_conflict',
 ]);
 
 export function EventModal({

@@ -3,6 +3,7 @@ import {
   FUNDING_ROUNDS,
   INDUSTRIES,
   INITIAL_COMPETITORS_BY_INDUSTRY,
+  INITIAL_EXECUTIVE_POOL,
   MACRO_CYCLE_CONFIG,
   MAX_ENDLESS_QUARTERS,
   MAX_QUARTERS,
@@ -14,12 +15,14 @@ import type {
   ActionId,
   Competitor,
   EndgameReport,
+  Executive,
   ExitTier,
   GameMode,
   GameState,
   IndustryId,
   IpoStrategy,
   MacroCycle,
+  MarketSentimentId,
   QuarterSnapshot,
 } from './types';
 
@@ -53,12 +56,76 @@ export function computeQuarterlyRevenue(
   );
 }
 
+export function computeMarketSentiment(
+  items: Array<{ tag: string }>,
+): MarketSentimentId {
+  if (items.length === 0) return 'macro_caution';
+  let tech = 0;
+  let capital = 0;
+  let macro = 0;
+  for (const item of items) {
+    if (item.tag === 'Công nghệ & AI') tech += 1;
+    else if (item.tag === 'Thị trường vốn') capital += 1;
+    else if (item.tag === 'Vĩ mô') macro += 1;
+  }
+  if (tech > 0 && tech >= capital && tech >= macro) return 'tech_wave';
+  if (capital > 0 && capital >= macro) return 'capital_boom';
+  return 'macro_caution';
+}
+
+export function createInitialExecutivePool(): Executive[] {
+  return INITIAL_EXECUTIVE_POOL.map((exec) => ({ ...exec }));
+}
+
+export function normalizeGameState(state: GameState): GameState {
+  const executives = Array.isArray(state.executives) ? state.executives : [];
+  const hiredIds = new Set(executives.map((e) => e.id));
+  const executivePool = Array.isArray(state.executivePool)
+    ? state.executivePool
+    : createInitialExecutivePool().filter((e) => !hiredIds.has(e.id));
+
+  return {
+    ...state,
+    executives,
+    executivePool,
+    marketSentiment: state.marketSentiment ?? null,
+  };
+}
+
+export function getRetainExecutiveCost(exec: Executive): {
+  cashCost: number;
+  equityCost: number;
+} {
+  return {
+    cashCost: Math.round(exec.quarterlySalary * 0.5),
+    equityCost: 0.5,
+  };
+}
+
+function getValuationModifiers(
+  executives: Executive[],
+  marketSentiment: MarketSentimentId | null,
+  industry: IndustryId,
+): { cfoValuationBonus: number; sentimentValMult: number } {
+  const activeCfo = executives.find((e) => e.role === 'CFO');
+  const cfoValuationBonus = activeCfo ? activeCfo.power * 0.25 : 0;
+  const sentimentValMult =
+    marketSentiment === 'tech_wave'
+      ? industry === 'saas_ai'
+        ? 1.1
+        : 1.08
+      : 1;
+  return { cfoValuationBonus, sentimentValMult };
+}
+
 export function computeCompanyValuation(
   quarterlyRevenue: number,
   initialRevenue: number,
   productScore: number,
   valuationMultiplierBonus = 0,
   macroValuationBonus = 0,
+  cfoValuationBonus = 0,
+  sentimentValuationMultiplier = 1,
 ): number {
   const baseline = Math.max(1, initialRevenue);
   const revenueGrowthMultiple = quarterlyRevenue / baseline;
@@ -67,7 +134,13 @@ export function computeCompanyValuation(
   const growthBonus = Math.min(6, Math.max(1, revenueGrowthMultiple / 4));
   const totalMultiple = Math.max(
     1,
-    3 + qualityBonus + growthBonus + valuationMultiplierBonus + macroValuationBonus,
+    (3 +
+      qualityBonus +
+      growthBonus +
+      valuationMultiplierBonus +
+      macroValuationBonus +
+      cfoValuationBonus) *
+      sentimentValuationMultiplier,
   );
   return clamp(Math.round(annualizedRevenue * totalMultiple), 0, MAX_VALUATION);
 }
@@ -200,6 +273,9 @@ export function createInitialState(
     equity: 100,
     fundingRound: 0,
     competitors,
+    executives: [],
+    executivePool: createInitialExecutivePool(),
+    marketSentiment: null,
     hasIpoed: false,
     ipoTicker: null,
     activeEvent: null,
@@ -212,9 +288,10 @@ export function createInitialState(
 }
 
 export function acquireCompetitor(
-  state: GameState,
+  rawState: GameState,
   competitorId: string,
 ): GameState {
+  const state = normalizeGameState(rawState);
   if (state.phase !== 'planning') {
     throw new Error('Chỉ có thể thực hiện M&A trong giai đoạn lập kế hoạch.');
   }
@@ -253,12 +330,19 @@ export function acquireCompetitor(
     macroCfg.revenueMultiplier,
   );
   const initialRevenue = state.history[0]?.revenue || newRevenue || 1;
+  const { cfoValuationBonus, sentimentValMult } = getValuationModifiers(
+    state.executives,
+    state.marketSentiment,
+    state.industry,
+  );
   const newValuation = computeCompanyValuation(
     newRevenue,
     initialRevenue,
     state.productScore,
     newBonus,
     macroCfg.valuationBonus,
+    cfoValuationBonus,
+    sentimentValMult,
   );
 
   const updatedCompetitors = recalculateMarketShares(
@@ -280,52 +364,159 @@ export function acquireCompetitor(
   };
 }
 
+export function hireExecutive(state: GameState, executiveId: string): GameState {
+  const normalized = normalizeGameState(state);
+  if (normalized.phase !== 'planning') {
+    throw new Error('Chỉ có thể tuyển dụng nhân sự C-Level trong giai đoạn lập kế hoạch.');
+  }
+  const candidate = normalized.executivePool.find((e) => e.id === executiveId);
+  if (!candidate) {
+    throw new Error('Không tìm thấy ứng viên C-Level hợp lệ.');
+  }
+  if (normalized.executives.some((e) => e.role === candidate.role)) {
+    throw new Error(`Vị trí ${candidate.role} đã có người đảm nhiệm.`);
+  }
+  if (normalized.cash < candidate.signingBonus) {
+    throw new Error('Không đủ tiền mặt để trả phí ký hợp đồng.');
+  }
+
+  return {
+    ...normalized,
+    cash: normalized.cash - candidate.signingBonus,
+    executives: [...normalized.executives, { ...candidate }],
+    executivePool: normalized.executivePool.filter((e) => e.id !== executiveId),
+  };
+}
+
+export function retainExecutive(
+  state: GameState,
+  executiveId: string,
+): GameState {
+  const normalized = normalizeGameState(state);
+  if (normalized.phase !== 'planning') {
+    throw new Error('Chỉ có thể thưởng ESOP giữ chân trong giai đoạn lập kế hoạch.');
+  }
+  const exec = normalized.executives.find((e) => e.id === executiveId);
+  if (!exec) {
+    throw new Error('Không tìm thấy nhân sự C-Level đang làm việc.');
+  }
+  const { cashCost, equityCost } = getRetainExecutiveCost(exec);
+  if (normalized.cash < cashCost) {
+    throw new Error('Không đủ tiền mặt để thưởng giữ chân nhân sự.');
+  }
+
+  const nextEquity =
+    normalized.equity > 5
+      ? clamp(Number((normalized.equity - equityCost).toFixed(2)), 1, 100)
+      : normalized.equity;
+
+  return {
+    ...normalized,
+    cash: normalized.cash - cashCost,
+    equity: nextEquity,
+    morale: clamp(normalized.morale + 2, 0, 100),
+    executives: normalized.executives.map((e) =>
+      e.id === executiveId
+        ? { ...e, loyalty: clamp(e.loyalty + 20, 0, 100) }
+        : e,
+    ),
+  };
+}
+
+export function fireExecutive(state: GameState, executiveId: string): GameState {
+  const normalized = normalizeGameState(state);
+  if (normalized.phase !== 'planning') {
+    throw new Error('Chỉ có thể sa thải nhân sự C-Level trong giai đoạn lập kế hoạch.');
+  }
+  const exec = normalized.executives.find((e) => e.id === executiveId);
+  if (!exec) {
+    throw new Error('Không tìm thấy nhân sự C-Level cần sa thải.');
+  }
+  const severance = exec.quarterlySalary;
+  if (normalized.cash < severance) {
+    throw new Error('Không đủ tiền mặt để chi trả trợ cấp thôi việc 1 quý.');
+  }
+
+  return {
+    ...normalized,
+    cash: normalized.cash - severance,
+    morale: clamp(normalized.morale - 4, 0, 100),
+    executives: normalized.executives.filter((e) => e.id !== executiveId),
+    executivePool: [
+      ...normalized.executivePool,
+      { ...exec, loyalty: 70 },
+    ],
+  };
+}
+
 export function executeActiveIpo(
   state: GameState,
   strategy: IpoStrategy,
   continueEndless: boolean,
   companyName: string,
 ): GameState {
-  if (!isEligibleForIpo(state)) {
+  const normalized = normalizeGameState(state);
+  if (!isEligibleForIpo(normalized)) {
     throw new Error('Công ty chưa đủ điều kiện niêm yết IPO.');
   }
+
+  const cfo = normalized.executives.find((e) => e.role === 'CFO');
+  const cfoIpoMult = cfo ? 1 + cfo.power * 0.04 : 1;
+  const sentimentIpoMult =
+    normalized.marketSentiment === 'capital_boom' ? 1.12 : 1;
+  const { cfoValuationBonus, sentimentValMult } = getValuationModifiers(
+    normalized.executives,
+    normalized.marketSentiment,
+    normalized.industry,
+  );
 
   const ticker = generateStockTicker(companyName);
   const isAmbitious = strategy === 'ambitious';
   const cashRaiseRatio = isAmbitious ? 0.28 : 0.15;
   const equityDilution = isAmbitious ? 14 : 10;
   const multDelta = isAmbitious
-    ? state.productScore >= 80
+    ? normalized.productScore >= 80
       ? 1.8
       : -0.4
     : 0.8;
 
-  const ipoCashRaise = Math.round(state.valuation * cashRaiseRatio);
-  const newCash = state.cash + ipoCashRaise;
-  const newEquity = clamp(Number((state.equity - equityDilution).toFixed(2)), 1, 100);
+  const ipoCashRaise = Math.round(normalized.valuation * cashRaiseRatio);
+  const newCash = normalized.cash + ipoCashRaise;
+  const newEquity = clamp(
+    Number((normalized.equity - equityDilution).toFixed(2)),
+    1,
+    100,
+  );
   const newBonus = clamp(
-    Number((state.valuationMultiplierBonus + multDelta).toFixed(2)),
+    Number((normalized.valuationMultiplierBonus + multDelta).toFixed(2)),
     -1,
     5,
   );
 
-  const initialRevenue = state.history[0]?.revenue || state.revenue || 1;
-  const macroCfg = MACRO_CYCLE_CONFIG[state.macroCycle];
-  const newValuation = computeCompanyValuation(
-    state.revenue,
+  const initialRevenue = normalized.history[0]?.revenue || normalized.revenue || 1;
+  const macroCfg = MACRO_CYCLE_CONFIG[normalized.macroCycle];
+  const baseIpoValuation = computeCompanyValuation(
+    normalized.revenue,
     initialRevenue,
-    state.productScore,
+    normalized.productScore,
     newBonus,
     macroCfg.valuationBonus,
+    cfoValuationBonus,
+    sentimentValMult,
+  );
+  const newValuation = clamp(
+    Math.round(baseIpoValuation * cfoIpoMult * sentimentIpoMult),
+    0,
+    MAX_VALUATION,
   );
 
   if (!continueEndless) {
     const founderPayout = Math.round(newValuation * (newEquity / 100));
     const revenueGrowthMultiple = Number(
-      (state.revenue / Math.max(1, initialRevenue)).toFixed(1),
+      (normalized.revenue / Math.max(1, initialRevenue)).toFixed(1),
     );
     return {
-      ...state,
+      ...normalized,
       phase: 'gameover',
       cash: newCash,
       equity: newEquity,
@@ -342,17 +533,20 @@ export function executeActiveIpo(
         }, huy động thêm ${formatCurrency(ipoCashRaise)}!`,
         valuation: newValuation,
         founderPayout,
-        finalRevenue: state.revenue,
-        annualizedRevenue: state.revenue * 4,
+        finalRevenue: normalized.revenue,
+        annualizedRevenue: normalized.revenue * 4,
         revenueGrowthMultiple,
-        quartersSurvived: Math.max(1, state.history.filter((h) => h.quarter > 0).length),
+        quartersSurvived: Math.max(
+          1,
+          normalized.history.filter((h) => h.quarter > 0).length,
+        ),
       },
     };
   }
 
-  const nextMacro = getMacroCycleForQuarter(state.quarter, 'endless');
+  const nextMacro = getMacroCycleForQuarter(normalized.quarter, 'endless');
   return {
-    ...state,
+    ...normalized,
     gameMode: 'endless',
     maxQuarters: MAX_ENDLESS_QUARTERS,
     macroCycle: nextMacro,
@@ -370,14 +564,15 @@ export function submitQuarterActions(
   actionIds: [ActionId, ActionId],
   rng: () => number = Math.random,
 ): GameState {
-  if (state.phase !== 'planning') {
+  const normalized = normalizeGameState(state);
+  if (normalized.phase !== 'planning') {
     throw new Error('Chỉ có thể chốt quyết định khi đang ở giai đoạn lập kế hoạch.');
   }
   if (actionIds[0] === actionIds[1]) {
     throw new Error('Vui lòng chọn 2 quyết định khác nhau trong cùng một quý.');
   }
 
-  const availability = getAvailableActions(state);
+  const availability = getAvailableActions(normalized);
   for (const id of actionIds) {
     const item = availability.find((a) => a.definition.id === id);
     if (!item || !item.available) {
@@ -385,20 +580,23 @@ export function submitQuarterActions(
     }
   }
 
-  const industryConfig = INDUSTRIES[state.industry] ?? INDUSTRIES.saas_ai;
+  const industryConfig = INDUSTRIES[normalized.industry] ?? INDUSTRIES.saas_ai;
   const { event, nextSeenIds } = pickMarketEvent(
-    state.seenEventIds,
+    normalized.seenEventIds,
     industryConfig.preferredEventCategories,
     rng,
     {
-      quarter: state.quarter,
-      lastQuarterBurn: state.lastQuarterBurn,
-      valuation: state.valuation,
+      quarter: normalized.quarter,
+      lastQuarterBurn: normalized.lastQuarterBurn,
+      valuation: normalized.valuation,
+      executives: normalized.executives,
+      competitors: normalized.competitors,
+      morale: normalized.morale,
     },
   );
 
   return {
-    ...state,
+    ...normalized,
     phase: 'event',
     activeEvent: event,
     pendingActions: actionIds,
@@ -493,7 +691,12 @@ function advanceCompetitors(
   });
 }
 
-export function resolveQuarterEvent(state: GameState, choiceId: string): GameState {
+export function resolveQuarterEvent(
+  rawState: GameState,
+  choiceId: string,
+  rng: () => number = Math.random,
+): GameState {
+  const state = normalizeGameState(rawState);
   if (state.phase !== 'event' || !state.activeEvent || !state.pendingActions) {
     throw new Error('Không có sự kiện thị trường đang chờ xử lý.');
   }
@@ -506,9 +709,14 @@ export function resolveQuarterEvent(state: GameState, choiceId: string): GameSta
   const industryConfig = INDUSTRIES[state.industry] ?? INDUSTRIES.saas_ai;
   const macroCfg = MACRO_CYCLE_CONFIG[state.macroCycle];
 
+  const cto = state.executives.find((e) => e.role === 'CTO');
+  const cmo = state.executives.find((e) => e.role === 'CMO');
+  const cfo = state.executives.find((e) => e.role === 'CFO');
+  const sentiment = state.marketSentiment;
+
   let cash = state.cash;
   let baseBurnRate = state.baseBurnRate;
-  let productScore = state.productScore;
+  let productScore = state.productScore + (cto ? cto.power * 2 : 0);
   let users = state.users;
   let arpu = state.arpu;
   let morale = state.morale;
@@ -524,14 +732,16 @@ export function resolveQuarterEvent(state: GameState, choiceId: string): GameSta
 
     switch (actionId) {
       case 'product_sprint':
-        productScore += 10;
+        productScore += 10 + (cto ? cto.power * 2 : 0);
         baseBurnRate += 2_000;
         morale -= 4;
         break;
-      case 'growth_campaign':
-        users = Math.round(users * 1.25) + 45;
+      case 'growth_campaign': {
+        const growthMult = 1.25 + (cmo ? cmo.power * 0.05 : 0);
+        users = Math.round(users * growthMult) + 45;
         morale -= 2;
         break;
+      }
       case 'ops_optimization':
         baseBurnRate = Math.round(baseBurnRate * 0.85);
         morale -= 3;
@@ -553,8 +763,14 @@ export function resolveQuarterEvent(state: GameState, choiceId: string): GameSta
       case 'fundraise': {
         const round = FUNDING_ROUNDS[fundingRound];
         if (round) {
+          const cfoSavings = cfo ? cfo.power * 1.5 : 0;
+          const sentimentSavings = sentiment === 'capital_boom' ? 2 : 0;
+          const effectiveDilution = Math.max(
+            3,
+            round.equityDilution - cfoSavings - sentimentSavings,
+          );
           cash += round.cashGain;
-          equity = clamp(equity - round.equityDilution, 1, 100);
+          equity = clamp(equity - effectiveDilution, 1, 100);
           baseBurnRate += round.baseBurnIncrease;
           morale += round.moraleBonus;
           valuationMultiplierBonus += round.valuationMultiplierBonus;
@@ -565,17 +781,23 @@ export function resolveQuarterEvent(state: GameState, choiceId: string): GameSta
     }
   }
 
-  // Competitive pressure: strong active rivals slightly dampen organic user growth
+  // Competitive pressure: strong active rivals slightly dampen organic user growth (CMO mitigates)
   const activeRivals = (state.competitors ?? []).filter((c) => !c.isAcquired);
   const maxRivalScore =
     activeRivals.length > 0
       ? Math.max(...activeRivals.map((c) => c.productScore))
       : 0;
-  const rivalDrag =
+  const rawRivalDrag =
     maxRivalScore > productScore ? (maxRivalScore - productScore) * 0.001 : 0;
+  const rivalDragMitigation = cmo ? Math.max(0.25, 1 - cmo.power * 0.25) : 1;
+  const rivalDrag = rawRivalDrag * rivalDragMitigation;
 
+  const cmoOrganicBonus = cmo ? cmo.power * 0.03 : 0;
   const organicRate =
-    (productScore - 35) * 0.003 + (morale - 50) * 0.0015 - rivalDrag;
+    (productScore - 35) * 0.003 +
+    (morale - 50) * 0.0015 -
+    rivalDrag +
+    cmoOrganicBonus;
   users = Math.round(users * (1 + organicRate));
 
   const eff = choice.effect;
@@ -591,10 +813,11 @@ export function resolveQuarterEvent(state: GameState, choiceId: string): GameSta
   }
 
   let effectiveRevenueMultiplier = eff.revenueMultiplier ?? 1;
-  if (
-    eff.crashIfLowProduct &&
-    productScore < eff.crashIfLowProduct.threshold
-  ) {
+  const crashThreshold = eff.crashIfLowProduct
+    ? Math.max(20, eff.crashIfLowProduct.threshold - (cto ? cto.power * 6 : 0))
+    : 0;
+
+  if (eff.crashIfLowProduct && productScore < crashThreshold) {
     users = Math.round(users * eff.crashIfLowProduct.usersMultiplier);
     morale += eff.crashIfLowProduct.moraleDelta;
     if (eff.crashIfLowProduct.productDelta) {
@@ -603,6 +826,62 @@ export function resolveQuarterEvent(state: GameState, choiceId: string): GameSta
     effectiveRevenueMultiplier = 1;
   } else if (eff.usersMultiplier) {
     users = Math.round(users * eff.usersMultiplier);
+  }
+
+  if (sentiment === 'tech_wave' && users > state.users) {
+    users += Math.round((users - state.users) * 0.15);
+  }
+
+  // Handle C-Level drama & poaching resolution
+  let nextExecutives = state.executives.map((exec) => {
+    const roleDelta = eff.executiveLoyaltyDeltas?.[exec.role] ?? 0;
+    return roleDelta !== 0
+      ? { ...exec, loyalty: clamp(exec.loyalty + roleDelta, 0, 100) }
+      : exec;
+  });
+  let nextExecutivePool = [...state.executivePool];
+  let poachedCompetitorId: string | null = null;
+
+  if (eff.poachResolution) {
+    const { executiveId, competitorId, mode } = eff.poachResolution;
+    const targetExec = nextExecutives.find((e) => e.id === executiveId);
+    if (targetExec) {
+      if (mode === 'counter_offer') {
+        nextExecutives = nextExecutives.map((e) =>
+          e.id === executiveId
+            ? {
+                ...e,
+                quarterlySalary: Math.round(e.quarterlySalary * 1.2),
+                loyalty: clamp(e.loyalty + 25, 0, 100),
+              }
+            : e,
+        );
+      } else if (mode === 'vision_persuade') {
+        const successOdds = clamp(morale / 100, 0.15, 0.95);
+        if (rng() < successOdds) {
+          morale += 3;
+          nextExecutives = nextExecutives.map((e) =>
+            e.id === executiveId
+              ? { ...e, loyalty: clamp(e.loyalty + 12, 0, 100) }
+              : e,
+          );
+        } else {
+          nextExecutives = nextExecutives.filter((e) => e.id !== executiveId);
+          nextExecutivePool = [
+            ...nextExecutivePool,
+            { ...targetExec, loyalty: 70 },
+          ];
+          poachedCompetitorId = competitorId;
+        }
+      } else if (mode === 'let_go') {
+        nextExecutives = nextExecutives.filter((e) => e.id !== executiveId);
+        nextExecutivePool = [
+          ...nextExecutivePool,
+          { ...targetExec, loyalty: 70 },
+        ];
+        poachedCompetitorId = competitorId;
+      }
+    }
   }
 
   baseBurnRate = Math.max(MIN_BASE_BURN_RATE, baseBurnRate);
@@ -627,19 +906,58 @@ export function resolveQuarterEvent(state: GameState, choiceId: string): GameSta
     quarterRevenue = Math.round(quarterRevenue * effectiveRevenueMultiplier);
   }
 
-  const totalQuarterBurn = Math.max(
+  const activeCfo = nextExecutives.find((e) => e.role === 'CFO');
+  const cfoBurnFactor = activeCfo ? 1 - activeCfo.power * 0.04 : 1;
+  const execSalaries = nextExecutives.reduce(
+    (sum, e) => sum + e.quarterlySalary,
     0,
-    Math.round(baseBurnRate * industryConfig.burnBias) +
+  );
+  let totalQuarterBurn = Math.max(
+    0,
+    Math.round(baseBurnRate * industryConfig.burnBias * cfoBurnFactor) +
+      execSalaries +
       oneTimeActionCost +
       (eff.burnDelta ?? 0),
   );
 
+  if (sentiment === 'macro_caution') {
+    totalQuarterBurn = Math.round(totalQuarterBurn * 1.05);
+    if (quarterRevenue >= totalQuarterBurn) {
+      quarterRevenue = Math.round(quarterRevenue * 1.1);
+    }
+  }
+
   const newCash = cash + quarterRevenue - totalQuarterBurn;
   const netCashFlow = newCash - state.cash;
+
+  // Loyalty drift for remaining executives
+  nextExecutives = nextExecutives.map((exec) => {
+    let drift = 0;
+    if (morale >= 70) drift += 3;
+    else if (morale < 45) drift -= 7;
+    else if (morale < 60) drift -= 3;
+
+    if (quarterRevenue > state.revenue) drift += 2;
+    else if (quarterRevenue < state.revenue) drift -= 3;
+
+    if (newCash < totalQuarterBurn * 2) drift -= 5;
+
+    return {
+      ...exec,
+      loyalty: clamp(exec.loyalty + drift, 0, 100),
+    };
+  });
 
   const initialRevenue = state.history[0]?.revenue || quarterRevenue || 1;
   const isBankrupt = newCash <= 0;
   const isBurnout = !isBankrupt && morale <= 0;
+
+  const { cfoValuationBonus, sentimentValMult } = getValuationModifiers(
+    nextExecutives,
+    sentiment,
+    state.industry,
+  );
+
   const quarterValuation =
     isBankrupt || isBurnout
       ? 0
@@ -649,11 +967,32 @@ export function resolveQuarterEvent(state: GameState, choiceId: string): GameSta
           productScore,
           valuationMultiplierBonus,
           macroCfg.valuationBonus,
+          cfoValuationBonus,
+          sentimentValMult,
         );
 
+  let nextCompetitors = advanceCompetitors(
+    state.competitors ?? [],
+    state.macroCycle,
+    hitLeader,
+  );
+  if (poachedCompetitorId) {
+    nextCompetitors = nextCompetitors.map((c) => {
+      if (c.id !== poachedCompetitorId || c.isAcquired) return c;
+      const nextRev = Math.round(c.revenue * 1.15);
+      const nextProd = clamp(c.productScore + 6, 10, 99);
+      const nextVal = Math.round(nextRev * 4 * (3 + nextProd / 25));
+      return {
+        ...c,
+        revenue: nextRev,
+        productScore: nextProd,
+        valuation: nextVal,
+      };
+    });
+  }
   const advancedCompetitors = recalculateMarketShares(
     quarterRevenue,
-    advanceCompetitors(state.competitors ?? [], state.macroCycle, hitLeader),
+    nextCompetitors,
   );
 
   const snapshot: QuarterSnapshot = {
@@ -775,6 +1114,8 @@ export function resolveQuarterEvent(state: GameState, choiceId: string): GameSta
     equity,
     fundingRound,
     competitors: advancedCompetitors,
+    executives: nextExecutives,
+    executivePool: nextExecutivePool,
     activeEvent: null,
     pendingActions: null,
     history: [...state.history, snapshot],

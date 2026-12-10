@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ExternalLink, Newspaper, RefreshCw, X } from 'lucide-react';
+import { Activity, ExternalLink, Newspaper, RefreshCw, X } from 'lucide-react';
+import { MARKET_SENTIMENT_CONFIG } from '../engine/constants';
+import { computeMarketSentiment } from '../engine/simulation';
+import type { MarketSentimentId } from '../engine/types';
 import {
   FALLBACK_MARKET_NEWS,
   fetchMarketNews,
@@ -24,7 +27,11 @@ function formatVietnamTime(isoString: string | null): string | null {
   }).format(date);
 }
 
-export function MarketNewsTicker() {
+interface MarketNewsTickerProps {
+  onSentimentChange?: (sentiment: MarketSentimentId) => void;
+}
+
+export function MarketNewsTicker({ onSentimentChange }: MarketNewsTickerProps) {
   const [items, setItems] = useState<MarketNewsItem[]>(FALLBACK_MARKET_NEWS);
   const [isLive, setIsLive] = useState(false);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
@@ -32,6 +39,13 @@ export function MarketNewsTicker() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [showDigest, setShowDigest] = useState(false);
+
+  const sentiment = computeMarketSentiment(items);
+  const sentimentCfg = MARKET_SENTIMENT_CONFIG[sentiment];
+
+  useEffect(() => {
+    onSentimentChange?.(sentiment);
+  }, [onSentimentChange, sentiment]);
 
   const loadNews = useCallback(async (forceRefresh = false) => {
     setIsRefreshing(true);
@@ -102,6 +116,13 @@ export function MarketNewsTicker() {
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
+            <span
+              title={`${sentimentCfg.label}: ${sentimentCfg.effectSummary}`}
+              className={`hidden items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-medium md:inline-flex ${sentimentCfg.badgeClass}`}
+            >
+              <Activity className="h-3 w-3" aria-hidden="true" />
+              <span>{sentimentCfg.shortLabel}</span>
+            </span>
             <button
               type="button"
               disabled={isRefreshing}
@@ -153,6 +174,15 @@ export function MarketNewsTicker() {
                     `Bản tin mẫu${fallbackReason ? ` (${fallbackReason})` : ''}`
                   )}
                 </p>
+                <div
+                  className={`mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] ${sentimentCfg.badgeClass}`}
+                >
+                  <Activity className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="font-semibold">
+                    Tâm lý Thị trường hôm nay: {sentimentCfg.label}
+                  </span>
+                  <span className="opacity-85">({sentimentCfg.effectSummary})</span>
+                </div>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 <button

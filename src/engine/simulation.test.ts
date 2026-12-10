@@ -1,20 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import { getAvailableActions } from './actions';
 import { INDUSTRIES, INDUSTRY_LIST } from './constants';
-import { MARKET_EVENTS, pickMarketEvent } from './events';
+import {
+  buildCLevelConflictEvent,
+  buildPoachingEvent,
+  MARKET_EVENTS,
+  pickMarketEvent,
+} from './events';
 import {
   acquireCompetitor,
   calculateRunwayMonths,
   computeCompanyValuation,
+  computeMarketSentiment,
   computeQuarterlyRevenue,
   createInitialState,
   executeActiveIpo,
+  fireExecutive,
   getAcquisitionCost,
   getMacroCycleForQuarter,
+  hireExecutive,
   isEligibleForIpo,
+  normalizeGameState,
   resolveQuarterEvent,
+  retainExecutive,
   submitQuarterActions,
 } from './simulation';
+import type { GameState } from './types';
 
 describe('Zero-to-Exit economic engine (Phase 1 upgrade)', () => {
   it('initializes distinct starting profiles for all 4 industries with Q0 valuation', () => {
@@ -361,5 +372,211 @@ describe('Zero-to-Exit economic engine (Phase 1 upgrade)', () => {
     const sold = resolveQuarterEvent(acqState, 'accept_early_exit');
     expect(sold.phase).toBe('gameover');
     expect(sold.endgame?.exitTier).toBe('acquisition');
+  });
+});
+
+describe('Phase 6: C-Level Executives, Drama & Market Sentiment', () => {
+  it('supports hiring, retaining via ESOP, and firing C-Level executives with guards', () => {
+    const base = createInitialState('saas_ai');
+    const cto = base.executivePool.find((e) => e.id === 'exec_cto_jr')!;
+    const cto2 = base.executivePool.find((e) => e.id === 'exec_cto_vet')!;
+
+    const hired = hireExecutive(base, cto.id);
+    expect(hired.cash).toBe(base.cash - cto.signingBonus);
+    expect(hired.executives).toHaveLength(1);
+    expect(hired.executivePool.some((e) => e.id === cto.id)).toBe(false);
+
+    // Guard against duplicate role
+    expect(() => hireExecutive(hired, cto2.id)).toThrow();
+
+    const retained = retainExecutive(hired, cto.id);
+    expect(retained.executives[0].loyalty).toBe(
+      Math.min(100, cto.loyalty + 20),
+    );
+    expect(retained.equity).toBe(99.5);
+
+    const fired = fireExecutive(retained, cto.id);
+    expect(fired.executives).toHaveLength(0);
+    expect(fired.cash).toBe(retained.cash - cto.quarterlySalary);
+    expect(fired.executivePool.some((e) => e.id === cto.id)).toBe(true);
+  });
+
+  it('applies CTO, CMO, and CFO passive effects and adds salaries to burn', () => {
+    let state = createInitialState('saas_ai');
+    state = { ...state, cash: 500_000 };
+    state = hireExecutive(state, 'exec_cto_vet'); // +4 SP/Q, +4 SP on R&D
+    state = hireExecutive(state, 'exec_cmo_vet'); // +6% organic, +10% on Growth
+    state = hireExecutive(state, 'exec_cfo_vet'); // -8% base burn, -3% dilution, +0.5x val
+
+    const totalSalaries = state.executives.reduce(
+      (sum, e) => sum + e.quarterlySalary,
+      0,
+    );
+
+    const cleanBase = { ...createInitialState('saas_ai'), cash: 500_000 };
+    const event = MARKET_EVENTS.find((e) => e.id === 'ai_productivity_boom')!;
+
+    const withExecs = resolveQuarterEvent(
+      {
+        ...state,
+        phase: 'event',
+        activeEvent: event,
+        pendingActions: ['product_sprint', 'fundraise'],
+      },
+      'reinvest_speed',
+    );
+    const withoutExecs = resolveQuarterEvent(
+      {
+        ...cleanBase,
+        phase: 'event',
+        activeEvent: event,
+        pendingActions: ['product_sprint', 'fundraise'],
+      },
+      'reinvest_speed',
+    );
+
+    expect(withExecs.productScore).toBeGreaterThan(withoutExecs.productScore);
+    expect(withExecs.equity).toBeGreaterThan(withoutExecs.equity); // CFO reduced dilution
+    expect(withExecs.lastQuarterBurn).toBeGreaterThan(
+      withoutExecs.lastQuarterBurn + totalSalaries - 10_000,
+    );
+  });
+
+  it('handles poaching event (counter_offer, vision failure, let_go) and C-Level conflict', () => {
+    let state = createInitialState('saas_ai');
+    state = { ...state, cash: 500_000 };
+    state = hireExecutive(state, 'exec_cto_jr');
+    state = hireExecutive(state, 'exec_cmo_jr');
+
+    const cto = state.executives.find((e) => e.role === 'CTO')!;
+    const cmo = state.executives.find((e) => e.role === 'CMO')!;
+    const rival = state.competitors[0];
+
+    // 1) Counter offer keeps executive with +20% salary and -1% equity
+    const poachEvent = buildPoachingEvent(cto, rival, state.morale);
+    const countered = resolveQuarterEvent(
+      {
+        ...state,
+        phase: 'event',
+        activeEvent: poachEvent,
+        pendingActions: ['team_culture', 'b2b_sales'],
+      },
+      'poach_counter_offer',
+    );
+    const keptCto = countered.executives.find((e) => e.id === cto.id)!;
+    expect(keptCto.quarterlySalary).toBe(Math.round(cto.quarterlySalary * 1.2));
+    expect(countered.equity).toBe(99);
+
+    // 2) Vision persuasion failure sends executive to rival & boosts rival stats
+    const failedVision = resolveQuarterEvent(
+      {
+        ...state,
+        phase: 'event',
+        activeEvent: poachEvent,
+        pendingActions: ['team_culture', 'b2b_sales'],
+      },
+      'poach_vision',
+      () => 0.99,
+    );
+    expect(failedVision.executives.some((e) => e.id === cto.id)).toBe(false);
+    const boostedRival = failedVision.competitors.find((c) => c.id === rival.id)!;
+    expect(boostedRival.revenue).toBeGreaterThan(rival.revenue);
+    expect(boostedRival.productScore).toBeGreaterThan(rival.productScore);
+
+    // 3) C-Level conflict splits loyalty between CTO and CMO
+    const conflictEvent = buildCLevelConflictEvent(cto, cmo);
+    const sidedCto = resolveQuarterEvent(
+      {
+        ...state,
+        phase: 'event',
+        activeEvent: conflictEvent,
+        pendingActions: ['team_culture', 'b2b_sales'],
+      },
+      'side_with_cto',
+    );
+    const afterCto = sidedCto.executives.find((e) => e.role === 'CTO')!;
+    const afterCmo = sidedCto.executives.find((e) => e.role === 'CMO')!;
+    expect(afterCto.loyalty).toBeGreaterThan(afterCmo.loyalty);
+  });
+
+  it('normalizes legacy saved GameState missing executives and marketSentiment', () => {
+    const fresh = createInitialState('fintech');
+    const legacyRaw = { ...fresh } as unknown as Record<string, unknown>;
+    delete legacyRaw.executives;
+    delete legacyRaw.executivePool;
+    delete legacyRaw.marketSentiment;
+
+    const normalized = normalizeGameState(legacyRaw as unknown as GameState);
+    expect(normalized.executives).toEqual([]);
+    expect(normalized.executivePool.length).toBeGreaterThan(0);
+    expect(normalized.marketSentiment).toBeNull();
+  });
+
+  it('computes marketSentiment from news tags and applies economic modifiers', () => {
+    expect(
+      computeMarketSentiment([
+        { tag: 'Công nghệ & AI' },
+        { tag: 'Công nghệ & AI' },
+        { tag: 'Vĩ mô' },
+      ]),
+    ).toBe('tech_wave');
+    expect(
+      computeMarketSentiment([
+        { tag: 'Thị trường vốn' },
+        { tag: 'Thị trường vốn' },
+        { tag: 'Vĩ mô' },
+      ]),
+    ).toBe('capital_boom');
+    expect(
+      computeMarketSentiment([{ tag: 'Vĩ mô' }, { tag: 'Vĩ mô' }]),
+    ).toBe('macro_caution');
+
+    const event = MARKET_EVENTS.find((e) => e.id === 'ai_productivity_boom')!;
+    const base = createInitialState('saas_ai');
+    const techState = resolveQuarterEvent(
+      {
+        ...base,
+        marketSentiment: 'tech_wave',
+        phase: 'event',
+        activeEvent: event,
+        pendingActions: ['growth_campaign', 'team_culture'],
+      },
+      'reinvest_speed',
+    );
+    const neutralState = resolveQuarterEvent(
+      {
+        ...base,
+        marketSentiment: null,
+        phase: 'event',
+        activeEvent: event,
+        pendingActions: ['growth_campaign', 'team_culture'],
+      },
+      'reinvest_speed',
+    );
+
+    expect(techState.users).toBeGreaterThan(neutralState.users);
+    expect(techState.valuation).toBeGreaterThan(neutralState.valuation);
+
+    // Capital boom boosts IPO valuation by +12%
+    const ipoBase = {
+      ...createInitialState('saas_ai'),
+      quarter: 8,
+      revenue: 600_000,
+      productScore: 80,
+      valuation: 18_000_000,
+    };
+    const boomIpo = executeActiveIpo(
+      { ...ipoBase, marketSentiment: 'capital_boom' },
+      'conservative',
+      false,
+      'NovaFlow AI',
+    );
+    const plainIpo = executeActiveIpo(
+      { ...ipoBase, marketSentiment: null },
+      'conservative',
+      false,
+      'NovaFlow AI',
+    );
+    expect(boomIpo.valuation).toBeGreaterThan(plainIpo.valuation);
   });
 });

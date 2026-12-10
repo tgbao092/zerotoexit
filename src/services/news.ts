@@ -1,3 +1,5 @@
+import { computeMarketSentiment } from '../engine/simulation';
+import type { MarketSentimentId } from '../engine/types';
 import {
   classifyNewsTag,
   isDetailedArticleUrl,
@@ -8,6 +10,7 @@ import {
 
 export {
   classifyNewsTag,
+  computeMarketSentiment,
   isDetailedArticleUrl,
   parseRssXml,
   type MarketNewsItem,
@@ -53,6 +56,7 @@ export const FALLBACK_MARKET_NEWS: MarketNewsItem[] = [
 export interface MarketNewsResult {
   items: MarketNewsItem[];
   isLive: boolean;
+  sentiment: MarketSentimentId;
   fetchedAt?: string;
   fallbackReason?: string;
 }
@@ -74,6 +78,7 @@ export async function fetchMarketNews(
       return {
         items: FALLBACK_MARKET_NEWS,
         isLive: false,
+        sentiment: computeMarketSentiment(FALLBACK_MARKET_NEWS),
         fallbackReason: reason,
       };
     }
@@ -85,6 +90,7 @@ export async function fetchMarketNews(
       return {
         items: FALLBACK_MARKET_NEWS,
         isLive: false,
+        sentiment: computeMarketSentiment(FALLBACK_MARKET_NEWS),
         fallbackReason: reason,
       };
     }
@@ -107,6 +113,7 @@ export async function fetchMarketNews(
       return {
         items: FALLBACK_MARKET_NEWS,
         isLive: false,
+        sentiment: computeMarketSentiment(FALLBACK_MARKET_NEWS),
         fallbackReason: reason,
       };
     }
@@ -114,6 +121,7 @@ export async function fetchMarketNews(
     return {
       items: validItems,
       isLive: true,
+      sentiment: computeMarketSentiment(validItems),
       fetchedAt: json.fetchedAt ?? new Date().toISOString(),
     };
   } catch (err) {
@@ -123,6 +131,7 @@ export async function fetchMarketNews(
     return {
       items: FALLBACK_MARKET_NEWS,
       isLive: false,
+      sentiment: computeMarketSentiment(FALLBACK_MARKET_NEWS),
       fallbackReason: reason,
     };
   } finally {

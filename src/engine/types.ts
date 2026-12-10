@@ -6,6 +6,24 @@ export type MacroCycle = 'boom' | 'normal' | 'recession';
 
 export type IpoStrategy = 'conservative' | 'ambitious';
 
+export type ExecutiveRole = 'CTO' | 'CMO' | 'CFO';
+
+export type ExecutiveTier = 'Junior' | 'Veteran' | 'Star';
+
+export interface Executive {
+  id: string;
+  name: string;
+  role: ExecutiveRole;
+  tier: ExecutiveTier;
+  quarterlySalary: number;
+  signingBonus: number;
+  loyalty: number;
+  summary: string;
+  power: 1 | 2 | 3;
+}
+
+export type MarketSentimentId = 'tech_wave' | 'capital_boom' | 'macro_caution';
+
 export type ActionId =
   | 'product_sprint'
   | 'growth_campaign'
@@ -92,6 +110,12 @@ export interface EventChoiceEffect {
   equityDelta?: number;
   valuationMultiplierDelta?: number;
   immediateExitTier?: 'acquisition';
+  executiveLoyaltyDeltas?: Partial<Record<ExecutiveRole, number>>;
+  poachResolution?: {
+    executiveId: string;
+    competitorId: string;
+    mode: 'counter_offer' | 'vision_persuade' | 'let_go';
+  };
   crashIfLowProduct?: {
     threshold: number;
     usersMultiplier: number;
@@ -113,7 +137,7 @@ export interface MarketEvent {
   title: string;
   category: EventCategory;
   description: string;
-  choices: [EventChoice, EventChoice];
+  choices: EventChoice[];
 }
 
 export interface QuarterSnapshot {
@@ -177,6 +201,9 @@ export interface GameState {
   equity: number;
   fundingRound: number;
   competitors: Competitor[];
+  executives: Executive[];
+  executivePool: Executive[];
+  marketSentiment: MarketSentimentId | null;
   hasIpoed: boolean;
   ipoTicker: string | null;
   activeEvent: MarketEvent | null;

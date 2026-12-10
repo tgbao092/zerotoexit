@@ -1,4 +1,9 @@
-import type { EventCategory, MarketEvent } from './types';
+import type {
+  Competitor,
+  EventCategory,
+  Executive,
+  MarketEvent,
+} from './types';
 
 export const MARKET_EVENTS: MarketEvent[] = [
   {
@@ -422,6 +427,100 @@ export interface EventPickContext {
   quarter?: number;
   lastQuarterBurn?: number;
   valuation?: number;
+  executives?: Executive[];
+  competitors?: Competitor[];
+  morale?: number;
+}
+
+export function buildPoachingEvent(
+  exec: Executive,
+  rival: Competitor,
+  morale: number,
+): MarketEvent {
+  const odds = Math.round(Math.max(15, Math.min(95, morale)));
+  return {
+    id: 'c_level_poaching',
+    title: `Đối thủ ${rival.name} săn đón ${exec.role} ${exec.name}`,
+    category: 'Nội bộ',
+    description: `${rival.name} gửi lời mời đãi ngộ hậu hĩnh để lôi kéo ${exec.role} ${exec.name} (Trung thành: ${exec.loyalty}/100). Nếu để mất người, đối thủ sẽ mạnh lên rõ rệt.`,
+    choices: [
+      {
+        id: 'poach_counter_offer',
+        label: 'Tăng lương +20% & thưởng 1% ESOP để giữ người',
+        description: `Giữ lại ${exec.role} ${exec.name} ngay lập tức bằng đãi ngộ tài chính.`,
+        impactHint: '+20% lương C-Level, -1% Cổ phần, +25 Trung thành',
+        effect: {
+          equityDelta: -1,
+          poachResolution: {
+            executiveId: exec.id,
+            competitorId: rival.id,
+            mode: 'counter_offer',
+          },
+        },
+      },
+      {
+        id: 'poach_vision',
+        label: 'Thuyết phục bằng tầm nhìn sứ mệnh',
+        description: `Dùng uy tín lãnh đạo & tinh thần đội ngũ để giữ ${exec.name} không tốn cổ phần.`,
+        impactHint: `Tỷ lệ thành công ${odds}% (theo Morale) · Nếu thất bại: mất ${exec.role} sang ${rival.name}`,
+        effect: {
+          poachResolution: {
+            executiveId: exec.id,
+            competitorId: rival.id,
+            mode: 'vision_persuade',
+          },
+        },
+      },
+      {
+        id: 'poach_let_go',
+        label: 'Chấp nhận mất người để giữ kỷ luật chi phí',
+        description: `Để ${exec.name} rời đi và tự tái cơ cấu vị trí ${exec.role}.`,
+        impactHint: `Mất ${exec.role}, ${rival.name} tăng +15% Doanh thu & +6 SP`,
+        effect: {
+          poachResolution: {
+            executiveId: exec.id,
+            competitorId: rival.id,
+            mode: 'let_go',
+          },
+        },
+      },
+    ],
+  };
+}
+
+export function buildCLevelConflictEvent(
+  cto: Executive,
+  cmo: Executive,
+): MarketEvent {
+  return {
+    id: 'c_level_conflict',
+    title: 'Mâu thuẫn định hướng giữa CTO & CMO',
+    category: 'Nội bộ',
+    description: `CTO ${cto.name} muốn đóng băng chiến dịch quảng bá để xử lý nợ kỹ thuật, trong khi CMO ${cmo.name} đòi dồn ngân sách chiếm lĩnh thị phần ngay.`,
+    choices: [
+      {
+        id: 'side_with_cto',
+        label: `Ủng hộ CTO ${cto.name} — Ưu tiên chất lượng sản phẩm`,
+        description: 'Tập trung nâng cao độ ổn định và chiều sâu kỹ thuật trong quý này.',
+        impactHint: '+8 Chất lượng SP, +14 Trung thành CTO, -14 Trung thành CMO',
+        effect: {
+          productDelta: 8,
+          executiveLoyaltyDeltas: { CTO: 14, CMO: -14 },
+        },
+      },
+      {
+        id: 'side_with_cmo',
+        label: `Ủng hộ CMO ${cmo.name} — Đốt ngân sách tăng trưởng nóng`,
+        description: 'Đẩy mạnh chuyển đổi người dùng mới chấp nhận áp lực lên hạ tầng.',
+        impactHint: '+22% Người dùng, +$15K Chi phí quý, +14 Trung thành CMO, -14 Trung thành CTO',
+        effect: {
+          usersMultiplier: 1.22,
+          burnDelta: 15_000,
+          executiveLoyaltyDeltas: { CMO: 14, CTO: -14 },
+        },
+      },
+    ],
+  };
 }
 
 export function pickMarketEvent(
@@ -441,6 +540,53 @@ export function pickMarketEvent(
   };
 
   const eligibleAll = MARKET_EVENTS.filter(isEligible);
+  const executives = context.executives ?? [];
+  const activeRivals = (context.competitors ?? []).filter((c) => !c.isAcquired);
+
+  let poachingEvent: MarketEvent | null = null;
+  let urgentPoaching = false;
+  if (executives.length > 0 && activeRivals.length > 0) {
+    const lowestLoyaltyExec = executives.reduce((min, cur) =>
+      cur.loyalty < min.loyalty ? cur : min,
+    );
+    const topRival = activeRivals.reduce((max, cur) =>
+      cur.valuation > max.valuation ? cur : max,
+    );
+    const isVulnerable =
+      lowestLoyaltyExec.loyalty < 45 ||
+      topRival.valuation > (context.valuation ?? 0);
+
+    if (isVulnerable) {
+      urgentPoaching = lowestLoyaltyExec.loyalty < 45;
+      if (urgentPoaching || !seenEventIds.includes('c_level_poaching')) {
+        poachingEvent = buildPoachingEvent(
+          lowestLoyaltyExec,
+          topRival,
+          context.morale ?? 70,
+        );
+      }
+    }
+  }
+
+  if (urgentPoaching && poachingEvent && rng() < 0.65) {
+    return {
+      event: poachingEvent,
+      nextSeenIds: seenEventIds.includes(poachingEvent.id)
+        ? seenEventIds
+        : [...seenEventIds, poachingEvent.id],
+    };
+  }
+
+  const cto = executives.find((e) => e.role === 'CTO');
+  const cmo = executives.find((e) => e.role === 'CMO');
+  const conflictEvent =
+    cto && cmo && !seenEventIds.includes('c_level_conflict')
+      ? buildCLevelConflictEvent(cto, cmo)
+      : null;
+
+  if (poachingEvent) eligibleAll.push(poachingEvent);
+  if (conflictEvent) eligibleAll.push(conflictEvent);
+
   const unseen = eligibleAll.filter((e) => !seenEventIds.includes(e.id));
   const basePool = unseen.length > 0 ? unseen : eligibleAll;
 

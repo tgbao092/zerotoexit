@@ -21,19 +21,25 @@ import { INDUSTRIES } from './engine/constants';
 import {
   acquireCompetitor,
   calculateRunwayMonths,
+  computeMarketSentiment,
   createInitialState,
   executeActiveIpo,
+  fireExecutive,
+  hireExecutive,
   isEligibleForIpo,
   resolveQuarterEvent,
+  retainExecutive,
   submitQuarterActions,
 } from './engine/simulation';
 import type {
   ActionId,
   GameState,
   IpoStrategy,
+  MarketSentimentId,
   MultiplayerPlayer,
   MultiplayerRoom,
 } from './engine/types';
+import { FALLBACK_MARKET_NEWS } from './services/news';
 import {
   getCurrentAuthUser,
   signOut,
@@ -72,6 +78,9 @@ export default function App() {
   const [syncError, setSyncError] = useState<string | null>(null);
   const [savedRun, setSavedRun] = useState<SavedRunSnapshot | null>(null);
   const [loadingSavedRun, setLoadingSavedRun] = useState(true);
+  const [liveSentiment, setLiveSentiment] = useState<MarketSentimentId>(() =>
+    computeMarketSentiment(FALLBACK_MARKET_NEWS),
+  );
 
   const [mpRoom, setMpRoom] = useState<MultiplayerRoom | null>(null);
   const [mpPlayers, setMpPlayers] = useState<MultiplayerPlayer[]>([]);
@@ -82,10 +91,15 @@ export default function App() {
   const runSessionIdRef = useRef<number>(1);
   const mpStartedRef = useRef<boolean>(false);
   const runProfileRef = useRef<RunProfile | null>(runProfile);
+  const liveSentimentRef = useRef<MarketSentimentId>(liveSentiment);
 
   useEffect(() => {
     runProfileRef.current = runProfile;
   }, [runProfile]);
+
+  useEffect(() => {
+    liveSentimentRef.current = liveSentiment;
+  }, [liveSentiment]);
 
   const localPlayerId = useMemo(() => getOrCreatePlayerId(authUser), [authUser]);
   const availableActions = getAvailableActions(game);
@@ -124,6 +138,15 @@ export default function App() {
     };
   }, [authUser?.id, screenMode]);
 
+  // Sync live news sentiment into active game state
+  useEffect(() => {
+    setGame((prev) =>
+      prev.marketSentiment === liveSentiment
+        ? prev
+        : { ...prev, marketSentiment: liveSentiment },
+    );
+  }, [liveSentiment]);
+
   // Dual auto-save whenever active single-player game state changes
   useEffect(() => {
     if (screenMode !== 'game' || !runProfile || showSetupModal || mpRoom) return;
@@ -142,7 +165,10 @@ export default function App() {
     setShowSetupModal(false);
     setShowIpoModal(false);
     setScreenMode('game');
-    setGame(createInitialState(profile.industry, profile.gameMode ?? 'standard'));
+    setGame({
+      ...createInitialState(profile.industry, profile.gameMode ?? 'standard'),
+      marketSentiment: liveSentimentRef.current,
+    });
     setSelectedActions([]);
     setActiveView('dashboard');
     setMobileSection('overview');
@@ -157,7 +183,7 @@ export default function App() {
     if (!savedRun) return;
     runSessionIdRef.current += 1;
     setRunProfile(savedRun.profile);
-    setGame(savedRun.game);
+    setGame({ ...savedRun.game, marketSentiment: liveSentiment });
     decisionTimesRef.current = { ...savedRun.decisionTimesMs };
     hasSavedRunRef.current = false;
     setSelectedActions([]);
@@ -333,6 +359,33 @@ export default function App() {
     }
   };
 
+  const handleHireExecutive = (executiveId: string) => {
+    if (game.phase !== 'planning') return;
+    const nextState = hireExecutive(game, executiveId);
+    setGame(nextState);
+    if (mpRoom && mpRoom.status === 'playing') {
+      void syncPlayerProgress(mpRoom.id, localPlayerId, nextState);
+    }
+  };
+
+  const handleRetainExecutive = (executiveId: string) => {
+    if (game.phase !== 'planning') return;
+    const nextState = retainExecutive(game, executiveId);
+    setGame(nextState);
+    if (mpRoom && mpRoom.status === 'playing') {
+      void syncPlayerProgress(mpRoom.id, localPlayerId, nextState);
+    }
+  };
+
+  const handleFireExecutive = (executiveId: string) => {
+    if (game.phase !== 'planning') return;
+    const nextState = fireExecutive(game, executiveId);
+    setGame(nextState);
+    if (mpRoom && mpRoom.status === 'playing') {
+      void syncPlayerProgress(mpRoom.id, localPlayerId, nextState);
+    }
+  };
+
   const handleExecuteIpo = (strategy: IpoStrategy, continueEndless: boolean) => {
     const companyName = runProfile?.companyName ?? 'NovaFlow AI';
     const allowEndless =
@@ -441,7 +494,7 @@ export default function App() {
       <div inert={hasBlockingModal || undefined}>
         {screenMode === 'hub' ? (
           <>
-            <MarketNewsTicker />
+            <MarketNewsTicker onSentimentChange={setLiveSentiment} />
             {activeView === 'leaderboard' ? (
               <main className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6">
                 <button
@@ -488,6 +541,7 @@ export default function App() {
               maxQuarters={game.maxQuarters}
               gameMode={game.gameMode}
               macroCycle={game.macroCycle}
+              marketSentiment={game.marketSentiment}
               ipoTicker={game.ipoTicker}
               canIpo={canIpo}
               cash={game.cash}
@@ -516,7 +570,7 @@ export default function App() {
               onReset={handleReset}
             />
 
-            <MarketNewsTicker />
+            <MarketNewsTicker onSentimentChange={setLiveSentiment} />
 
             <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-4 pb-20 sm:px-6 lg:pb-6">
               {activeView === 'leaderboard' ? (
@@ -601,10 +655,15 @@ export default function App() {
                     >
                       <RightInspectorPanel
                         competitors={game.competitors}
+                        executives={game.executives}
+                        executivePool={game.executivePool}
                         playerCash={game.cash}
                         playerRevenue={game.revenue}
                         disabled={game.phase !== 'planning' || showSetupModal}
                         onAcquire={handleAcquireCompetitor}
+                        onHireExecutive={handleHireExecutive}
+                        onRetainExecutive={handleRetainExecutive}
+                        onFireExecutive={handleFireExecutive}
                         history={game.history}
                         room={mpRoom}
                         players={mpPlayers}

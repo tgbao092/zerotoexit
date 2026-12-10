@@ -1,4 +1,5 @@
 import { INDUSTRIES, MAX_VALUATION } from '../engine/constants';
+import { normalizeGameState } from '../engine/simulation';
 import type { GameState } from '../engine/types';
 import { isSupabaseConfigured, supabase } from './supabase';
 import type { RunProfile } from './telemetry';
@@ -68,7 +69,7 @@ function readLocalSnapshot(userId: string | null): SavedRunSnapshot | null {
     }
     return {
       profile: parsed.profile,
-      game: parsed.game,
+      game: normalizeGameState(parsed.game),
       decisionTimesMs:
         parsed.decisionTimesMs && typeof parsed.decisionTimesMs === 'object'
           ? parsed.decisionTimesMs
@@ -176,7 +177,7 @@ export async function loadSavedProgress(
 
     const cloudSnap: SavedRunSnapshot = {
       profile: gs.profile,
-      game: gs.game,
+      game: normalizeGameState(gs.game),
       decisionTimesMs:
         gs.decisionTimesMs && typeof gs.decisionTimesMs === 'object'
           ? gs.decisionTimesMs
