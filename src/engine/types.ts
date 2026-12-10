@@ -31,7 +31,36 @@ export type ActionId =
   | 'team_culture'
   | 'b2b_sales'
   | 'fundraise'
-  | 'competitive_strike';
+  | 'competitive_strike'
+  | 'gray_hat_viral'
+  | 'all_in_ai_pivot'
+  | 'predatory_pricing'
+  | 'enterprise_whale_bet'
+  | 'founder_stunt_pr'
+  | 'hardcore_layoffs'
+  | 'aggressive_data_monetization'
+  | 'regulatory_arbitrage';
+
+export type ActionRiskLevel = 'standard' | 'high' | 'extreme';
+
+export interface ActionGambleConfig {
+  successChance: number;
+  successLabel: string;
+  failureLabel: string;
+}
+
+export interface EffectiveGambleInfo extends ActionGambleConfig {
+  effectiveChance: number;
+  bonusLabel?: string;
+}
+
+export interface GambleOutcome {
+  actionId: ActionId;
+  actionTitle: string;
+  success: boolean;
+  effectiveChance: number;
+  summary: string;
+}
 
 export type GamePhase = 'planning' | 'event' | 'gameover';
 
@@ -87,7 +116,12 @@ export interface ActionDefinition {
   description: string;
   oneTimeCost: number;
   tags: string[];
+  riskLevel?: ActionRiskLevel;
+  industryFilter?: IndustryId[];
+  gamble?: ActionGambleConfig;
 }
+
+export type ActionCard = ActionDefinition;
 
 export interface ActionAvailability {
   definition: ActionDefinition;
@@ -95,6 +129,7 @@ export interface ActionAvailability {
   reason?: string;
   dynamicCost: number;
   dynamicTags: string[];
+  effectiveGamble?: EffectiveGambleInfo;
 }
 
 export interface EventChoiceEffect {
@@ -152,6 +187,7 @@ export interface QuarterSnapshot {
   morale: number;
   equity: number;
   actionsTaken: ActionId[];
+  gambleOutcomes?: GambleOutcome[];
   eventTitle: string;
   eventChoiceLabel: string;
 }
@@ -204,6 +240,8 @@ export interface GameState {
   executives: Executive[];
   executivePool: Executive[];
   marketSentiment: MarketSentimentId | null;
+  quarterlyWildcardActions: ActionId[];
+  predatoryPricingQuarters: number;
   hasIpoed: boolean;
   ipoTicker: string | null;
   activeEvent: MarketEvent | null;

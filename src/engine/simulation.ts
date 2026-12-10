@@ -1,4 +1,9 @@
-import { ACTION_DEFINITIONS, getAvailableActions } from './actions';
+import {
+  ACTION_DEFINITIONS,
+  getAvailableActions,
+  getEffectiveGambleInfo,
+  pickQuarterlyWildcards,
+} from './actions';
 import {
   FUNDING_ROUNDS,
   INDUSTRIES,
@@ -16,7 +21,9 @@ import type {
   Competitor,
   EndgameReport,
   Executive,
+  ExecutiveRole,
   ExitTier,
+  GambleOutcome,
   GameMode,
   GameState,
   IndustryId,
@@ -84,11 +91,22 @@ export function normalizeGameState(state: GameState): GameState {
     ? state.executivePool
     : createInitialExecutivePool().filter((e) => !hiredIds.has(e.id));
 
+  const quarterlyWildcardActions =
+    Array.isArray(state.quarterlyWildcardActions) &&
+    state.quarterlyWildcardActions.length > 0
+      ? state.quarterlyWildcardActions
+      : pickQuarterlyWildcards(state.industry);
+
   return {
     ...state,
     executives,
     executivePool,
     marketSentiment: state.marketSentiment ?? null,
+    quarterlyWildcardActions,
+    predatoryPricingQuarters:
+      typeof state.predatoryPricingQuarters === 'number'
+        ? state.predatoryPricingQuarters
+        : 0,
   };
 }
 
@@ -276,6 +294,8 @@ export function createInitialState(
     executives: [],
     executivePool: createInitialExecutivePool(),
     marketSentiment: null,
+    quarterlyWildcardActions: pickQuarterlyWildcards(config.id),
+    predatoryPricingQuarters: 0,
     hasIpoed: false,
     ipoTicker: null,
     activeEvent: null,
@@ -655,6 +675,7 @@ function advanceCompetitors(
   competitors: Competitor[],
   macroCycle: MacroCycle,
   hitLeader: boolean,
+  predatoryHitAll = false,
 ): Competitor[] {
   const active = competitors.filter((c) => !c.isAcquired);
   const leaderId =
@@ -679,7 +700,8 @@ function advanceCompetitors(
       };
     }
 
-    const nextRev = Math.round(c.revenue * baseGrowth);
+    const growthFactor = predatoryHitAll ? 0.88 : baseGrowth;
+    const nextRev = Math.max(5_000, Math.round(c.revenue * growthFactor));
     const nextProd = clamp(c.productScore + 2, 10, 98);
     const nextVal = Math.round(nextRev * 4 * (3 + nextProd / 25));
     return {
@@ -725,6 +747,22 @@ export function resolveQuarterEvent(
   let valuationMultiplierBonus = state.valuationMultiplierBonus;
   let oneTimeActionCost = 0;
   let hitLeader = false;
+  let predatoryHitRivals = false;
+  let predatoryPricingQuarters = state.predatoryPricingQuarters;
+  let actionRevenueMultiplier = 1;
+  let extraBurnFromActions = 0;
+  const gambleOutcomes: GambleOutcome[] = [];
+  const cLevelLoyaltyDeltaFromActions: Partial<Record<ExecutiveRole, number>> = {};
+
+  const rollActionGamble = (actionId: ActionId): { success: boolean; effectiveChance: number } => {
+    const def = ACTION_DEFINITIONS[actionId];
+    const info = getEffectiveGambleInfo(def, state);
+    const effectiveChance = info?.effectiveChance ?? 0.5;
+    return {
+      success: rng() < effectiveChance,
+      effectiveChance,
+    };
+  };
 
   for (const actionId of state.pendingActions) {
     const def = ACTION_DEFINITIONS[actionId];
@@ -776,6 +814,140 @@ export function resolveQuarterEvent(
           valuationMultiplierBonus += round.valuationMultiplierBonus;
           fundingRound += 1;
         }
+        break;
+      }
+      case 'gray_hat_viral': {
+        const { success, effectiveChance } = rollActionGamble(actionId);
+        if (success) {
+          users = Math.round(users * 1.45);
+        } else {
+          cash -= 35_000;
+          morale -= 12;
+        }
+        gambleOutcomes.push({
+          actionId,
+          actionTitle: def.title,
+          success,
+          effectiveChance,
+          summary: success
+            ? def.gamble!.successLabel
+            : def.gamble!.failureLabel,
+        });
+        break;
+      }
+      case 'all_in_ai_pivot': {
+        baseBurnRate += 8_000;
+        const { success, effectiveChance } = rollActionGamble(actionId);
+        if (success) {
+          productScore += 25;
+          valuationMultiplierBonus += 0.9;
+        } else {
+          valuationMultiplierBonus -= 0.4;
+          morale -= 8;
+        }
+        gambleOutcomes.push({
+          actionId,
+          actionTitle: def.title,
+          success,
+          effectiveChance,
+          summary: success
+            ? def.gamble!.successLabel
+            : def.gamble!.failureLabel,
+        });
+        break;
+      }
+      case 'predatory_pricing':
+        users = Math.round(users * 1.38);
+        predatoryHitRivals = true;
+        predatoryPricingQuarters = Math.max(predatoryPricingQuarters, 2);
+        morale -= 4;
+        break;
+      case 'enterprise_whale_bet': {
+        const { success, effectiveChance } = rollActionGamble(actionId);
+        if (success) {
+          cash += 180_000;
+          arpu = Math.round(arpu * 1.18);
+        } else {
+          morale -= 16;
+          productScore -= 4;
+        }
+        gambleOutcomes.push({
+          actionId,
+          actionTitle: def.title,
+          success,
+          effectiveChance,
+          summary: success
+            ? def.gamble!.successLabel
+            : def.gamble!.failureLabel,
+        });
+        break;
+      }
+      case 'founder_stunt_pr': {
+        const { success, effectiveChance } = rollActionGamble(actionId);
+        if (success) {
+          users = Math.round(users * 1.35);
+          valuationMultiplierBonus += 0.5;
+        } else {
+          morale -= 14;
+          cLevelLoyaltyDeltaFromActions.CMO =
+            (cLevelLoyaltyDeltaFromActions.CMO ?? 0) - 18;
+          cLevelLoyaltyDeltaFromActions.CFO =
+            (cLevelLoyaltyDeltaFromActions.CFO ?? 0) - 18;
+        }
+        gambleOutcomes.push({
+          actionId,
+          actionTitle: def.title,
+          success,
+          effectiveChance,
+          summary: success
+            ? def.gamble!.successLabel
+            : def.gamble!.failureLabel,
+        });
+        break;
+      }
+      case 'hardcore_layoffs':
+        baseBurnRate = Math.round(baseBurnRate * 0.7);
+        cash += 25_000;
+        morale -= 22;
+        productScore -= 6;
+        break;
+      case 'aggressive_data_monetization': {
+        const { success, effectiveChance } = rollActionGamble(actionId);
+        if (success) {
+          actionRevenueMultiplier *= 1.35;
+        } else {
+          users = Math.round(users * 0.78);
+          morale -= 10;
+        }
+        gambleOutcomes.push({
+          actionId,
+          actionTitle: def.title,
+          success,
+          effectiveChance,
+          summary: success
+            ? def.gamble!.successLabel
+            : def.gamble!.failureLabel,
+        });
+        break;
+      }
+      case 'regulatory_arbitrage': {
+        const { success, effectiveChance } = rollActionGamble(actionId);
+        if (success) {
+          users = Math.round(users * 1.4);
+          valuationMultiplierBonus += 0.6;
+        } else {
+          cash -= 85_000;
+          morale -= 10;
+        }
+        gambleOutcomes.push({
+          actionId,
+          actionTitle: def.title,
+          success,
+          effectiveChance,
+          summary: success
+            ? def.gamble!.successLabel
+            : def.gamble!.failureLabel,
+        });
         break;
       }
     }
@@ -834,7 +1006,9 @@ export function resolveQuarterEvent(
 
   // Handle C-Level drama & poaching resolution
   let nextExecutives = state.executives.map((exec) => {
-    const roleDelta = eff.executiveLoyaltyDeltas?.[exec.role] ?? 0;
+    const roleDelta =
+      (eff.executiveLoyaltyDeltas?.[exec.role] ?? 0) +
+      (cLevelLoyaltyDeltaFromActions[exec.role] ?? 0);
     return roleDelta !== 0
       ? { ...exec, loyalty: clamp(exec.loyalty + roleDelta, 0, 100) }
       : exec;
@@ -895,15 +1069,23 @@ export function resolveQuarterEvent(
   );
   users = Math.max(0, users);
 
+  const isPredatoryActive = predatoryPricingQuarters > 0;
+  const effectiveArpu = isPredatoryActive ? Math.round(arpu * 0.7) : arpu;
+  if (isPredatoryActive) {
+    extraBurnFromActions += 18_000;
+    predatoryPricingQuarters -= 1;
+  }
+
   let quarterRevenue = computeQuarterlyRevenue(
     users,
     productScore,
-    arpu,
+    effectiveArpu,
     industryConfig.revenueBias,
     macroCfg.revenueMultiplier,
   );
-  if (effectiveRevenueMultiplier !== 1) {
-    quarterRevenue = Math.round(quarterRevenue * effectiveRevenueMultiplier);
+  const combinedRevMult = effectiveRevenueMultiplier * actionRevenueMultiplier;
+  if (combinedRevMult !== 1) {
+    quarterRevenue = Math.round(quarterRevenue * combinedRevMult);
   }
 
   const activeCfo = nextExecutives.find((e) => e.role === 'CFO');
@@ -917,6 +1099,7 @@ export function resolveQuarterEvent(
     Math.round(baseBurnRate * industryConfig.burnBias * cfoBurnFactor) +
       execSalaries +
       oneTimeActionCost +
+      extraBurnFromActions +
       (eff.burnDelta ?? 0),
   );
 
@@ -975,6 +1158,7 @@ export function resolveQuarterEvent(
     state.competitors ?? [],
     state.macroCycle,
     hitLeader,
+    predatoryHitRivals,
   );
   if (poachedCompetitorId) {
     nextCompetitors = nextCompetitors.map((c) => {
@@ -1007,6 +1191,7 @@ export function resolveQuarterEvent(
     morale,
     equity,
     actionsTaken: [...state.pendingActions],
+    ...(gambleOutcomes.length > 0 ? { gambleOutcomes } : {}),
     eventTitle: state.activeEvent.title,
     eventChoiceLabel: choice.label,
   };
@@ -1116,6 +1301,8 @@ export function resolveQuarterEvent(
     competitors: advancedCompetitors,
     executives: nextExecutives,
     executivePool: nextExecutivePool,
+    quarterlyWildcardActions: pickQuarterlyWildcards(state.industry, 3, rng),
+    predatoryPricingQuarters,
     activeEvent: null,
     pendingActions: null,
     history: [...state.history, snapshot],

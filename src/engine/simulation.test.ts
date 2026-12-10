@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { getAvailableActions } from './actions';
+import {
+  ACTION_DEFINITIONS,
+  getAvailableActions,
+  getEffectiveGambleInfo,
+  pickQuarterlyWildcards,
+} from './actions';
 import { INDUSTRIES, INDUSTRY_LIST } from './constants';
 import {
   buildCLevelConflictEvent,
@@ -578,5 +583,152 @@ describe('Phase 6: C-Level Executives, Drama & Market Sentiment', () => {
       'NovaFlow AI',
     );
     expect(boomIpo.valuation).toBeGreaterThan(plainIpo.valuation);
+  });
+});
+
+describe('High-Stakes / Wildcard Actions (feat/risky-actions)', () => {
+  it('filters wildcard actions by industry and includes 3 rotating wildcards in deck', () => {
+    const saasCards = pickQuarterlyWildcards('saas_ai', 10);
+    expect(saasCards).toContain('aggressive_data_monetization');
+    expect(saasCards).not.toContain('regulatory_arbitrage');
+
+    const fintechCards = pickQuarterlyWildcards('fintech', 10);
+    expect(fintechCards).toContain('regulatory_arbitrage');
+    expect(fintechCards).not.toContain('aggressive_data_monetization');
+
+    const state = createInitialState('saas_ai');
+    expect(state.quarterlyWildcardActions).toHaveLength(3);
+    const available = getAvailableActions(state);
+    expect(available.length).toBe(10); // 7 standard + 3 wildcard
+  });
+
+  it('applies CTO +15% and CFO +20% probability buffs and resolves win/fail branches', () => {
+    let state = { ...createInitialState('saas_ai'), cash: 600_000 };
+    expect(
+      getEffectiveGambleInfo(ACTION_DEFINITIONS.all_in_ai_pivot, state)
+        ?.effectiveChance,
+    ).toBe(0.6);
+
+    state = hireExecutive(state, 'exec_cto_jr');
+    const ctoGamble = getEffectiveGambleInfo(
+      ACTION_DEFINITIONS.all_in_ai_pivot,
+      state,
+    );
+    expect(ctoGamble?.effectiveChance).toBe(0.75);
+    expect(ctoGamble?.bonusLabel).toBe('+15% từ CTO');
+
+    const event = MARKET_EVENTS.find((e) => e.id === 'ai_productivity_boom')!;
+    const winState = resolveQuarterEvent(
+      {
+        ...state,
+        quarterlyWildcardActions: ['all_in_ai_pivot', 'gray_hat_viral', 'hardcore_layoffs'],
+        phase: 'event',
+        activeEvent: event,
+        pendingActions: ['all_in_ai_pivot', 'team_culture'],
+      },
+      'reinvest_speed',
+      () => 0.7, // < 0.75 (wins thanks to CTO buff!)
+    );
+    const failState = resolveQuarterEvent(
+      {
+        ...state,
+        quarterlyWildcardActions: ['all_in_ai_pivot', 'gray_hat_viral', 'hardcore_layoffs'],
+        phase: 'event',
+        activeEvent: event,
+        pendingActions: ['all_in_ai_pivot', 'team_culture'],
+      },
+      'reinvest_speed',
+      () => 0.99,
+    );
+
+    expect(winState.productScore).toBeGreaterThan(failState.productScore + 15);
+    expect(winState.valuationMultiplierBonus).toBeGreaterThan(
+      failState.valuationMultiplierBonus,
+    );
+    const winLog = winState.history[winState.history.length - 1];
+    expect(winLog.gambleOutcomes?.[0]).toMatchObject({
+      actionId: 'all_in_ai_pivot',
+      success: true,
+      effectiveChance: 0.75,
+    });
+    const failLog = failState.history[failState.history.length - 1];
+    expect(failLog.gambleOutcomes?.[0]).toMatchObject({
+      actionId: 'all_in_ai_pivot',
+      success: false,
+    });
+
+    // CFO +20% buff on regulatory_arbitrage (0.55 -> 0.75)
+    let fintech = { ...createInitialState('fintech'), cash: 600_000 };
+    fintech = hireExecutive(fintech, 'exec_cfo_jr');
+    const cfoGamble = getEffectiveGambleInfo(
+      ACTION_DEFINITIONS.regulatory_arbitrage,
+      fintech,
+    );
+    expect(cfoGamble?.effectiveChance).toBe(0.75);
+    expect(cfoGamble?.bonusLabel).toBe('+20% từ CFO');
+  });
+
+  it('resolves gray_hat_viral, predatory_pricing 2-quarter effect, and hardcore_layoffs', () => {
+    const event = MARKET_EVENTS.find((e) => e.id === 'ai_productivity_boom')!;
+    const base = { ...createInitialState('saas_ai'), cash: 500_000 };
+
+    const viralWin = resolveQuarterEvent(
+      {
+        ...base,
+        phase: 'event',
+        activeEvent: event,
+        pendingActions: ['gray_hat_viral', 'team_culture'],
+      },
+      'reinvest_speed',
+      () => 0.1,
+    );
+    const viralFail = resolveQuarterEvent(
+      {
+        ...base,
+        phase: 'event',
+        activeEvent: event,
+        pendingActions: ['gray_hat_viral', 'team_culture'],
+      },
+      'reinvest_speed',
+      () => 0.99,
+    );
+    expect(viralWin.users).toBeGreaterThan(viralFail.users);
+    expect(viralWin.cash).toBeGreaterThan(viralFail.cash);
+
+    // Predatory pricing lasts 2 quarters and cuts ARPU during those quarters
+    const q1 = resolveQuarterEvent(
+      {
+        ...base,
+        phase: 'event',
+        activeEvent: event,
+        pendingActions: ['predatory_pricing', 'hardcore_layoffs'],
+      },
+      'reinvest_speed',
+    );
+    expect(q1.predatoryPricingQuarters).toBe(1);
+    expect(q1.baseBurnRate).toBeLessThan(base.baseBurnRate);
+    expect(q1.morale).toBeLessThan(base.morale);
+
+    const q2 = resolveQuarterEvent(
+      {
+        ...q1,
+        phase: 'event',
+        activeEvent: event,
+        pendingActions: ['team_culture', 'b2b_sales'],
+      },
+      'reinvest_speed',
+    );
+    expect(q2.predatoryPricingQuarters).toBe(0);
+  });
+
+  it('backfills quarterlyWildcardActions and predatoryPricingQuarters for legacy saves', () => {
+    const fresh = createInitialState('commerce');
+    const legacy = { ...fresh } as unknown as Record<string, unknown>;
+    delete legacy.quarterlyWildcardActions;
+    delete legacy.predatoryPricingQuarters;
+
+    const normalized = normalizeGameState(legacy as unknown as GameState);
+    expect(normalized.quarterlyWildcardActions).toHaveLength(3);
+    expect(normalized.predatoryPricingQuarters).toBe(0);
   });
 });

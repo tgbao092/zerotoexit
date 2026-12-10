@@ -71,9 +71,30 @@ export function QuarterLog({ history, embedded = false }: QuarterLogProps) {
                   </div>
                   <div className="mt-1 text-[11px] text-slate-300">
                     {item.actionsTaken
-                      .map((id) => ACTION_DEFINITIONS[id].title)
+                      .map((id) => ACTION_DEFINITIONS[id]?.title ?? id)
                       .join(' · ')}
                   </div>
+                  {item.gambleOutcomes && item.gambleOutcomes.length > 0 && (
+                    <div className="mt-1.5 space-y-1">
+                      {item.gambleOutcomes.map((g) => (
+                        <div
+                          key={`${item.quarter}-${g.actionId}`}
+                          className={`rounded border px-2 py-1 text-[10px] ${
+                            g.success
+                              ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+                              : 'border-rose-500/35 bg-rose-500/10 text-rose-300'
+                          }`}
+                        >
+                          <span className="font-mono font-bold">
+                            [{g.success ? 'THẮNG' : 'THẤT BẠI'} ·{' '}
+                            {Math.round(g.effectiveChance * 100)}%]
+                          </span>{' '}
+                          <span className="font-semibold">{g.actionTitle}:</span>{' '}
+                          <span>{g.summary}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   <div className="mt-0.5 text-[11px] text-slate-500">
                     Sự kiện: {item.eventTitle} ({item.eventChoiceLabel})
                   </div>

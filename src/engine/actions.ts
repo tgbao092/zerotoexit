@@ -1,5 +1,12 @@
 import { FUNDING_ROUNDS } from './constants';
-import type { ActionAvailability, ActionDefinition, ActionId, GameState } from './types';
+import type {
+  ActionAvailability,
+  ActionDefinition,
+  ActionId,
+  EffectiveGambleInfo,
+  GameState,
+  IndustryId,
+} from './types';
 
 export const ACTION_DEFINITIONS: Record<ActionId, ActionDefinition> = {
   product_sprint: {
@@ -58,6 +65,122 @@ export const ACTION_DEFINITIONS: Record<ActionId, ActionDefinition> = {
     oneTimeCost: 10_000,
     tags: ['Nhận tiền mặt', 'Giảm cổ phần'],
   },
+  gray_hat_viral: {
+    id: 'gray_hat_viral',
+    title: 'Growth Hacking "Vùng Xám"',
+    subtitle: 'Gray-Hat Viral Loop',
+    description:
+      'Khai thác kẽ hở thuật toán & spam mời bạn bè để kéo người dùng cực rẻ, đối mặt nguy cơ bị khóa kênh.',
+    oneTimeCost: 8_000,
+    riskLevel: 'extreme',
+    tags: ['Chi phí thấp', 'Biến động Users lớn'],
+    gamble: {
+      successChance: 0.55,
+      successLabel: '+45% Người dùng mới ngay lập tức',
+      failureLabel: 'Khóa kênh: -$35K Tiền mặt, -12 Tinh thần',
+    },
+  },
+  all_in_ai_pivot: {
+    id: 'all_in_ai_pivot',
+    title: 'Đặt cược Toàn lực vào Lõi AI',
+    subtitle: 'All-in AI Pivot',
+    description:
+      'Đốt lượng tiền mặt lớn để tái kiến trúc lõi AI thế hệ mới; có CTO dẫn dắt sẽ tăng mạnh tỷ lệ thành công.',
+    oneTimeCost: 65_000,
+    riskLevel: 'extreme',
+    tags: ['+$8K Burn nền', 'Đột phá SP & Định giá'],
+    gamble: {
+      successChance: 0.6,
+      successLabel: '+25 Chất lượng SP, +0.9x Định giá',
+      failureLabel: 'Trễ tiến độ: -0.4x Định giá, -8 Tinh thần',
+    },
+  },
+  predatory_pricing: {
+    id: 'predatory_pricing',
+    title: 'Tung Gói Giá Hủy diệt Đối thủ',
+    subtitle: 'Predatory Pricing War',
+    description:
+      'Phá giá sâu trong 2 quý để hút khách từ đối thủ AI, nhưng ARPU giảm mạnh và đốt tiền tăng vọt.',
+    oneTimeCost: 25_000,
+    riskLevel: 'high',
+    tags: [
+      '+38% Người dùng',
+      '-12% Doanh thu mọi đối thủ',
+      '-30% ARPU & +$18K Burn trong 2 quý',
+    ],
+  },
+  enterprise_whale_bet: {
+    id: 'enterprise_whale_bet',
+    title: 'Ký Hợp đồng Độc quyền Tập đoàn',
+    subtitle: 'Enterprise Whale Bet',
+    description:
+      'Đấu thầu gói độc quyền giá trị lớn (cần SP ≥ 60). Thắng sẽ bội thu; trượt sẽ vắt kiệt đội ngũ.',
+    oneTimeCost: 15_000,
+    riskLevel: 'high',
+    tags: ['Yêu cầu SP ≥ 60', 'Thưởng tiền mặt & ARPU'],
+    gamble: {
+      successChance: 0.65,
+      successLabel: '+$180K Tiền mặt ngay, +18% ARPU định kỳ',
+      failureLabel: 'Kiệt sức: -16 Tinh thần, -4 Chất lượng SP',
+    },
+  },
+  founder_stunt_pr: {
+    id: 'founder_stunt_pr',
+    title: 'Chiến dịch PR Gây tranh cãi',
+    subtitle: 'Controversial Founder Stunt',
+    description:
+      'Phát ngôn sốc trên mạng xã hội với chi phí gần như 0: hoặc viral bùng nổ, hoặc khủng hoảng truyền thông.',
+    oneTimeCost: 4_000,
+    riskLevel: 'extreme',
+    tags: ['Siêu rẻ', 'Ảnh hưởng CMO/CFO nếu thua'],
+    gamble: {
+      successChance: 0.5,
+      successLabel: '+35% Người dùng, +0.5x Định giá',
+      failureLabel: 'Khủng hoảng PR: -14 Tinh thần, -18 Loyalty CMO/CFO',
+    },
+  },
+  hardcore_layoffs: {
+    id: 'hardcore_layoffs',
+    title: 'Tái cấu trúc & Cắt giảm Nhân sự Sốc',
+    subtitle: 'Hardcore Layoffs',
+    description:
+      'Cắt giảm mạnh nhân sự để cứu dòng tiền ngay lập tức, đánh đổi bằng cú sốc tinh thần và tốc độ sản phẩm.',
+    oneTimeCost: 0,
+    riskLevel: 'high',
+    tags: ['-30% Burn nền', '+$25K Tiền mặt tiết kiệm', '-22 Tinh thần', '-6 Chất lượng SP'],
+  },
+  aggressive_data_monetization: {
+    id: 'aggressive_data_monetization',
+    title: 'Khai thác Dữ liệu Thương mại Hóa Sớm',
+    subtitle: 'Aggressive Data Monetization',
+    description:
+      'Bán gói dữ liệu phân tích nâng cao (đặc thù SaaS/AI & Commerce); có rủi ro phản ứng về quyền riêng tư.',
+    oneTimeCost: 10_000,
+    riskLevel: 'high',
+    industryFilter: ['saas_ai', 'commerce'],
+    tags: ['Đặc thù SaaS/AI & Commerce', 'Tăng doanh thu quý'],
+    gamble: {
+      successChance: 0.6,
+      successLabel: '+35% Doanh thu quý ngay lập tức',
+      failureLabel: 'Lùm xùm riêng tư: -22% Người dùng, -10 Tinh thần',
+    },
+  },
+  regulatory_arbitrage: {
+    id: 'regulatory_arbitrage',
+    title: 'Lách khe Pháp lý Sandbox',
+    subtitle: 'Regulatory Arbitrage',
+    description:
+      'Triển khai sản phẩm trước khi hành lang pháp lý hoàn thiện (FinTech & EdTech/Health); CFO giúp giảm mạnh rủi ro.',
+    oneTimeCost: 12_000,
+    riskLevel: 'extreme',
+    industryFilter: ['fintech', 'edtech_health'],
+    tags: ['Đặc thù FinTech & EdTech/Health', 'Mở rộng siêu tốc'],
+    gamble: {
+      successChance: 0.55,
+      successLabel: '+40% Người dùng, +0.6x Định giá',
+      failureLabel: 'Thanh tra phạt -$85K Tiền mặt, -10 Tinh thần',
+    },
+  },
 };
 
 export const ACTION_ORDER: ActionId[] = [
@@ -70,6 +193,75 @@ export const ACTION_ORDER: ActionId[] = [
   'fundraise',
 ];
 
+export const WILDCARD_ACTION_IDS: ActionId[] = [
+  'gray_hat_viral',
+  'all_in_ai_pivot',
+  'predatory_pricing',
+  'enterprise_whale_bet',
+  'founder_stunt_pr',
+  'hardcore_layoffs',
+  'aggressive_data_monetization',
+  'regulatory_arbitrage',
+];
+
+export function pickQuarterlyWildcards(
+  industry: IndustryId,
+  count = 3,
+  rng: () => number = Math.random,
+): ActionId[] {
+  const eligible = WILDCARD_ACTION_IDS.filter((id) => {
+    const filter = ACTION_DEFINITIONS[id].industryFilter;
+    return !filter || filter.includes(industry);
+  });
+  const pool = [...eligible];
+  for (let i = pool.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, Math.min(count, pool.length));
+}
+
+export function getEffectiveGambleInfo(
+  def: ActionDefinition,
+  state: GameState,
+): EffectiveGambleInfo | undefined {
+  if (!def.gamble) return undefined;
+  const executives = state.executives ?? [];
+  const hasCto = executives.some((e) => e.role === 'CTO');
+  const hasCmo = executives.some((e) => e.role === 'CMO');
+  const hasCfo = executives.some((e) => e.role === 'CFO');
+
+  let bonus = 0;
+  let bonusLabel: string | undefined;
+
+  if (def.id === 'all_in_ai_pivot' && hasCto) {
+    bonus = 0.15;
+    bonusLabel = '+15% từ CTO';
+  } else if (def.id === 'regulatory_arbitrage' && hasCfo) {
+    bonus = 0.2;
+    bonusLabel = '+20% từ CFO';
+  } else if (
+    (def.id === 'gray_hat_viral' || def.id === 'founder_stunt_pr') &&
+    hasCmo
+  ) {
+    bonus = 0.08;
+    bonusLabel = '+8% từ CMO';
+  } else if (def.id === 'enterprise_whale_bet' && state.productScore >= 80) {
+    bonus = 0.1;
+    bonusLabel = '+10% từ SP ≥ 80';
+  }
+
+  const effectiveChance = Math.max(
+    0.05,
+    Math.min(0.95, Number((def.gamble.successChance + bonus).toFixed(2))),
+  );
+  return {
+    ...def.gamble,
+    effectiveChance,
+    bonusLabel,
+  };
+}
+
 function formatShortUsd(amount: number): string {
   if (amount >= 1_000_000) {
     const m = amount / 1_000_000;
@@ -79,10 +271,24 @@ function formatShortUsd(amount: number): string {
 }
 
 export function getAvailableActions(state: GameState): ActionAvailability[] {
-  return ACTION_ORDER.map((id) => {
+  const wildcardIds = (state.quarterlyWildcardActions ?? []).filter((id) => {
     const def = ACTION_DEFINITIONS[id];
+    if (!def) return false;
+    return !def.industryFilter || def.industryFilter.includes(state.industry);
+  });
 
-    if (id === 'competitive_strike') {
+  const combinedOrder: ActionId[] = [];
+  for (const id of [...ACTION_ORDER, ...wildcardIds]) {
+    if (!combinedOrder.includes(id)) {
+      combinedOrder.push(id);
+    }
+  }
+
+  return combinedOrder.map((id) => {
+    const def = ACTION_DEFINITIONS[id];
+    const effectiveGamble = getEffectiveGambleInfo(def, state);
+
+    if (id === 'competitive_strike' || id === 'predatory_pricing') {
       const hasActiveCompetitor = (state.competitors ?? []).some(
         (c) => !c.isAcquired,
       );
@@ -94,6 +300,21 @@ export function getAvailableActions(state: GameState): ActionAvailability[] {
           : 'Bạn đã thâu tóm toàn bộ đối thủ trong ngành.',
         dynamicCost: def.oneTimeCost,
         dynamicTags: def.tags,
+        effectiveGamble,
+      };
+    }
+
+    if (id === 'enterprise_whale_bet') {
+      const unlocked = state.productScore >= 60;
+      return {
+        definition: def,
+        available: unlocked,
+        reason: unlocked
+          ? undefined
+          : 'Cần Chất lượng SP ≥ 60 để ký hợp đồng tập đoàn.',
+        dynamicCost: def.oneTimeCost,
+        dynamicTags: def.tags,
+        effectiveGamble,
       };
     }
 
@@ -103,6 +324,7 @@ export function getAvailableActions(state: GameState): ActionAvailability[] {
         available: true,
         dynamicCost: def.oneTimeCost,
         dynamicTags: def.tags,
+        effectiveGamble,
       };
     }
 
