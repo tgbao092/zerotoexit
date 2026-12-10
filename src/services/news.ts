@@ -50,34 +50,70 @@ export const FALLBACK_MARKET_NEWS: MarketNewsItem[] = [
   },
 ];
 
-export async function fetchMarketNews(): Promise<{
+export interface MarketNewsResult {
   items: MarketNewsItem[];
   isLive: boolean;
-}> {
+  fallbackReason?: string;
+}
+
+export async function fetchMarketNews(): Promise<MarketNewsResult> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
+  const timer = setTimeout(() => controller.abort(), 9500);
 
   try {
     const res = await fetch('/api/news', { signal: controller.signal });
     if (!res.ok) {
-      return { items: FALLBACK_MARKET_NEWS, isLive: false };
+      const reason = `HTTP ${res.status} từ /api/news`;
+      console.warn('[MarketNews] Fallback:', reason);
+      return {
+        items: FALLBACK_MARKET_NEWS,
+        isLive: false,
+        fallbackReason: reason,
+      };
     }
+
     const contentType = res.headers.get('content-type') ?? '';
     if (!contentType.includes('application/json')) {
-      return { items: FALLBACK_MARKET_NEWS, isLive: false };
+      const reason = `Content-Type không phải JSON (${contentType || 'trống'})`;
+      console.warn('[MarketNews] Fallback:', reason);
+      return {
+        items: FALLBACK_MARKET_NEWS,
+        isLive: false,
+        fallbackReason: reason,
+      };
     }
-    const json = (await res.json()) as { items?: MarketNewsItem[] };
+
+    const json = (await res.json()) as {
+      items?: MarketNewsItem[];
+      sourceErrors?: string[];
+    };
     const validItems = Array.isArray(json.items)
       ? json.items.filter(
           (item) => !item.isFallback && isDetailedArticleUrl(item.link),
         )
       : [];
+
     if (validItems.length === 0) {
-      return { items: FALLBACK_MARKET_NEWS, isLive: false };
+      const detail = json.sourceErrors?.join('; ') || '0 bài viết hợp lệ';
+      const reason = `Không lấy được bài báo RSS (${detail})`;
+      console.warn('[MarketNews] Fallback:', reason);
+      return {
+        items: FALLBACK_MARKET_NEWS,
+        isLive: false,
+        fallbackReason: reason,
+      };
     }
+
     return { items: validItems, isLive: true };
-  } catch {
-    return { items: FALLBACK_MARKET_NEWS, isLive: false };
+  } catch (err) {
+    const reason =
+      err instanceof Error ? err.message : 'Lỗi kết nối tới /api/news';
+    console.warn('[MarketNews] Fallback:', reason);
+    return {
+      items: FALLBACK_MARKET_NEWS,
+      isLive: false,
+      fallbackReason: reason,
+    };
   } finally {
     clearTimeout(timer);
   }

@@ -16,6 +16,7 @@ const TAG_CLASS: Record<NewsTag, string> = {
 export function MarketNewsTicker() {
   const [items, setItems] = useState<MarketNewsItem[]>(FALLBACK_MARKET_NEWS);
   const [isLive, setIsLive] = useState(false);
+  const [fallbackReason, setFallbackReason] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [showDigest, setShowDigest] = useState(false);
 
@@ -25,6 +26,7 @@ export function MarketNewsTicker() {
       if (!mounted) return;
       setItems(res.items);
       setIsLive(res.isLive);
+      setFallbackReason(res.fallbackReason ?? null);
       setActiveIndex(0);
     });
     return () => {
@@ -107,7 +109,9 @@ export function MarketNewsTicker() {
                 </h2>
                 <p className="text-xs text-slate-400">
                   Tổng hợp từ VnExpress, VnEconomy, CafeF ·{' '}
-                  {isLive ? 'Dữ liệu trực tiếp' : 'Bản tin mẫu (Local offline)'}
+                  {isLive
+                    ? 'Dữ liệu trực tiếp'
+                    : `Bản tin mẫu${fallbackReason ? ` (${fallbackReason})` : ''}`}
                 </p>
               </div>
               <button
