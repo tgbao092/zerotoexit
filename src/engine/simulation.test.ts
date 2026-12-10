@@ -16,6 +16,9 @@ import {
   acquireCompetitor,
   calculateRunwayMonths,
   computeCompanyValuation,
+  computeEffectiveCac,
+  computeFundingDilution,
+  computeMarketSaturation,
   computeMarketSentiment,
   computeQuarterlyRevenue,
   createInitialState,
@@ -359,7 +362,12 @@ describe('Zero-to-Exit economic engine (Phase 1 upgrade)', () => {
       ],
     };
     const crashed = resolveQuarterEvent(lowProdState, 'ride_viral_wave');
-    expect(crashed.users).toBeLessThan(lowProdState.users + 80);
+    const healthyRide = resolveQuarterEvent(
+      { ...lowProdState, productScore: 70 },
+      'ride_viral_wave',
+    );
+    expect(crashed.users).toBeLessThan(healthyRide.users);
+    expect(crashed.morale).toBeLessThan(healthyRide.morale);
 
     // Midgame Acquisition Offer ends immediately with acquired
     const acqEvent = MARKET_EVENTS.find((e) => e.id === 'midgame_acquisition_offer')!;
@@ -408,7 +416,7 @@ describe('Phase 6: C-Level Executives, Drama & Market Sentiment', () => {
 
   it('applies CTO, CMO, and CFO passive effects and adds salaries to burn', () => {
     let state = createInitialState('saas_ai');
-    state = { ...state, cash: 500_000 };
+    state = { ...state, cash: 500_000, valuation: 1_500_000 };
     state = hireExecutive(state, 'exec_cto_vet'); // +4 SP/Q, +4 SP on R&D
     state = hireExecutive(state, 'exec_cmo_vet'); // +6% organic, +10% on Growth
     state = hireExecutive(state, 'exec_cfo_vet'); // -8% base burn, -3% dilution, +0.5x val
@@ -418,7 +426,11 @@ describe('Phase 6: C-Level Executives, Drama & Market Sentiment', () => {
       0,
     );
 
-    const cleanBase = { ...createInitialState('saas_ai'), cash: 500_000 };
+    const cleanBase = {
+      ...createInitialState('saas_ai'),
+      cash: 500_000,
+      valuation: 1_500_000,
+    };
     const event = MARKET_EVENTS.find((e) => e.id === 'ai_productivity_boom')!;
 
     const withExecs = resolveQuarterEvent(
@@ -730,5 +742,165 @@ describe('High-Stakes / Wildcard Actions (feat/risky-actions)', () => {
     const normalized = normalizeGameState(legacy as unknown as GameState);
     expect(normalized.quarterlyWildcardActions).toHaveLength(3);
     expect(normalized.predatoryPricingQuarters).toBe(0);
+  });
+});
+
+describe('Economy Rebalance Invariants (tune/economy-balance)', () => {
+  it('enforces TAM logistic saturation and competitor market-share pressure', () => {
+    const base = createInitialState('saas_ai');
+    const lowSat = computeMarketSaturation({ ...base, users: 100 });
+    const highSat = computeMarketSaturation({
+      ...base,
+      users: INDUSTRIES.saas_ai.tam - 500,
+    });
+    expect(lowSat.saturation).toBeGreaterThan(highSat.saturation);
+    expect(computeEffectiveCac({ ...base, users: INDUSTRIES.saas_ai.tam - 500 })).toBeGreaterThan(
+      computeEffectiveCac(base),
+    );
+
+    const event = MARKET_EVENTS.find((e) => e.id === 'ai_productivity_boom')!;
+    const capped = resolveQuarterEvent(
+      {
+        ...base,
+        users: INDUSTRIES.saas_ai.tam,
+        phase: 'event',
+        activeEvent: event,
+        pendingActions: ['growth_campaign', 'team_culture'],
+      },
+      'reinvest_speed',
+    );
+    expect(capped.users).toBeLessThanOrEqual(INDUSTRIES.saas_ai.tam);
+  });
+
+  it('applies gross-margin variable cost, tech debt decay, and valuation-based dilution', () => {
+    const event = MARKET_EVENTS.find((e) => e.id === 'ai_productivity_boom')!;
+    const saas = {
+      ...createInitialState('saas_ai'),
+      users: 2_000,
+      cash: 1_000_000,
+      phase: 'event' as const,
+      activeEvent: event,
+      pendingActions: ['team_culture', 'b2b_sales'] as [
+        'team_culture',
+        'b2b_sales',
+      ],
+    };
+    const commerce = {
+      ...createInitialState('commerce'),
+      users: 2_000,
+      cash: 1_000_000,
+      phase: 'event' as const,
+      activeEvent: event,
+      pendingActions: ['team_culture', 'b2b_sales'] as [
+        'team_culture',
+        'b2b_sales',
+      ],
+    };
+    const saasAfter = resolveQuarterEvent(saas, 'cut_contractor_cost');
+    const commerceAfter = resolveQuarterEvent(commerce, 'cut_contractor_cost');
+    // Commerce has lower grossMargin (0.30 vs 0.78) so higher variable burn relative to base
+    expect(commerceAfter.lastQuarterBurn).toBeGreaterThan(
+      saasAfter.lastQuarterBurn,
+    );
+
+    // Valuation-based dilution: higher pre-money valuation -> lower dilution, clamped [6, 28]
+    const earlyDilution = computeFundingDilution(
+      { ...createInitialState('saas_ai'), valuation: 300_000 },
+      0,
+    );
+    const midDilution = computeFundingDilution(
+      { ...createInitialState('saas_ai'), valuation: 2_000_000 },
+      0,
+    );
+    const megaDilution = computeFundingDilution(
+      { ...createInitialState('saas_ai'), valuation: 50_000_000 },
+      0,
+    );
+    expect(earlyDilution).toBe(28);
+    expect(midDilution).toBeGreaterThan(6);
+    expect(midDilution).toBeLessThan(earlyDilution);
+    expect(megaDilution).toBe(6);
+
+    // Tech debt decays productScore when not investing in product
+    const noProduct = resolveQuarterEvent(
+      {
+        ...createInitialState('saas_ai'),
+        productScore: 60,
+        phase: 'event',
+        activeEvent: event,
+        pendingActions: ['growth_campaign', 'ops_optimization'],
+      },
+      'cut_contractor_cost',
+    );
+    expect(noProduct.productScore).toBeLessThan(60);
+  });
+
+  it('maintains Monte Carlo balance invariants (random 15-45%, no fixed strategy >= 70%)', () => {
+    const mulberry32 = (seed: number) => {
+      let a = seed >>> 0;
+      return () => {
+        a |= 0;
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    };
+
+    const runBatch = (
+      mode: 'random' | 'growth_heavy' | 'product_heavy' | 'lean_ops',
+      runs = 160,
+    ) => {
+      let wins = 0;
+      for (let i = 0; i < runs; i += 1) {
+        const rng = mulberry32(5000 + i * 71 + mode.length * 19);
+        const industry = INDUSTRY_LIST[i % INDUSTRY_LIST.length].id;
+        let state = createInitialState(industry, 'standard');
+
+        while (state.phase !== 'gameover') {
+          const avail = getAvailableActions(state)
+            .filter((a) => a.available)
+            .map((a) => a.definition.id);
+          let pair: [typeof avail[number], typeof avail[number]];
+          if (mode === 'random') {
+            const pool = [...avail];
+            for (let k = pool.length - 1; k > 0; k -= 1) {
+              const j = Math.floor(rng() * (k + 1));
+              [pool[k], pool[j]] = [pool[j], pool[k]];
+            }
+            pair = [pool[0], pool[1]];
+          } else {
+            const order =
+              mode === 'growth_heavy'
+                ? (['growth_campaign', 'b2b_sales', 'competitive_strike', 'fundraise', 'product_sprint', 'team_culture', 'ops_optimization'] as const)
+                : mode === 'product_heavy'
+                  ? (['product_sprint', 'team_culture', 'b2b_sales', 'fundraise', 'growth_campaign', 'ops_optimization'] as const)
+                  : (['ops_optimization', 'team_culture', 'b2b_sales', 'product_sprint', 'growth_campaign', 'fundraise'] as const);
+            const picked = order.filter((id) => avail.includes(id)).slice(0, 2);
+            pair = [picked[0], picked[1]];
+          }
+          state = submitQuarterActions(state, pair, rng);
+          const evt = state.activeEvent!;
+          const idx =
+            evt.id === 'midgame_acquisition_offer'
+              ? 1
+              : Math.floor(rng() * evt.choices.length);
+          state = resolveQuarterEvent(state, evt.choices[idx].id, rng);
+        }
+        if (state.endgame?.victory) wins += 1;
+      }
+      return (wins / runs) * 100;
+    };
+
+    const randomWin = runBatch('random', 160);
+    const growthWin = runBatch('growth_heavy', 160);
+    const productWin = runBatch('product_heavy', 160);
+    const leanWin = runBatch('lean_ops', 160);
+
+    expect(randomWin).toBeGreaterThanOrEqual(15);
+    expect(randomWin).toBeLessThanOrEqual(45);
+    expect(growthWin).toBeLessThan(70);
+    expect(productWin).toBeLessThan(70);
+    expect(leanWin).toBeLessThan(70);
   });
 });

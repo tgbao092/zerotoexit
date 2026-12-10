@@ -1,4 +1,8 @@
-import { FUNDING_ROUNDS } from './constants';
+import {
+  computeEffectiveCac,
+  computeFundingDilution,
+  FUNDING_ROUNDS,
+} from './constants';
 import type {
   ActionAvailability,
   ActionDefinition,
@@ -318,6 +322,17 @@ export function getAvailableActions(state: GameState): ActionAvailability[] {
       };
     }
 
+    if (id === 'growth_campaign') {
+      const cac = computeEffectiveCac(state);
+      return {
+        definition: def,
+        available: true,
+        dynamicCost: def.oneTimeCost,
+        dynamicTags: [`CAC ~$${cac}/user`, 'Tăng trưởng theo TAM', '-2 Tinh thần'],
+        effectiveGamble,
+      };
+    }
+
     if (id !== 'fundraise') {
       return {
         definition: def,
@@ -340,6 +355,7 @@ export function getAvailableActions(state: GameState): ActionAvailability[] {
     }
 
     const unlocked = nextRound.isUnlocked(state);
+    const dynamicDilution = computeFundingDilution(state, state.fundingRound);
     return {
       definition: {
         ...def,
@@ -350,7 +366,7 @@ export function getAvailableActions(state: GameState): ActionAvailability[] {
       dynamicCost: def.oneTimeCost,
       dynamicTags: [
         `+${formatShortUsd(nextRound.cashGain)} Tiền mặt`,
-        `-${nextRound.equityDilution}% Cổ phần`,
+        `-${dynamicDilution}% Cổ phần`,
         `+${nextRound.valuationMultiplierBonus}x Bội số định giá`,
         `+${formatShortUsd(nextRound.baseBurnIncrease)} Burn nền`,
       ],

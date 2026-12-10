@@ -7,6 +7,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { IPO_THRESHOLDS } from '../engine/constants';
 import { formatCurrency, generateStockTicker } from '../engine/simulation';
 import type { GamePhase, IpoStrategy } from '../engine/types';
 
@@ -45,26 +46,27 @@ export function IpoModal({
   const ticker = generateStockTicker(companyName);
   const annualizedRevenue = revenue * 4;
   const isCashflowPositiveOrMature =
-    revenue >= lastQuarterBurn || quarter >= 6;
+    revenue >= lastQuarterBurn ||
+    quarter >= IPO_THRESHOLDS.minQuarterIfUnprofitable;
 
   const criteria = [
     {
-      label: 'Doanh thu quy năm (ARR) ≥ $2.00M',
-      met: annualizedRevenue >= 2_000_000,
-      currentText: `${formatCurrency(annualizedRevenue)} / $2.00M`,
+      label: `Doanh thu quy năm (ARR) ≥ ${formatCurrency(IPO_THRESHOLDS.minAnnualizedRevenue)}`,
+      met: annualizedRevenue >= IPO_THRESHOLDS.minAnnualizedRevenue,
+      currentText: `${formatCurrency(annualizedRevenue)} / ${formatCurrency(IPO_THRESHOLDS.minAnnualizedRevenue)}`,
     },
     {
-      label: 'Định giá công ty ≥ $15.00M',
-      met: valuation >= 15_000_000,
-      currentText: `${formatCurrency(valuation)} / $15.00M`,
+      label: `Định giá công ty ≥ ${formatCurrency(IPO_THRESHOLDS.minValuation)}`,
+      met: valuation >= IPO_THRESHOLDS.minValuation,
+      currentText: `${formatCurrency(valuation)} / ${formatCurrency(IPO_THRESHOLDS.minValuation)}`,
     },
     {
-      label: 'Chất lượng sản phẩm ≥ 70',
-      met: productScore >= 70,
+      label: `Chất lượng sản phẩm ≥ ${IPO_THRESHOLDS.minProductScore}`,
+      met: productScore >= IPO_THRESHOLDS.minProductScore,
       currentText: `${productScore}/100`,
     },
     {
-      label: 'Dòng tiền dương hoặc từ Quý 6 trở đi',
+      label: `Dòng tiền dương hoặc từ Quý ${IPO_THRESHOLDS.minQuarterIfUnprofitable} trở đi`,
       met: isCashflowPositiveOrMature,
       currentText: `Quý ${quarter} · ${revenue >= lastQuarterBurn ? 'Có lãi' : 'Đang đốt tiền'}`,
     },

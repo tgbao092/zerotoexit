@@ -92,6 +92,9 @@ export interface IndustryConfig {
   initialUsers: number;
   initialArpu: number;
   initialMorale: number;
+  tam: number;
+  grossMargin: number;
+  baseCac: number;
   revenueBias: number;
   burnBias: number;
   preferredEventCategories: EventCategory[];

@@ -5,16 +5,28 @@ import {
   pickQuarterlyWildcards,
 } from './actions';
 import {
+  computeCompetitorUsers,
+  computeEffectiveCac,
+  computeFundingDilution,
+  computeMarketSaturation,
   FUNDING_ROUNDS,
   INDUSTRIES,
   INITIAL_COMPETITORS_BY_INDUSTRY,
   INITIAL_EXECUTIVE_POOL,
+  IPO_THRESHOLDS,
   MACRO_CYCLE_CONFIG,
   MAX_ENDLESS_QUARTERS,
   MAX_QUARTERS,
   MAX_VALUATION,
   MIN_BASE_BURN_RATE,
 } from './constants';
+
+export {
+  computeCompetitorUsers,
+  computeEffectiveCac,
+  computeFundingDilution,
+  computeMarketSaturation,
+};
 import { pickMarketEvent } from './events';
 import type {
   ActionId,
@@ -209,11 +221,12 @@ export function isEligibleForIpo(state: GameState): boolean {
   if (state.hasIpoed || state.phase !== 'planning') return false;
   const annualizedRevenue = state.revenue * 4;
   const isCashflowPositiveOrMature =
-    state.revenue >= state.lastQuarterBurn || state.quarter >= 6;
+    state.revenue >= state.lastQuarterBurn ||
+    state.quarter >= IPO_THRESHOLDS.minQuarterIfUnprofitable;
   return (
-    annualizedRevenue >= 2_000_000 &&
-    state.productScore >= 70 &&
-    state.valuation >= 15_000_000 &&
+    annualizedRevenue >= IPO_THRESHOLDS.minAnnualizedRevenue &&
+    state.productScore >= IPO_THRESHOLDS.minProductScore &&
+    state.valuation >= IPO_THRESHOLDS.minValuation &&
     isCashflowPositiveOrMature
   );
 }
@@ -330,11 +343,11 @@ export function acquireCompetitor(
   const macroCfg = MACRO_CYCLE_CONFIG[state.macroCycle];
 
   const newCash = state.cash - cost;
-  const addedUsers = Math.max(
-    25,
-    Math.round((target.revenue * 0.55) / Math.max(50, state.arpu)),
+  const rivalUsers = Math.round(
+    target.revenue / Math.max(40, state.arpu * (0.5 + target.productScore / 100)),
   );
-  const newUsers = state.users + addedUsers;
+  const addedUsers = Math.max(40, Math.round(rivalUsers * 0.75));
+  const newUsers = Math.min(industryConfig.tam, state.users + addedUsers);
   const newArpu = Math.round(state.arpu * 1.08);
   const newBonus = clamp(
     Number((state.valuationMultiplierBonus + 0.5).toFixed(2)),
@@ -644,13 +657,18 @@ function buildEndgameVictory(
 
   if (
     exitTier === 'ipo' ||
-    (!forcedTier && valuation >= 20_000_000 && finalRevenue >= 500_000)
+    (!forcedTier &&
+      valuation >= IPO_THRESHOLDS.endgameIpoValuation &&
+      finalRevenue >= IPO_THRESHOLDS.endgameIpoQuarterlyRevenue)
   ) {
     exitTier = 'ipo';
     exitTitle = 'IPO — Niêm yết đại chúng thành công';
     exitSummary =
       'Doanh thu bùng nổ cùng chất lượng sản phẩm vượt trội đưa công ty lên sàn chứng khoán với định giá hàng chục triệu USD!';
-  } else if (exitTier === 'acquisition' || (!forcedTier && valuation >= 5_000_000)) {
+  } else if (
+    exitTier === 'acquisition' ||
+    (!forcedTier && valuation >= IPO_THRESHOLDS.endgameAcquisitionValuation)
+  ) {
     exitTier = 'acquisition';
     exitTitle = 'M&A — Thương vụ bán lại giá trị cao';
     exitSummary =
@@ -733,8 +751,10 @@ export function resolveQuarterEvent(
 
   const cto = state.executives.find((e) => e.role === 'CTO');
   const cmo = state.executives.find((e) => e.role === 'CMO');
-  const cfo = state.executives.find((e) => e.role === 'CFO');
   const sentiment = state.marketSentiment;
+  const { effectiveTam, saturation } = computeMarketSaturation(state);
+  const growthSaturationFactor = Math.max(0.08, saturation);
+  const effectiveCac = computeEffectiveCac(state);
 
   let cash = state.cash;
   let baseBurnRate = state.baseBurnRate;
@@ -775,8 +795,12 @@ export function resolveQuarterEvent(
         morale -= 4;
         break;
       case 'growth_campaign': {
-        const growthMult = 1.25 + (cmo ? cmo.power * 0.05 : 0);
-        users = Math.round(users * growthMult) + 45;
+        const cmoBoost = 1 + (cmo ? cmo.power * 0.12 : 0);
+        const cacAcquired = Math.max(
+          15,
+          Math.round((30_000 / effectiveCac) * growthSaturationFactor * cmoBoost),
+        );
+        users += cacAcquired;
         morale -= 2;
         break;
       }
@@ -790,23 +814,18 @@ export function resolveQuarterEvent(
         break;
       case 'b2b_sales':
         arpu = Math.round(arpu * 1.12);
-        users += 25;
+        users += Math.max(8, Math.round(25 * growthSaturationFactor));
         morale -= 3;
         break;
       case 'competitive_strike':
         hitLeader = true;
-        users = Math.round(users * 1.08);
+        users += Math.round(users * 0.08 * growthSaturationFactor);
         morale -= 5;
         break;
       case 'fundraise': {
         const round = FUNDING_ROUNDS[fundingRound];
         if (round) {
-          const cfoSavings = cfo ? cfo.power * 1.5 : 0;
-          const sentimentSavings = sentiment === 'capital_boom' ? 2 : 0;
-          const effectiveDilution = Math.max(
-            3,
-            round.equityDilution - cfoSavings - sentimentSavings,
-          );
+          const effectiveDilution = computeFundingDilution(state, fundingRound);
           cash += round.cashGain;
           equity = clamp(equity - effectiveDilution, 1, 100);
           baseBurnRate += round.baseBurnIncrease;
@@ -966,11 +985,15 @@ export function resolveQuarterEvent(
 
   const cmoOrganicBonus = cmo ? cmo.power * 0.03 : 0;
   const organicRate =
-    (productScore - 35) * 0.003 +
+    (productScore - 35) * 0.0025 +
     (morale - 50) * 0.0015 -
     rivalDrag +
     cmoOrganicBonus;
-  users = Math.round(users * (1 + organicRate));
+  const rawOrganicDelta = Math.round(users * organicRate);
+  users +=
+    rawOrganicDelta > 0
+      ? Math.round(rawOrganicDelta * growthSaturationFactor)
+      : rawOrganicDelta;
 
   const eff = choice.effect;
   if (eff.cashDelta) cash += eff.cashDelta;
@@ -997,12 +1020,36 @@ export function resolveQuarterEvent(
     }
     effectiveRevenueMultiplier = 1;
   } else if (eff.usersMultiplier) {
-    users = Math.round(users * eff.usersMultiplier);
+    if (eff.usersMultiplier > 1) {
+      users += Math.round(
+        users * (eff.usersMultiplier - 1) * growthSaturationFactor,
+      );
+    } else {
+      users = Math.round(users * eff.usersMultiplier);
+    }
   }
 
   if (sentiment === 'tech_wave' && users > state.users) {
-    users += Math.round((users - state.users) * 0.15);
+    users += Math.round((users - state.users) * 0.15 * growthSaturationFactor);
   }
+
+  // Tech debt decay & user churn
+  const hasProductSprint = state.pendingActions.includes('product_sprint');
+  const techDebtDecay = Math.max(
+    1,
+    (users > 3_000 ? 4 : 3) - (hasProductSprint ? 1 : 0) - (cto ? 1 : 0),
+  );
+  productScore -= techDebtDecay;
+
+  const churnRate = clamp(
+    0.03 +
+      ((100 - clamp(productScore, 0, 100)) / 100) * 0.045 +
+      ((100 - clamp(morale, 0, 100)) / 100) * 0.025,
+    0.03,
+    0.1,
+  );
+  users = Math.max(0, Math.round(users * (1 - churnRate)));
+  users = Math.min(effectiveTam, users);
 
   // Handle C-Level drama & poaching resolution
   let nextExecutives = state.executives.map((exec) => {
@@ -1094,9 +1141,13 @@ export function resolveQuarterEvent(
     (sum, e) => sum + e.quarterlySalary,
     0,
   );
+  const variableCost =
+    Math.round(quarterRevenue * (1 - industryConfig.grossMargin)) +
+    Math.round(users * 4.5);
   let totalQuarterBurn = Math.max(
     0,
     Math.round(baseBurnRate * industryConfig.burnBias * cfoBurnFactor) +
+      variableCost +
       execSalaries +
       oneTimeActionCost +
       extraBurnFromActions +

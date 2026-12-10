@@ -117,7 +117,11 @@ export function EndgameModal({
           <div>
             <div className="text-xs font-medium uppercase tracking-wider text-zinc-400">
               {isVictory
-                ? 'Hoàn thành 16 Quý — Phá đảo'
+                ? report.exitTier === 'ipo'
+                  ? `Niêm yết thành công tại Quý ${report.quartersSurvived}`
+                  : report.exitTier === 'acquisition'
+                    ? `Thoái vốn M&A tại Quý ${report.quartersSurvived}`
+                    : `Hoàn thành ${report.quartersSurvived} Quý — Phá đảo`
                 : `Thất bại tại Quý ${report.quartersSurvived}`}
             </div>
             <h2
@@ -158,7 +162,7 @@ export function EndgameModal({
               </div>
               <div>
                 <div className="text-[11px] uppercase tracking-wider text-zinc-400">
-                  Doanh thu Quý 16
+                  Doanh thu Quý {report.quartersSurvived}
                 </div>
                 <div className="mt-1 tabular-nums text-sm font-semibold text-zinc-100">
                   {formatCurrency(report.finalRevenue)}

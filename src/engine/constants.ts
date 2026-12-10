@@ -14,6 +14,16 @@ export const MAX_ENDLESS_QUARTERS = 1000;
 export const MIN_BASE_BURN_RATE = 20_000;
 export const MAX_VALUATION = 1_000_000_000_000;
 
+export const IPO_THRESHOLDS = {
+  minAnnualizedRevenue: 1_600_000, // $400K/Q
+  minValuation: 12_000_000,
+  minProductScore: 70,
+  minQuarterIfUnprofitable: 6,
+  endgameIpoValuation: 14_000_000,
+  endgameIpoQuarterlyRevenue: 400_000,
+  endgameAcquisitionValuation: 4_000_000,
+} as const;
+
 export const MACRO_CYCLE_CONFIG: Record<
   MacroCycle,
   {
@@ -166,6 +176,9 @@ export const INDUSTRIES: Record<IndustryId, IndustryConfig> = {
     initialUsers: 120,
     initialArpu: 160,
     initialMorale: 80,
+    tam: 60_000,
+    grossMargin: 0.78,
+    baseCac: 110,
     revenueBias: 1.0,
     burnBias: 1.0,
     preferredEventCategories: ['Đối thủ', 'Nội bộ'],
@@ -182,6 +195,9 @@ export const INDUSTRIES: Record<IndustryId, IndustryConfig> = {
     initialUsers: 95,
     initialArpu: 225,
     initialMorale: 76,
+    tam: 48_000,
+    grossMargin: 0.55,
+    baseCac: 145,
     revenueBias: 1.08,
     burnBias: 1.1,
     preferredEventCategories: ['Khách hàng', 'Thị trường'],
@@ -198,6 +214,9 @@ export const INDUSTRIES: Record<IndustryId, IndustryConfig> = {
     initialUsers: 220,
     initialArpu: 95,
     initialMorale: 82,
+    tam: 90_000,
+    grossMargin: 0.3,
+    baseCac: 65,
     revenueBias: 0.96,
     burnBias: 1.05,
     preferredEventCategories: ['Thị trường', 'Đối thủ'],
@@ -214,6 +233,9 @@ export const INDUSTRIES: Record<IndustryId, IndustryConfig> = {
     initialUsers: 145,
     initialArpu: 135,
     initialMorale: 86,
+    tam: 55_000,
+    grossMargin: 0.65,
+    baseCac: 95,
     revenueBias: 1.02,
     burnBias: 0.92,
     preferredEventCategories: ['Nội bộ', 'Khách hàng'],
@@ -272,6 +294,91 @@ export const FUNDING_ROUNDS: FundingRoundConfig[] = [
     isUnlocked: (state: GameState) => state.revenue >= 120_000 && state.productScore >= 65,
   },
 ];
+
+function clampNumber(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+export function computeCompetitorUsers(
+  competitors: Competitor[],
+  arpu: number,
+): number {
+  return (competitors ?? [])
+    .filter((c) => !c.isAcquired)
+    .reduce(
+      (sum, c) =>
+        sum +
+        Math.round(
+          c.revenue / Math.max(40, arpu * (0.5 + c.productScore / 100)),
+        ),
+      0,
+    );
+}
+
+export function computeMarketSaturation(state: GameState): {
+  effectiveTam: number;
+  competitorUsers: number;
+  totalMarketUsers: number;
+  availableMarket: number;
+  saturation: number;
+} {
+  const industryConfig = INDUSTRIES[state.industry] ?? INDUSTRIES.saas_ai;
+  const effectiveTam = industryConfig.tam;
+  const competitorUsers = computeCompetitorUsers(
+    state.competitors ?? [],
+    state.arpu,
+  );
+  const totalMarketUsers = Math.max(0, state.users) + competitorUsers;
+  const availableMarket = Math.max(0, effectiveTam - totalMarketUsers);
+  const saturation = clampNumber(
+    1 - totalMarketUsers / Math.max(1, effectiveTam),
+    0,
+    1,
+  );
+  return {
+    effectiveTam,
+    competitorUsers,
+    totalMarketUsers,
+    availableMarket,
+    saturation,
+  };
+}
+
+export function computeEffectiveCac(state: GameState): number {
+  const industryConfig = INDUSTRIES[state.industry] ?? INDUSTRIES.saas_ai;
+  const { saturation } = computeMarketSaturation(state);
+  const cmo = (state.executives ?? []).find((e) => e.role === 'CMO');
+  const saturationCacMult = 1 + (1 - saturation) * 2.5;
+  const cmoCacFactor = cmo ? Math.max(0.64, 1 - cmo.power * 0.12) : 1;
+  const sentimentCacFactor = state.marketSentiment === 'tech_wave' ? 0.85 : 1;
+  return Math.max(
+    25,
+    Math.round(
+      industryConfig.baseCac *
+        saturationCacMult *
+        cmoCacFactor *
+        sentimentCacFactor,
+    ),
+  );
+}
+
+export function computeFundingDilution(
+  state: GameState,
+  roundIndex: number,
+): number {
+  const round = FUNDING_ROUNDS[roundIndex];
+  if (!round) return 0;
+  const preMoney = Math.max(400_000, state.valuation);
+  const rawPct = (round.cashGain / (preMoney + round.cashGain)) * 100;
+  const cfo = (state.executives ?? []).find((e) => e.role === 'CFO');
+  const cfoSavings = cfo ? cfo.power * 1.5 : 0;
+  const sentimentSavings = state.marketSentiment === 'capital_boom' ? 2 : 0;
+  return clampNumber(
+    Number((rawPct - cfoSavings - sentimentSavings).toFixed(1)),
+    6,
+    28,
+  );
+}
 
 export const INITIAL_EXECUTIVE_POOL: Executive[] = [
   {

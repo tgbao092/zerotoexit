@@ -109,11 +109,11 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
                 <ul className="space-y-1.5">
                   <li>
                     <strong className="text-zinc-100">1. Chủ động IPO lên sàn:</strong>{' '}
-                    Đạt chuẩn niêm yết (ARR ≥ $2M, Định giá ≥ $15M, SP ≥ 70) để rung chuông IPO bất cứ lúc nào, hoặc tiếp tục chơi Endless Mode hậu IPO.
+                    Đạt chuẩn niêm yết (ARR ≥ $1.60M, Định giá ≥ $12.00M, SP ≥ 70) để rung chuông IPO bất cứ lúc nào, hoặc tiếp tục chơi Endless Mode hậu IPO.
                   </li>
                   <li>
                     <strong className="text-zinc-100">2. Bán mình M&amp;A giá cao:</strong>{' '}
-                    Chấp nhận thư chào mua từ tập đoàn giữa trận hoặc đạt định giá ≥ $5M khi hết 16 quý.
+                    Chấp nhận thư chào mua từ tập đoàn giữa trận hoặc đạt định giá ≥ $4.00M khi hết 16 quý.
                   </li>
                   <li>
                     <strong className="text-zinc-100">3. Trụ vững 16 Quý:</strong>{' '}
@@ -235,11 +235,11 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
                 <div className="grid grid-cols-1 gap-1.5 text-[11px] sm:grid-cols-2">
                   <div className="flex items-center gap-1.5 text-emerald-300">
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Doanh thu quy năm (ARR) ≥ $2.00M</span>
+                    <span>Doanh thu quy năm (ARR) ≥ $1.60M</span>
                   </div>
                   <div className="flex items-center gap-1.5 text-emerald-300">
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Định giá công ty ≥ $15.00M</span>
+                    <span>Định giá công ty ≥ $12.00M</span>
                   </div>
                   <div className="flex items-center gap-1.5 text-emerald-300">
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
