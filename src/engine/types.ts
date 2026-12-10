@@ -220,10 +220,32 @@ export interface EndgameReport {
   quartersSurvived: number;
 }
 
+export type ReplayCommand =
+  | { type: 'hire_executive'; executiveId: string }
+  | { type: 'retain_executive'; executiveId: string }
+  | { type: 'fire_executive'; executiveId: string }
+  | { type: 'acquire_competitor'; competitorId: string }
+  | {
+      type: 'execute_ipo';
+      strategy: IpoStrategy;
+      continueEndless: boolean;
+      companyName: string;
+    }
+  | {
+      type: 'quarter_turn';
+      actions: [ActionId, ActionId];
+      eventChoiceId: string;
+    };
+
 export interface GameState {
   industry: IndustryId;
   gameMode: GameMode;
+  initialGameMode: GameMode;
   macroCycle: MacroCycle;
+  seed: string;
+  initialMarketSentiment: MarketSentimentId | null;
+  rngStep: number;
+  replayLog: ReplayCommand[];
   quarter: number;
   maxQuarters: number;
   phase: GamePhase;

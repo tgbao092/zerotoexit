@@ -19,6 +19,7 @@ import { RunSetupModal } from './components/RunSetupModal';
 import { StartHubScreen } from './components/StartHubScreen';
 import { getAvailableActions } from './engine/actions';
 import { INDUSTRIES } from './engine/constants';
+import { getMultiplayerRoomSeed } from './engine/rng';
 import {
   acquireCompetitor,
   calculateRunwayMonths,
@@ -148,14 +149,19 @@ export default function App() {
     };
   }, [authUser?.id, screenMode]);
 
-  // Sync live news sentiment into active game state
+  // Sync live news sentiment only while in hub (locked once a run starts for deterministic replay)
   useEffect(() => {
+    if (screenMode !== 'hub') return;
     setGame((prev) =>
       prev.marketSentiment === liveSentiment
         ? prev
-        : { ...prev, marketSentiment: liveSentiment },
+        : {
+            ...prev,
+            marketSentiment: liveSentiment,
+            initialMarketSentiment: liveSentiment,
+          },
     );
-  }, [liveSentiment]);
+  }, [liveSentiment, screenMode]);
 
   // Dual auto-save whenever active single-player game state changes
   useEffect(() => {
@@ -169,31 +175,39 @@ export default function App() {
     );
   }, [authUser?.id, game, mpRoom, runProfile, screenMode, showSetupModal]);
 
-  const startFreshGame = useCallback((profile: RunProfile) => {
-    runSessionIdRef.current += 1;
-    setRunProfile(profile);
-    setShowSetupModal(false);
-    setShowIpoModal(false);
-    setScreenMode('game');
-    setGame({
-      ...createInitialState(profile.industry, profile.gameMode ?? 'standard'),
-      marketSentiment: liveSentimentRef.current,
-    });
-    setSelectedActions([]);
-    setActiveView('dashboard');
-    setMobileSection('overview');
-    setSyncStatus('idle');
-    setSyncError(null);
-    decisionTimesRef.current = {};
-    hasSavedRunRef.current = false;
-    quarterStartRef.current = Date.now();
-  }, []);
+  const startFreshGame = useCallback(
+    (profile: RunProfile, seedOverride?: string) => {
+      runSessionIdRef.current += 1;
+      setRunProfile(profile);
+      setShowSetupModal(false);
+      setShowIpoModal(false);
+      setScreenMode('game');
+      setGame(
+        createInitialState(profile.industry, profile.gameMode ?? 'standard', {
+          seed: seedOverride,
+          marketSentiment: liveSentimentRef.current,
+        }),
+      );
+      setSelectedActions([]);
+      setActiveView('dashboard');
+      setMobileSection('overview');
+      setSyncStatus('idle');
+      setSyncError(null);
+      decisionTimesRef.current = {};
+      hasSavedRunRef.current = false;
+      quarterStartRef.current = Date.now();
+    },
+    [],
+  );
 
   const handleResumeSavedRun = () => {
     if (!savedRun) return;
     runSessionIdRef.current += 1;
     setRunProfile(savedRun.profile);
-    setGame({ ...savedRun.game, marketSentiment: liveSentiment });
+    setGame({
+      ...savedRun.game,
+      marketSentiment: savedRun.game.marketSentiment ?? liveSentiment,
+    });
     decisionTimesRef.current = { ...savedRun.decisionTimesMs };
     hasSavedRunRef.current = false;
     setSelectedActions([]);
@@ -232,7 +246,10 @@ export default function App() {
           setShowMultiplayerModal(false);
           setShowSetupModal(false);
           if (runProfileRef.current) {
-            startFreshGame(runProfileRef.current);
+            startFreshGame(
+              runProfileRef.current,
+              getMultiplayerRoomSeed(updated.room_code),
+            );
           }
         }
       },

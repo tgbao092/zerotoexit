@@ -206,6 +206,56 @@ export async function saveCompletedRun(
   }
 
   try {
+    // Prefer server-side replay verification (/api/submit-run) when replayLog is available
+    if (
+      Array.isArray(game.replayLog) &&
+      game.replayLog.length > 0 &&
+      typeof fetch === 'function'
+    ) {
+      try {
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+        };
+        if (supabase.auth?.getSession) {
+          const { data: sessionData } = await supabase.auth.getSession();
+          const accessToken = sessionData?.session?.access_token;
+          if (accessToken) {
+            headers.Authorization = `Bearer ${accessToken}`;
+          }
+        }
+        const res = await fetch('/api/submit-run', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            profile,
+            seed: game.seed,
+            initialGameMode:
+              game.initialGameMode ?? profile.gameMode ?? 'standard',
+            initialMarketSentiment: game.initialMarketSentiment,
+            commands: game.replayLog,
+            decisionTimesMs,
+          }),
+        });
+        if (res.ok) {
+          const json = (await res.json()) as { ok?: boolean; runId?: string };
+          if (json.ok && typeof json.runId === 'string' && json.runId) {
+            return { ok: true, runId: json.runId };
+          }
+        } else if (res.status === 400) {
+          const errJson = (await res.json().catch(() => ({}))) as {
+            error?: string;
+          };
+          return {
+            ok: false,
+            reason: 'error',
+            message: errJson.error ?? 'Xác thực ván chơi trên server thất bại.',
+          };
+        }
+      } catch {
+        // Fallback to direct RPC when /api/submit-run is unavailable locally
+      }
+    }
+
     const runPayload = buildRunPayload(profile, game, userId);
     const logPayloads = buildQuarterlyLogPayloads(
       'pending-tx',

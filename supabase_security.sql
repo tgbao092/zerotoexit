@@ -185,7 +185,22 @@ create policy "Allow authenticated insert quarterly_logs"
     and decision_time_ms >= 0
   );
 
--- 5. Allow anon & authenticated to execute atomic submission RPC if present
+-- ============================================================================
+-- Seeded Server-Verified Run Submission Hardening
+-- Restrict direct client INSERTs on startup_runs and quarterly_logs once
+-- api/submit-run.ts (with SUPABASE_SERVICE_ROLE_KEY) is active in production.
+-- Keeps SELECT public for Leaderboard & Run History, and leaves saved_runs,
+-- multiplayer_rooms, and multiplayer_players policies untouched.
+-- ============================================================================
+
+revoke insert on table public.startup_runs from anon, authenticated;
+revoke insert on table public.quarterly_logs from anon, authenticated;
+
+drop policy if exists "Allow anon insert startup_runs" on public.startup_runs;
+drop policy if exists "Allow authenticated insert startup_runs" on public.startup_runs;
+drop policy if exists "Allow anon insert quarterly_logs" on public.quarterly_logs;
+drop policy if exists "Allow authenticated insert quarterly_logs" on public.quarterly_logs;
+
 do $$
 begin
   if exists (
@@ -194,7 +209,7 @@ begin
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname = 'submit_completed_run'
   ) then
-    grant execute on function public.submit_completed_run(jsonb, jsonb) to anon, authenticated;
+    revoke execute on function public.submit_completed_run(jsonb, jsonb) from anon, authenticated;
   end if;
 end $$;
 

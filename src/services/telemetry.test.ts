@@ -287,4 +287,45 @@ describe('Supabase telemetry service (Phase 2 Auth & History)', () => {
       data: [],
     });
   });
+
+  it('submits via /api/submit-run when replayLog exists and falls back to RPC when unavailable', async () => {
+    const state = {
+      ...makeCompletedGame(),
+      seed: 'ZTE-SERVER1',
+      initialMarketSentiment: 'tech_wave' as const,
+      replayLog: [
+        {
+          type: 'quarter_turn' as const,
+          actions: ['product_sprint', 'growth_campaign'] as [
+            'product_sprint',
+            'growth_campaign',
+          ],
+          eventChoiceId: 'discount_retention',
+        },
+      ],
+    };
+
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ ok: true, runId: 'verified-run-uuid' }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const serverRes = await saveCompletedRun(sampleProfile, state, { 1: 1200 }, null);
+    expect(serverRes).toEqual({ ok: true, runId: 'verified-run-uuid' });
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/submit-run',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(mockRpc).not.toHaveBeenCalled();
+
+    // Fallback to RPC when /api/submit-run returns 503
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 503 });
+    mockRpc.mockResolvedValueOnce({ data: 'fallback-rpc-uuid', error: null });
+    const fallbackRes = await saveCompletedRun(sampleProfile, state, { 1: 1200 }, null);
+    expect(fallbackRes).toEqual({ ok: true, runId: 'fallback-rpc-uuid' });
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+
+    vi.unstubAllGlobals();
+  });
 });

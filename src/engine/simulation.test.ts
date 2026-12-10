@@ -13,6 +13,12 @@ import {
   pickMarketEvent,
 } from './events';
 import {
+  createSeededRng,
+  getDailyChallengeSeed,
+  getMultiplayerRoomSeed,
+  mulberry32,
+} from './rng';
+import {
   acquireCompetitor,
   calculateRunwayMonths,
   computeCompanyValuation,
@@ -29,6 +35,7 @@ import {
   hireExecutive,
   isEligibleForIpo,
   normalizeGameState,
+  replayGameRun,
   resolveQuarterEvent,
   retainExecutive,
   submitQuarterActions,
@@ -902,5 +909,79 @@ describe('Economy Rebalance Invariants (tune/economy-balance)', () => {
     expect(growthWin).toBeLessThan(70);
     expect(productWin).toBeLessThan(70);
     expect(leanWin).toBeLessThan(70);
+  });
+});
+
+describe('Seeded PRNG & Deterministic Replay (feat/economy-seed-foundation)', () => {
+  it('generates deterministic sequences and canonical Daily/Room seeds', () => {
+    const a = mulberry32(42);
+    const b = mulberry32(42);
+    expect([a(), a(), a()]).toEqual([b(), b(), b()]);
+
+    const r1 = createSeededRng('ZTE-ABC123', 5);
+    const r2 = createSeededRng('ZTE-ABC123', 5);
+    const r3 = createSeededRng('ZTE-ABC123', 6);
+    expect([r1(), r1()]).toEqual([r2(), r2()]);
+    expect(r1()).not.toBe(r3());
+
+    expect(getMultiplayerRoomSeed(' ab12cd ')).toBe('ROOM-AB12CD');
+    expect(getDailyChallengeSeed(new Date('2026-12-10T06:00:00Z'))).toBe(
+      'DAILY-2026-12-10',
+    );
+  });
+
+  it('replays a full multi-quarter run identically from seed and replayLog', () => {
+    let live = createInitialState('saas_ai', 'standard', {
+      seed: 'ROOM-TEST99',
+      marketSentiment: 'tech_wave',
+    });
+
+    live = hireExecutive(live, 'exec_cto_jr');
+
+    for (let i = 0; i < 6 && live.phase !== 'gameover'; i += 1) {
+      const avail = getAvailableActions(live)
+        .filter((a) => a.available)
+        .map((a) => a.definition.id);
+      const wildcard = live.quarterlyWildcardActions[0];
+      const second = avail.includes(wildcard) ? wildcard : avail[1];
+      const first = avail[0] === second ? avail[2] : avail[0];
+
+      live = submitQuarterActions(live, [first, second]);
+      const choiceId = live.activeEvent!.choices[0].id;
+      live = resolveQuarterEvent(live, choiceId);
+    }
+
+    const replayed = replayGameRun({
+      industry: live.industry,
+      gameMode: live.gameMode,
+      seed: live.seed,
+      marketSentiment: live.initialMarketSentiment,
+      commands: live.replayLog,
+    });
+
+    expect(replayed.cash).toBe(live.cash);
+    expect(replayed.revenue).toBe(live.revenue);
+    expect(replayed.valuation).toBe(live.valuation);
+    expect(replayed.users).toBe(live.users);
+    expect(replayed.productScore).toBe(live.productScore);
+    expect(replayed.morale).toBe(live.morale);
+    expect(replayed.equity).toBe(live.equity);
+    expect(replayed.quarter).toBe(live.quarter);
+    expect(replayed.history).toEqual(live.history);
+  });
+
+  it('backfills seed, initialMarketSentiment, rngStep, and replayLog for legacy saves', () => {
+    const fresh = createInitialState('fintech');
+    const legacy = { ...fresh } as unknown as Record<string, unknown>;
+    delete legacy.seed;
+    delete legacy.initialMarketSentiment;
+    delete legacy.rngStep;
+    delete legacy.replayLog;
+
+    const normalized = normalizeGameState(legacy as unknown as GameState);
+    expect(normalized.seed).toBe('LEGACY-SEED');
+    expect(normalized.initialMarketSentiment).toBeNull();
+    expect(normalized.rngStep).toBeGreaterThanOrEqual(0);
+    expect(normalized.replayLog).toEqual([]);
   });
 });
