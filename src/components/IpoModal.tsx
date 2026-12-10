@@ -1,13 +1,25 @@
 import { useEffect, useState } from 'react';
-import { BellRing, Shield, TrendingUp, X } from 'lucide-react';
+import {
+  BellRing,
+  CheckCircle2,
+  Shield,
+  TrendingUp,
+  X,
+  XCircle,
+} from 'lucide-react';
 import { formatCurrency, generateStockTicker } from '../engine/simulation';
-import type { IpoStrategy } from '../engine/types';
+import type { GamePhase, IpoStrategy } from '../engine/types';
 
 interface IpoModalProps {
   companyName: string;
   valuation: number;
   productScore: number;
   equity: number;
+  canIpo: boolean;
+  quarter: number;
+  revenue: number;
+  lastQuarterBurn: number;
+  phase: GamePhase;
   isMultiplayer?: boolean;
   onExecuteIpo: (strategy: IpoStrategy, continueEndless: boolean) => void;
   onClose: () => void;
@@ -18,6 +30,11 @@ export function IpoModal({
   valuation,
   productScore,
   equity,
+  canIpo,
+  quarter,
+  revenue,
+  lastQuarterBurn,
+  phase,
   isMultiplayer = false,
   onExecuteIpo,
   onClose,
@@ -26,6 +43,33 @@ export function IpoModal({
   const [continueEndless, setContinueEndless] = useState(false);
 
   const ticker = generateStockTicker(companyName);
+  const annualizedRevenue = revenue * 4;
+  const isCashflowPositiveOrMature =
+    revenue >= lastQuarterBurn || quarter >= 6;
+
+  const criteria = [
+    {
+      label: 'Doanh thu quy năm (ARR) ≥ $2.00M',
+      met: annualizedRevenue >= 2_000_000,
+      currentText: `${formatCurrency(annualizedRevenue)} / $2.00M`,
+    },
+    {
+      label: 'Định giá công ty ≥ $15.00M',
+      met: valuation >= 15_000_000,
+      currentText: `${formatCurrency(valuation)} / $15.00M`,
+    },
+    {
+      label: 'Chất lượng sản phẩm ≥ 70',
+      met: productScore >= 70,
+      currentText: `${productScore}/100`,
+    },
+    {
+      label: 'Dòng tiền dương hoặc từ Quý 6 trở đi',
+      met: isCashflowPositiveOrMature,
+      currentText: `Quý ${quarter} · ${revenue >= lastQuarterBurn ? 'Có lãi' : 'Đang đốt tiền'}`,
+    },
+  ];
+  const metCount = criteria.filter((c) => c.met).length;
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -78,6 +122,52 @@ export function IpoModal({
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
+        </div>
+
+        <div className="mt-4 rounded-lg border border-slate-800 bg-slate-950/90 p-3.5">
+          <div className="mb-2 flex items-center justify-between text-xs">
+            <span className="font-semibold text-zinc-100">
+              Checklist Điều kiện Niêm yết
+            </span>
+            <span
+              className={`font-mono font-semibold ${
+                canIpo ? 'text-emerald-400' : 'text-amber-300'
+              }`}
+            >
+              {metCount}/4 đạt
+            </span>
+          </div>
+          <ul className="space-y-1.5 text-xs">
+            {criteria.map((c) => (
+              <li
+                key={c.label}
+                className="flex items-center justify-between gap-2"
+              >
+                <span
+                  className={`inline-flex items-center gap-1.5 ${
+                    c.met ? 'text-emerald-300' : 'text-rose-300'
+                  }`}
+                >
+                  {c.met ? (
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>{c.label}</span>
+                </span>
+                <span className="shrink-0 font-mono text-[11px] text-slate-400">
+                  {c.currentText}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {!canIpo && (
+            <p className="mt-2.5 rounded border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200">
+              {phase !== 'planning' && metCount === 4
+                ? 'Đã đạt đủ 4/4 tiêu chí! Hãy xử lý xong sự kiện hiện tại để đăng ký niêm yết.'
+                : 'Startup chưa đủ chuẩn niêm yết. Hãy hoàn thành các tiêu chí còn thiếu ở trên để mở khóa nút rung chuông IPO.'}
+            </p>
+          )}
         </div>
 
         <div className="mt-5 space-y-2.5">
@@ -181,17 +271,21 @@ export function IpoModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2.5 text-xs font-medium text-zinc-200 hover:bg-slate-700"
+            className={`rounded-lg border border-slate-700 bg-slate-800 px-4 py-2.5 text-xs font-medium text-zinc-200 hover:bg-slate-700 ${
+              !canIpo ? 'flex-1' : ''
+            }`}
           >
-            Hủy
+            {canIpo ? 'Hủy' : 'Đóng'}
           </button>
-          <button
-            type="button"
-            onClick={() => onExecuteIpo(strategy, continueEndless)}
-            className="flex-1 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-emerald-400"
-          >
-            Rung chuông Niêm yết ({ticker})
-          </button>
+          {canIpo && (
+            <button
+              type="button"
+              onClick={() => onExecuteIpo(strategy, continueEndless)}
+              className="flex-1 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-emerald-400"
+            >
+              Rung chuông Niêm yết ({ticker})
+            </button>
+          )}
         </div>
       </div>
     </div>

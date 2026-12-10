@@ -1,10 +1,11 @@
 import {
   AlertTriangle,
-  BellRing,
   Clock,
   History,
   Home,
+  Landmark,
   LayoutDashboard,
+  Lock,
   LogIn,
   LogOut,
   PieChart,
@@ -28,6 +29,7 @@ interface HeaderBarProps {
   gameMode: GameMode;
   macroCycle: MacroCycle;
   marketSentiment?: MarketSentimentId | null;
+  hasIpoed: boolean;
   ipoTicker: string | null;
   canIpo: boolean;
   cash: number;
@@ -55,6 +57,7 @@ export function HeaderBar({
   gameMode,
   macroCycle,
   marketSentiment,
+  hasIpoed,
   ipoTicker,
   canIpo,
   cash,
@@ -277,14 +280,35 @@ export function HeaderBar({
             </div>
           </div>
 
-          {canIpo && (
+          {hasIpoed && ipoTicker ? (
+            <div
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-200 shadow-sm shadow-amber-500/10"
+              title="Công ty đã niêm yết đại chúng"
+            >
+              <Landmark className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
+              <span className="font-mono">
+                IPO: ${ipoTicker} · {formatCurrency(valuation)}
+              </span>
+            </div>
+          ) : canIpo ? (
             <button
               type="button"
               onClick={onOpenIpo}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/60 bg-emerald-500/20 px-3 py-2 text-xs font-semibold text-emerald-200 shadow-sm shadow-emerald-500/20 transition-colors hover:bg-emerald-500/30"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/70 bg-amber-500/20 px-3 py-2 text-xs font-semibold text-amber-200 shadow-sm shadow-amber-500/20 transition-colors hover:bg-amber-500/30"
             >
-              <BellRing className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
-              <span>Đăng ký Niêm yết (IPO)</span>
+              <Landmark className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
+              <span>Đăng ký IPO</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenIpo}
+              title="Xem checklist điều kiện niêm yết IPO"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/90 px-3 py-2 text-xs font-medium text-slate-300 transition-colors hover:border-amber-500/40 hover:text-amber-200"
+            >
+              <Lock className="h-3 w-3 text-slate-400" aria-hidden="true" />
+              <Landmark className="h-3.5 w-3.5 text-amber-400/80" aria-hidden="true" />
+              <span>Đăng ký IPO</span>
             </button>
           )}
 

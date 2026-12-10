@@ -542,6 +542,7 @@ export default function App() {
               gameMode={game.gameMode}
               macroCycle={game.macroCycle}
               marketSentiment={game.marketSentiment}
+              hasIpoed={game.hasIpoed}
               ipoTicker={game.ipoTicker}
               canIpo={canIpo}
               cash={game.cash}
@@ -682,7 +683,11 @@ export default function App() {
                 activeSection={mobileSection}
                 selectedActionsCount={selectedActions.length}
                 hasLiveRoom={Boolean(mpRoom && mpRoom.status !== 'lobby')}
+                hasIpoed={game.hasIpoed}
+                ipoTicker={game.ipoTicker}
+                canIpo={canIpo}
                 onChangeSection={setMobileSection}
+                onOpenIpo={() => setShowIpoModal(true)}
               />
             )}
           </>
@@ -718,12 +723,17 @@ export default function App() {
         />
       )}
 
-      {showIpoModal && canIpo && (
+      {showIpoModal && !game.hasIpoed && (
         <IpoModal
           companyName={runProfile?.companyName ?? 'NovaFlow AI'}
           valuation={game.valuation}
           productScore={game.productScore}
           equity={game.equity}
+          canIpo={canIpo}
+          quarter={game.quarter}
+          revenue={game.revenue}
+          lastQuarterBurn={game.lastQuarterBurn}
+          phase={game.phase}
           isMultiplayer={Boolean(mpRoom && mpRoom.status === 'playing')}
           onExecuteIpo={handleExecuteIpo}
           onClose={() => setShowIpoModal(false)}

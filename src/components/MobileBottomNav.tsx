@@ -1,4 +1,4 @@
-import { BarChart3, Layers, Swords } from 'lucide-react';
+import { BarChart3, Landmark, Layers, Swords } from 'lucide-react';
 
 export type MobileSection = 'overview' | 'actions' | 'market';
 
@@ -6,21 +6,29 @@ interface MobileBottomNavProps {
   activeSection: MobileSection;
   selectedActionsCount: number;
   hasLiveRoom: boolean;
+  hasIpoed: boolean;
+  ipoTicker: string | null;
+  canIpo: boolean;
   onChangeSection: (section: MobileSection) => void;
+  onOpenIpo: () => void;
 }
 
 export function MobileBottomNav({
   activeSection,
   selectedActionsCount,
   hasLiveRoom,
+  hasIpoed,
+  ipoTicker,
+  canIpo,
   onChangeSection,
+  onOpenIpo,
 }: MobileBottomNavProps) {
   return (
     <nav
       aria-label="Điều hướng nhanh trên di động"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-800 bg-slate-950/95 backdrop-blur-md lg:hidden"
     >
-      <div className="mx-auto grid max-w-md grid-cols-3">
+      <div className="mx-auto grid max-w-md grid-cols-4">
         <button
           type="button"
           onClick={() => onChangeSection('overview')}
@@ -67,6 +75,29 @@ export function MobileBottomNav({
             {hasLiveRoom ? ' ●' : ''}
           </span>
         </button>
+
+        {hasIpoed && ipoTicker ? (
+          <div
+            className="flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-semibold text-amber-300"
+            title="Công ty đã niêm yết đại chúng"
+          >
+            <Landmark className="h-4 w-4" aria-hidden="true" />
+            <span className="font-mono">${ipoTicker}</span>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={onOpenIpo}
+            className={`flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+              canIpo
+                ? 'text-amber-300'
+                : 'text-slate-400 hover:text-amber-200'
+            }`}
+          >
+            <Landmark className="h-4 w-4" aria-hidden="true" />
+            <span>IPO{canIpo ? ' ●' : ''}</span>
+          </button>
+        )}
       </div>
     </nav>
   );
