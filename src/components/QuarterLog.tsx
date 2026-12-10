@@ -5,14 +5,19 @@ import type { QuarterSnapshot } from '../engine/types';
 
 interface QuarterLogProps {
   history: QuarterSnapshot[];
+  embedded?: boolean;
 }
 
-export function QuarterLog({ history }: QuarterLogProps) {
+export function QuarterLog({ history, embedded = false }: QuarterLogProps) {
   const completedQuarters = history.filter((h) => h.quarter > 0).slice().reverse();
 
   return (
     <section
-      className="flex flex-col rounded-xl border border-slate-800/90 bg-slate-900/75 p-4 sm:p-5"
+      className={
+        embedded
+          ? 'flex flex-col'
+          : 'flex flex-col rounded-xl border border-slate-800/90 bg-slate-900/75 p-4 sm:p-5'
+      }
       aria-label="Nhật ký tài chính các quý"
     >
       <div className="mb-3 flex items-center justify-between">

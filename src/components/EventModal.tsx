@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Zap } from 'lucide-react';
+import { AlertOctagon, Handshake, Zap } from 'lucide-react';
 import type { MarketEvent } from '../engine/types';
 
 interface EventModalProps {
@@ -7,6 +7,13 @@ interface EventModalProps {
   event: MarketEvent;
   onSelectChoice: (choiceId: string) => void;
 }
+
+const CRISIS_EVENT_IDS = new Set([
+  'ai_viral_spike',
+  'burn_rate_audit',
+  'pr_crisis_bug',
+  'macro_slowdown',
+]);
 
 export function EventModal({
   quarter,
@@ -19,6 +26,32 @@ export function EventModal({
     firstChoiceRef.current?.focus();
   }, [event.id]);
 
+  const isAcquisitionOffer = event.id === 'midgame_acquisition_offer';
+  const isCrisis = CRISIS_EVENT_IDS.has(event.id);
+
+  const theme = isAcquisitionOffer
+    ? {
+        border: 'border-amber-400/60 shadow-[0_0_32px_rgba(245,158,11,0.18)]',
+        badge: 'border-amber-400/40 bg-amber-500/15 text-amber-200',
+        label: `Thư chào mua chính thức · Quý ${quarter}`,
+        Icon: Handshake,
+      }
+    : isCrisis
+      ? {
+          border: 'border-rose-500/50 shadow-[0_0_28px_rgba(244,63,94,0.16)]',
+          badge: 'border-rose-500/40 bg-rose-500/15 text-rose-200',
+          label: `Biến cố lớn cuối Quý ${quarter} · ${event.category}`,
+          Icon: AlertOctagon,
+        }
+      : {
+          border: 'border-slate-700/80',
+          badge: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
+          label: `Sự kiện cuối Quý ${quarter} · ${event.category}`,
+          Icon: Zap,
+        };
+
+  const BadgeIcon = theme.Icon;
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/85 p-4 backdrop-blur-xs"
@@ -26,12 +59,21 @@ export function EventModal({
       aria-modal="true"
       aria-labelledby="event-modal-title"
     >
-      <div className="my-auto w-full max-w-xl rounded-xl border border-slate-700/80 bg-slate-900 p-5 sm:p-6">
+      <div
+        className={`my-auto w-full max-w-xl rounded-xl border bg-slate-900 p-5 sm:p-6 ${theme.border}`}
+      >
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-300">
-            <Zap className="h-3.5 w-3.5" aria-hidden="true" />
-            Sự kiện cuối Quý {quarter} · {event.category}
+          <span
+            className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-xs font-medium ${theme.badge}`}
+          >
+            <BadgeIcon className="h-3.5 w-3.5" aria-hidden="true" />
+            {theme.label}
           </span>
+          {isAcquisitionOffer && (
+            <span className="font-mono text-[10px] uppercase tracking-widest text-amber-300/80">
+              TERM SHEET · M&amp;A
+            </span>
+          )}
         </div>
 
         <h2
@@ -51,7 +93,11 @@ export function EventModal({
               ref={idx === 0 ? firstChoiceRef : undefined}
               type="button"
               onClick={() => onSelectChoice(choice.id)}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 p-4 text-left transition-colors hover:border-emerald-500/60 hover:bg-slate-800/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+              className={`w-full rounded-lg border p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${
+                isAcquisitionOffer && idx === 0
+                  ? 'border-amber-500/40 bg-amber-500/10 hover:border-amber-400 hover:bg-amber-500/15'
+                  : 'border-slate-700 bg-slate-950 hover:border-emerald-500/60 hover:bg-slate-800/80'
+              }`}
             >
               <div className="text-sm font-semibold text-zinc-100">
                 {choice.label}

@@ -42,7 +42,11 @@ export function IpoModal({
       aria-modal="true"
       aria-labelledby="ipo-modal-title"
     >
-      <div className="my-auto w-full max-w-lg rounded-xl border border-emerald-500/40 bg-slate-900 p-6">
+      <div className="my-auto w-full max-w-lg rounded-xl border border-amber-400/50 bg-slate-900 p-6 shadow-[0_0_36px_rgba(234,179,8,0.14)]">
+        <div className="mb-3 flex items-center justify-between border-b border-slate-800 pb-2 font-mono text-[10px] uppercase tracking-widest text-amber-300/80">
+          <span>Hồ sơ Niêm yết Đại chúng · S-1 Prospectus</span>
+          <span>{ticker}</span>
+        </div>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/15 text-emerald-400">

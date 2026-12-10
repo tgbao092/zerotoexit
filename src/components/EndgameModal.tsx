@@ -1,8 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Award,
+  Check,
   CheckCircle2,
   CloudOff,
+  Copy,
   Loader2,
   RotateCcw,
   Skull,
@@ -38,12 +40,31 @@ export function EndgameModal({
   onRestart,
 }: EndgameModalProps) {
   const restartRef = useRef<HTMLButtonElement>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     restartRef.current?.focus();
   }, []);
 
   const isVictory = report.victory;
+
+  const handleCopySummary = async () => {
+    const headline = isVictory
+      ? report.exitTitle ?? 'Hoàn thành Zero-to-Exit'
+      : report.failureReason === 'bankruptcy'
+        ? 'Phá sản — Cạn kiệt tiền mặt'
+        : 'Tan rã — Đội ngũ kiệt sức';
+    const text = isVictory
+      ? `Zero-to-Exit | ${headline} | Trụ vững ${report.quartersSurvived} quý | Định giá: ${formatCurrency(report.valuation)} | Cổ phần: ${equity}% (${formatCurrency(report.founderPayout)})`
+      : `Zero-to-Exit | ${headline} tại Quý ${report.quartersSurvived} | Doanh thu cuối: ${formatCurrency(report.finalRevenue)}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Clipboard unavailable
+    }
+  };
 
   return (
     <div
@@ -52,7 +73,33 @@ export function EndgameModal({
       aria-modal="true"
       aria-labelledby="endgame-modal-title"
     >
-      <div className="my-auto w-full max-w-lg rounded-xl border border-slate-700/80 bg-slate-900 p-6">
+      <div
+        className={`my-auto w-full max-w-lg rounded-xl border bg-slate-900 p-6 ${
+          isVictory
+            ? 'border-emerald-500/45 shadow-[0_0_36px_rgba(16,185,129,0.14)]'
+            : 'border-rose-500/40'
+        }`}
+      >
+        <div className="mb-3 flex items-center justify-between border-b border-slate-800 pb-2.5 text-[10px] font-mono uppercase tracking-widest text-slate-400">
+          <span>Zero-to-Exit · Chứng nhận kết quả</span>
+          <button
+            type="button"
+            onClick={() => void handleCopySummary()}
+            className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal text-slate-200 transition-colors hover:bg-slate-700"
+          >
+            {copied ? (
+              <>
+                <Check className="h-3 w-3 text-emerald-400" />
+                <span>Đã sao chép</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3 w-3" />
+                <span>Sao chép tóm tắt thành tích</span>
+              </>
+            )}
+          </button>
+        </div>
         <div className="flex items-center gap-3">
           <div
             className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border ${

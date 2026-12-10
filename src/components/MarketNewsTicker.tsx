@@ -142,15 +142,21 @@ export function MarketNewsTicker() {
                   <p className="mt-1 text-xs leading-relaxed text-slate-400">
                     {item.summary}
                   </p>
-                  <a
-                    href={item.link}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-2.5 inline-flex items-center gap-1 text-xs font-medium text-emerald-400 hover:text-emerald-300"
-                  >
-                    <span>Đọc bài gốc</span>
-                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                  </a>
+                  {!item.isFallback && item.link ? (
+                    <a
+                      href={item.link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-2.5 inline-flex items-center gap-1 text-xs font-medium text-emerald-400 hover:text-emerald-300"
+                    >
+                      <span>Đọc bài gốc</span>
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </a>
+                  ) : (
+                    <span className="mt-2.5 inline-block text-[11px] text-slate-500">
+                      Bản tin mẫu (offline)
+                    </span>
+                  )}
                 </article>
               ))}
             </div>

@@ -19,10 +19,86 @@
     background-color: var(--color-terminal-bg);
     color: #f4f4f5;
   }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #090d16;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #1e293b;
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #334155;
+  }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.terminal-mood-healthy {
+  background-image: radial-gradient(
+    ellipse 80% 45% at 50% -10%,
+    rgba(16, 185, 129, 0.12),
+    transparent 70%
+  );
+}
+
+.terminal-mood-warning {
+  background-image: radial-gradient(
+    ellipse 80% 45% at 50% -10%,
+    rgba(245, 158, 11, 0.14),
+    transparent 70%
+  );
+}
+
+.terminal-mood-crisis {
+  background-image: radial-gradient(
+    ellipse 80% 45% at 50% -10%,
+    rgba(244, 63, 94, 0.16),
+    transparent 70%
+  );
+}
+
+.terminal-mood-ipo {
+  background-image: radial-gradient(
+    ellipse 80% 45% at 50% -10%,
+    rgba(234, 179, 8, 0.16),
+    transparent 70%
+  );
+}
+
+@keyframes flash-up {
+  0% {
+    box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.75);
+  }
+  100% {
+    box-shadow: 0 0 0 1px transparent;
+  }
+}
+
+@keyframes flash-down {
+  0% {
+    box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.75);
+  }
+  100% {
+    box-shadow: 0 0 0 1px transparent;
+  }
+}
+
+.animate-flash-up {
+  animation: flash-up 650ms ease-out;
+}
+
+.animate-flash-down {
+  animation: flash-down 650ms ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {

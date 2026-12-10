@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { ActionDeck } from './components/ActionDeck';
 import { AuthModal } from './components/AuthModal';
-import { CompetitorsPanel } from './components/CompetitorsPanel';
 import { EndgameModal, type SyncStatus } from './components/EndgameModal';
 import { EventModal } from './components/EventModal';
 import { FinancialChart } from './components/FinancialChart';
@@ -10,10 +9,10 @@ import { HeaderBar, type ActiveView } from './components/HeaderBar';
 import { IpoModal } from './components/IpoModal';
 import { KpiGrid } from './components/KpiGrid';
 import { LeaderboardView } from './components/LeaderboardView';
-import { LiveRoomPanel } from './components/LiveRoomPanel';
 import { MarketNewsTicker } from './components/MarketNewsTicker';
+import { MobileBottomNav, type MobileSection } from './components/MobileBottomNav';
 import { MultiplayerModal } from './components/MultiplayerModal';
-import { QuarterLog } from './components/QuarterLog';
+import { RightInspectorPanel } from './components/RightInspectorPanel';
 import { RunHistoryView } from './components/RunHistoryView';
 import { RunSetupModal } from './components/RunSetupModal';
 import { getAvailableActions } from './engine/actions';
@@ -58,6 +57,7 @@ export default function App() {
   const [showIpoModal, setShowIpoModal] = useState(false);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [activeView, setActiveView] = useState<ActiveView>('dashboard');
+  const [mobileSection, setMobileSection] = useState<MobileSection>('overview');
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
   const [syncError, setSyncError] = useState<string | null>(null);
 
@@ -105,6 +105,7 @@ export default function App() {
     setGame(createInitialState(profile.industry, profile.gameMode ?? 'standard'));
     setSelectedActions([]);
     setActiveView('dashboard');
+    setMobileSection('overview');
     setSyncStatus('idle');
     setSyncError(null);
     decisionTimesRef.current = {};
@@ -207,7 +208,7 @@ export default function App() {
     }
   };
 
-  const handleToggleAction = (id: ActionId) => {
+  const handleToggleAction = useCallback((id: ActionId) => {
     setSelectedActions((prev) => {
       if (prev.includes(id)) {
         return prev.filter((item) => item !== id);
@@ -217,9 +218,9 @@ export default function App() {
       }
       return [...prev, id];
     });
-  };
+  }, []);
 
-  const handleSubmitQuarter = () => {
+  const handleSubmitQuarter = useCallback(() => {
     if (selectedActions.length !== 2 || game.phase !== 'planning') return;
     const nextState = submitQuarterActions(game, [
       selectedActions[0],
@@ -227,7 +228,7 @@ export default function App() {
     ]);
     setGame(nextState);
     setSelectedActions([]);
-  };
+  }, [game, selectedActions]);
 
   const handleSelectEventChoice = (choiceId: string) => {
     const elapsedMs = Math.max(0, Date.now() - quarterStartRef.current);
@@ -318,6 +319,7 @@ export default function App() {
     !showSetupModal &&
     !showAuthModal &&
     !showMultiplayerModal &&
+    !showIpoModal &&
     game.phase === 'event' &&
     Boolean(game.activeEvent);
   const isEndgameModalOpen =
@@ -354,10 +356,20 @@ export default function App() {
     riskWarnings.push(`Tinh thần đội ngũ thấp (${game.morale}/100)`);
   }
 
+  const moodClass = game.hasIpoed
+    ? 'terminal-mood-ipo'
+    : game.cash <= 50_000 || game.morale <= 25 || runwayMonths < 3
+      ? 'terminal-mood-crisis'
+      : runwayMonths < 6
+        ? 'terminal-mood-warning'
+        : 'terminal-mood-healthy';
+
   const industryName = INDUSTRIES[game.industry]?.name ?? 'SaaS / AI';
 
   return (
-    <div className="min-h-screen bg-[var(--color-terminal-bg)] text-zinc-100">
+    <div
+      className={`min-h-screen bg-[var(--color-terminal-bg)] text-zinc-100 transition-colors duration-500 ${moodClass}`}
+    >
       <div inert={hasBlockingModal || undefined}>
         <HeaderBar
           quarter={game.quarter}
@@ -381,6 +393,7 @@ export default function App() {
           onOpenMultiplayer={() => {
             if (mpRoom && mpRoom.status !== 'lobby') {
               setActiveView('dashboard');
+              setMobileSection('market');
             } else {
               setShowMultiplayerModal(true);
             }
@@ -392,26 +405,17 @@ export default function App() {
 
         <MarketNewsTicker />
 
-        <main className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6">
+        <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-4 pb-20 sm:px-6 lg:pb-6">
           {activeView === 'leaderboard' ? (
             <LeaderboardView />
           ) : activeView === 'history' && authUser ? (
             <RunHistoryView userId={authUser.id} />
           ) : (
             <>
-              {mpRoom && mpRoom.status !== 'lobby' && (
-                <LiveRoomPanel
-                  room={mpRoom}
-                  players={mpPlayers}
-                  localPlayerId={localPlayerId}
-                  onLeaveRoom={handleLeaveRoom}
-                />
-              )}
-
               {riskWarnings.length > 0 && game.phase !== 'gameover' && (
                 <div
                   role="status"
-                  className="flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200"
+                  className="flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200"
                 >
                   <AlertTriangle
                     className="mt-0.5 h-4 w-4 shrink-0 text-rose-400"
@@ -429,44 +433,86 @@ export default function App() {
                 </div>
               )}
 
-              <KpiGrid
-                cash={game.cash}
-                revenue={game.revenue}
-                burnRate={game.lastQuarterBurn}
-                productScore={game.productScore}
-                users={game.users}
-                morale={game.morale}
-                delta={game.lastQuarterDelta}
-              />
-
-              <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-                <div className="lg:col-span-2">
-                  <FinancialChart history={game.history} />
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
+                <div
+                  className={`lg:col-span-3 ${
+                    mobileSection === 'overview' ? 'block' : 'hidden lg:block'
+                  }`}
+                >
+                  <KpiGrid
+                    cash={game.cash}
+                    revenue={game.revenue}
+                    burnRate={game.lastQuarterBurn}
+                    valuation={game.valuation}
+                    productScore={game.productScore}
+                    users={game.users}
+                    morale={game.morale}
+                    delta={game.lastQuarterDelta}
+                    history={game.history}
+                  />
                 </div>
-                <div className="lg:col-span-1">
-                  <QuarterLog history={game.history} />
+
+                <div className="space-y-4 lg:col-span-6">
+                  <div
+                    className={
+                      mobileSection === 'overview' ? 'block' : 'hidden lg:block'
+                    }
+                  >
+                    <FinancialChart history={game.history} />
+                  </div>
+
+                  <div
+                    className={
+                      mobileSection === 'actions' ? 'block' : 'hidden lg:block'
+                    }
+                  >
+                    <ActionDeck
+                      quarter={game.quarter}
+                      industry={game.industry}
+                      fundingRound={game.fundingRound}
+                      baseBurnRate={game.baseBurnRate}
+                      actions={availableActions}
+                      selectedActions={selectedActions}
+                      disabled={game.phase !== 'planning' || showSetupModal}
+                      keyboardEnabled={!hasBlockingModal && activeView === 'dashboard'}
+                      onToggleAction={handleToggleAction}
+                      onSubmitQuarter={handleSubmitQuarter}
+                    />
+                  </div>
+                </div>
+
+                <div
+                  className={`lg:col-span-3 ${
+                    mobileSection === 'market' ? 'block' : 'hidden lg:block'
+                  }`}
+                >
+                  <RightInspectorPanel
+                    competitors={game.competitors}
+                    playerCash={game.cash}
+                    playerRevenue={game.revenue}
+                    disabled={game.phase !== 'planning' || showSetupModal}
+                    onAcquire={handleAcquireCompetitor}
+                    history={game.history}
+                    room={mpRoom}
+                    players={mpPlayers}
+                    localPlayerId={localPlayerId}
+                    onOpenMultiplayer={() => setShowMultiplayerModal(true)}
+                    onLeaveRoom={handleLeaveRoom}
+                  />
                 </div>
               </div>
-
-              <ActionDeck
-                quarter={game.quarter}
-                actions={availableActions}
-                selectedActions={selectedActions}
-                disabled={game.phase !== 'planning' || showSetupModal}
-                onToggleAction={handleToggleAction}
-                onSubmitQuarter={handleSubmitQuarter}
-              />
-
-              <CompetitorsPanel
-                competitors={game.competitors}
-                playerCash={game.cash}
-                playerRevenue={game.revenue}
-                disabled={game.phase !== 'planning' || showSetupModal}
-                onAcquire={handleAcquireCompetitor}
-              />
             </>
           )}
         </main>
+
+        {activeView === 'dashboard' && (
+          <MobileBottomNav
+            activeSection={mobileSection}
+            selectedActionsCount={selectedActions.length}
+            hasLiveRoom={Boolean(mpRoom && mpRoom.status !== 'lobby')}
+            onChangeSection={setMobileSection}
+          />
+        )}
       </div>
 
       {showSetupModal && (
@@ -475,13 +521,7 @@ export default function App() {
           authUser={authUser}
           isInert={showAuthModal || showMultiplayerModal}
           onOpenAuth={() => setShowAuthModal(true)}
-          onOpenMultiplayer={() => {
-            if (mpRoom && mpRoom.status !== 'lobby') {
-              setActiveView('dashboard');
-            } else {
-              setShowMultiplayerModal(true);
-            }
-          }}
+          onOpenMultiplayer={() => setShowMultiplayerModal(true)}
           onSignOut={handleSignOut}
           onStart={startFreshGame}
         />
