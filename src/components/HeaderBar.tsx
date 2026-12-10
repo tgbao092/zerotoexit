@@ -3,6 +3,7 @@ import {
   BellRing,
   Clock,
   History,
+  Home,
   LayoutDashboard,
   LogIn,
   LogOut,
@@ -42,6 +43,7 @@ interface HeaderBarProps {
   onOpenIpo: () => void;
   onOpenMultiplayer: () => void;
   onOpenAuth: () => void;
+  onSaveAndExitToHub?: () => void;
   onSignOut: () => void;
   onReset: () => void;
 }
@@ -67,6 +69,7 @@ export function HeaderBar({
   onOpenIpo,
   onOpenMultiplayer,
   onOpenAuth,
+  onSaveAndExitToHub,
   onSignOut,
   onReset,
 }: HeaderBarProps) {
@@ -315,6 +318,17 @@ export function HeaderBar({
             >
               <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Đăng nhập / Đăng ký</span>
+            </button>
+          )}
+
+          {onSaveAndExitToHub && (
+            <button
+              type="button"
+              onClick={onSaveAndExitToHub}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-300 transition-colors hover:bg-emerald-500/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
+            >
+              <Home className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Lưu &amp; Về Sảnh</span>
             </button>
           )}
 

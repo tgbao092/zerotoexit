@@ -265,3 +265,24 @@ begin
     alter publication supabase_realtime add table public.multiplayer_players;
   end if;
 end $$;
+
+-- ============================================================================
+-- Đợt 5: Cloud Auto-Save (saved_runs)
+-- ============================================================================
+
+create table if not exists public.saved_runs (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  company_name text not null check (char_length(trim(company_name)) between 1 and 80),
+  industry text not null check (char_length(trim(industry)) between 1 and 50),
+  game_mode text not null default 'standard' check (game_mode in ('standard', 'endless')),
+  current_quarter integer not null default 1 check (current_quarter between 1 and 1000),
+  cash numeric not null default 0,
+  valuation numeric not null default 0 check (valuation >= 0 and valuation <= 1000000000000),
+  game_state jsonb not null check (
+    jsonb_typeof(game_state) = 'object'
+    and octet_length(game_state::text) <= 524288
+  ),
+  updated_at timestamptz not null default now(),
+  unique (user_id)
+);

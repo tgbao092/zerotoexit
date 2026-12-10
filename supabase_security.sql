@@ -303,3 +303,59 @@ create policy "Allow public delete multiplayer_players"
   for delete
   to anon, authenticated
   using (user_id is null or user_id = auth.uid());
+
+-- ============================================================================
+-- Đợt 5: Cloud Auto-Save RLS (authenticated only; anon completely blocked)
+-- ============================================================================
+
+alter table public.saved_runs enable row level security;
+
+revoke all on table public.saved_runs from anon;
+grant select, insert, update, delete on table public.saved_runs to authenticated;
+
+drop policy if exists "Allow owner select saved_runs" on public.saved_runs;
+create policy "Allow owner select saved_runs"
+  on public.saved_runs
+  for select
+  to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "Allow owner insert saved_runs" on public.saved_runs;
+create policy "Allow owner insert saved_runs"
+  on public.saved_runs
+  for insert
+  to authenticated
+  with check (
+    auth.uid() = user_id
+    and char_length(trim(company_name)) between 1 and 80
+    and char_length(trim(industry)) between 1 and 50
+    and game_mode in ('standard', 'endless')
+    and current_quarter between 1 and 1000
+    and valuation >= 0
+    and valuation <= 1000000000000
+    and jsonb_typeof(game_state) = 'object'
+  );
+
+drop policy if exists "Allow owner update saved_runs" on public.saved_runs;
+create policy "Allow owner update saved_runs"
+  on public.saved_runs
+  for update
+  to authenticated
+  using (auth.uid() = user_id)
+  with check (
+    auth.uid() = user_id
+    and char_length(trim(company_name)) between 1 and 80
+    and char_length(trim(industry)) between 1 and 50
+    and game_mode in ('standard', 'endless')
+    and current_quarter between 1 and 1000
+    and valuation >= 0
+    and valuation <= 1000000000000
+    and jsonb_typeof(game_state) = 'object'
+  );
+
+drop policy if exists "Allow owner delete saved_runs" on public.saved_runs;
+create policy "Allow owner delete saved_runs"
+  on public.saved_runs
+  for delete
+  to authenticated
+  using (auth.uid() = user_id);

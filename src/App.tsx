@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, ArrowLeft } from 'lucide-react';
 import { ActionDeck } from './components/ActionDeck';
 import { AuthModal } from './components/AuthModal';
 import { EndgameModal, type SyncStatus } from './components/EndgameModal';
@@ -15,6 +15,7 @@ import { MultiplayerModal } from './components/MultiplayerModal';
 import { RightInspectorPanel } from './components/RightInspectorPanel';
 import { RunHistoryView } from './components/RunHistoryView';
 import { RunSetupModal } from './components/RunSetupModal';
+import { StartHubScreen } from './components/StartHubScreen';
 import { getAvailableActions } from './engine/actions';
 import { INDUSTRIES } from './engine/constants';
 import {
@@ -45,13 +46,22 @@ import {
   subscribeToRoom,
   syncPlayerProgress,
 } from './services/multiplayer';
+import {
+  clearSavedProgress,
+  loadSavedProgress,
+  saveProgress,
+  type SavedRunSnapshot,
+} from './services/saveGame';
 import { saveCompletedRun, type RunProfile } from './services/telemetry';
 
+type ScreenMode = 'hub' | 'game';
+
 export default function App() {
+  const [screenMode, setScreenMode] = useState<ScreenMode>('hub');
   const [game, setGame] = useState<GameState>(() => createInitialState('saas_ai'));
   const [selectedActions, setSelectedActions] = useState<ActionId[]>([]);
   const [runProfile, setRunProfile] = useState<RunProfile | null>(null);
-  const [showSetupModal, setShowSetupModal] = useState(true);
+  const [showSetupModal, setShowSetupModal] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showMultiplayerModal, setShowMultiplayerModal] = useState(false);
   const [showIpoModal, setShowIpoModal] = useState(false);
@@ -60,6 +70,8 @@ export default function App() {
   const [mobileSection, setMobileSection] = useState<MobileSection>('overview');
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [savedRun, setSavedRun] = useState<SavedRunSnapshot | null>(null);
+  const [loadingSavedRun, setLoadingSavedRun] = useState(true);
 
   const [mpRoom, setMpRoom] = useState<MultiplayerRoom | null>(null);
   const [mpPlayers, setMpPlayers] = useState<MultiplayerPlayer[]>([]);
@@ -97,11 +109,39 @@ export default function App() {
     };
   }, []);
 
+  // Load saved progress whenever user session or hub view becomes active
+  useEffect(() => {
+    if (screenMode !== 'hub') return;
+    let mounted = true;
+    setLoadingSavedRun(true);
+    void loadSavedProgress(authUser?.id ?? null).then((snap) => {
+      if (!mounted) return;
+      setSavedRun(snap);
+      setLoadingSavedRun(false);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [authUser?.id, screenMode]);
+
+  // Dual auto-save whenever active single-player game state changes
+  useEffect(() => {
+    if (screenMode !== 'game' || !runProfile || showSetupModal || mpRoom) return;
+    if (game.phase === 'gameover') return;
+    void saveProgress(
+      authUser?.id ?? null,
+      runProfile,
+      game,
+      decisionTimesRef.current,
+    );
+  }, [authUser?.id, game, mpRoom, runProfile, screenMode, showSetupModal]);
+
   const startFreshGame = useCallback((profile: RunProfile) => {
     runSessionIdRef.current += 1;
     setRunProfile(profile);
     setShowSetupModal(false);
     setShowIpoModal(false);
+    setScreenMode('game');
     setGame(createInitialState(profile.industry, profile.gameMode ?? 'standard'));
     setSelectedActions([]);
     setActiveView('dashboard');
@@ -112,6 +152,39 @@ export default function App() {
     hasSavedRunRef.current = false;
     quarterStartRef.current = Date.now();
   }, []);
+
+  const handleResumeSavedRun = () => {
+    if (!savedRun) return;
+    runSessionIdRef.current += 1;
+    setRunProfile(savedRun.profile);
+    setGame(savedRun.game);
+    decisionTimesRef.current = { ...savedRun.decisionTimesMs };
+    hasSavedRunRef.current = false;
+    setSelectedActions([]);
+    setShowSetupModal(false);
+    setActiveView('dashboard');
+    setMobileSection('overview');
+    setScreenMode('game');
+    quarterStartRef.current = Date.now();
+  };
+
+  const handleDiscardSavedRun = () => {
+    setSavedRun(null);
+    void clearSavedProgress(authUser?.id ?? null);
+  };
+
+  const handleSaveAndExitToHub = async () => {
+    if (runProfile && game.phase !== 'gameover' && !mpRoom) {
+      await saveProgress(
+        authUser?.id ?? null,
+        runProfile,
+        game,
+        decisionTimesRef.current,
+      );
+    }
+    setActiveView('dashboard');
+    setScreenMode('hub');
+  };
 
   useEffect(() => {
     if (!mpRoom) return;
@@ -177,6 +250,8 @@ export default function App() {
       !hasSavedRunRef.current
     ) {
       hasSavedRunRef.current = true;
+      setSavedRun(null);
+      void clearSavedProgress(authUser?.id ?? null);
       void persistRun(
         runProfile,
         game,
@@ -282,19 +357,7 @@ export default function App() {
     if (mpRoom) {
       handleLeaveRoom();
     }
-    runSessionIdRef.current += 1;
-    setGame(
-      createInitialState(
-        runProfile?.industry ?? 'saas_ai',
-        runProfile?.gameMode ?? 'standard',
-      ),
-    );
-    setSelectedActions([]);
     setShowIpoModal(false);
-    setSyncStatus('idle');
-    setSyncError(null);
-    decisionTimesRef.current = {};
-    hasSavedRunRef.current = false;
     setShowSetupModal(true);
   };
 
@@ -316,6 +379,7 @@ export default function App() {
   };
 
   const isEventModalOpen =
+    screenMode === 'game' &&
     !showSetupModal &&
     !showAuthModal &&
     !showMultiplayerModal &&
@@ -323,6 +387,7 @@ export default function App() {
     game.phase === 'event' &&
     Boolean(game.activeEvent);
   const isEndgameModalOpen =
+    screenMode === 'game' &&
     !showAuthModal &&
     !showMultiplayerModal &&
     game.phase === 'gameover' &&
@@ -356,13 +421,16 @@ export default function App() {
     riskWarnings.push(`Tinh thần đội ngũ thấp (${game.morale}/100)`);
   }
 
-  const moodClass = game.hasIpoed
-    ? 'terminal-mood-ipo'
-    : game.cash <= 50_000 || game.morale <= 25 || runwayMonths < 3
-      ? 'terminal-mood-crisis'
-      : runwayMonths < 6
-        ? 'terminal-mood-warning'
-        : 'terminal-mood-healthy';
+  const moodClass =
+    screenMode === 'hub'
+      ? 'terminal-mood-healthy'
+      : game.hasIpoed
+        ? 'terminal-mood-ipo'
+        : game.cash <= 50_000 || game.morale <= 25 || runwayMonths < 3
+          ? 'terminal-mood-crisis'
+          : runwayMonths < 6
+            ? 'terminal-mood-warning'
+            : 'terminal-mood-healthy';
 
   const industryName = INDUSTRIES[game.industry]?.name ?? 'SaaS / AI';
 
@@ -371,147 +439,194 @@ export default function App() {
       className={`min-h-screen bg-[var(--color-terminal-bg)] text-zinc-100 transition-colors duration-500 ${moodClass}`}
     >
       <div inert={hasBlockingModal || undefined}>
-        <HeaderBar
-          quarter={game.quarter}
-          maxQuarters={game.maxQuarters}
-          gameMode={game.gameMode}
-          macroCycle={game.macroCycle}
-          ipoTicker={game.ipoTicker}
-          canIpo={canIpo}
-          cash={game.cash}
-          revenue={game.revenue}
-          burnRate={game.lastQuarterBurn}
-          valuation={game.valuation}
-          equity={game.equity}
-          companyName={runProfile?.companyName ?? 'NovaFlow AI'}
-          industryName={industryName}
-          activeView={activeView}
-          authUser={authUser}
-          activeRoomCode={mpRoom?.room_code ?? null}
-          onChangeView={setActiveView}
-          onOpenIpo={() => setShowIpoModal(true)}
-          onOpenMultiplayer={() => {
-            if (mpRoom && mpRoom.status !== 'lobby') {
-              setActiveView('dashboard');
-              setMobileSection('market');
-            } else {
-              setShowMultiplayerModal(true);
-            }
-          }}
-          onOpenAuth={() => setShowAuthModal(true)}
-          onSignOut={handleSignOut}
-          onReset={handleReset}
-        />
-
-        <MarketNewsTicker />
-
-        <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-4 pb-20 sm:px-6 lg:pb-6">
-          {activeView === 'leaderboard' ? (
-            <LeaderboardView />
-          ) : activeView === 'history' && authUser ? (
-            <RunHistoryView userId={authUser.id} />
-          ) : (
-            <>
-              {riskWarnings.length > 0 && game.phase !== 'gameover' && (
-                <div
-                  role="status"
-                  className="flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200"
+        {screenMode === 'hub' ? (
+          <>
+            <MarketNewsTicker />
+            {activeView === 'leaderboard' ? (
+              <main className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6">
+                <button
+                  type="button"
+                  onClick={() => setActiveView('dashboard')}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-slate-800"
                 >
-                  <AlertTriangle
-                    className="mt-0.5 h-4 w-4 shrink-0 text-rose-400"
-                    aria-hidden="true"
-                  />
-                  <div>
-                    <span className="font-semibold text-rose-100">
-                      Cảnh báo rủi ro vận hành:{' '}
-                    </span>
-                    <span>{riskWarnings.join(' · ')}.</span>{' '}
-                    <span className="text-rose-300">
-                      Ưu tiên tối ưu chi phí, gọi vốn hoặc chăm sóc đội ngũ ngay trong quý này.
-                    </span>
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Quay lại Sảnh chính</span>
+                </button>
+                <LeaderboardView />
+              </main>
+            ) : activeView === 'history' && authUser ? (
+              <main className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6">
+                <button
+                  type="button"
+                  onClick={() => setActiveView('dashboard')}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-slate-800"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Quay lại Sảnh chính</span>
+                </button>
+                <RunHistoryView userId={authUser.id} />
+              </main>
+            ) : (
+              <StartHubScreen
+                authUser={authUser}
+                savedRun={savedRun}
+                loadingSavedRun={loadingSavedRun}
+                onResumeSavedRun={handleResumeSavedRun}
+                onDiscardSavedRun={handleDiscardSavedRun}
+                onStartNewGame={() => setShowSetupModal(true)}
+                onOpenMultiplayer={() => setShowMultiplayerModal(true)}
+                onOpenLeaderboard={() => setActiveView('leaderboard')}
+                onOpenHistory={() => setActiveView('history')}
+                onSignOut={handleSignOut}
+              />
+            )}
+          </>
+        ) : (
+          <>
+            <HeaderBar
+              quarter={game.quarter}
+              maxQuarters={game.maxQuarters}
+              gameMode={game.gameMode}
+              macroCycle={game.macroCycle}
+              ipoTicker={game.ipoTicker}
+              canIpo={canIpo}
+              cash={game.cash}
+              revenue={game.revenue}
+              burnRate={game.lastQuarterBurn}
+              valuation={game.valuation}
+              equity={game.equity}
+              companyName={runProfile?.companyName ?? 'NovaFlow AI'}
+              industryName={industryName}
+              activeView={activeView}
+              authUser={authUser}
+              activeRoomCode={mpRoom?.room_code ?? null}
+              onChangeView={setActiveView}
+              onOpenIpo={() => setShowIpoModal(true)}
+              onOpenMultiplayer={() => {
+                if (mpRoom && mpRoom.status !== 'lobby') {
+                  setActiveView('dashboard');
+                  setMobileSection('market');
+                } else {
+                  setShowMultiplayerModal(true);
+                }
+              }}
+              onOpenAuth={() => setShowAuthModal(true)}
+              onSaveAndExitToHub={handleSaveAndExitToHub}
+              onSignOut={handleSignOut}
+              onReset={handleReset}
+            />
+
+            <MarketNewsTicker />
+
+            <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-4 pb-20 sm:px-6 lg:pb-6">
+              {activeView === 'leaderboard' ? (
+                <LeaderboardView />
+              ) : activeView === 'history' && authUser ? (
+                <RunHistoryView userId={authUser.id} />
+              ) : (
+                <>
+                  {riskWarnings.length > 0 && game.phase !== 'gameover' && (
+                    <div
+                      role="status"
+                      className="flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200"
+                    >
+                      <AlertTriangle
+                        className="mt-0.5 h-4 w-4 shrink-0 text-rose-400"
+                        aria-hidden="true"
+                      />
+                      <div>
+                        <span className="font-semibold text-rose-100">
+                          Cảnh báo rủi ro vận hành:{' '}
+                        </span>
+                        <span>{riskWarnings.join(' · ')}.</span>{' '}
+                        <span className="text-rose-300">
+                          Ưu tiên tối ưu chi phí, gọi vốn hoặc chăm sóc đội ngũ ngay trong quý này.
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
+                    <div
+                      className={`lg:col-span-3 ${
+                        mobileSection === 'overview' ? 'block' : 'hidden lg:block'
+                      }`}
+                    >
+                      <KpiGrid
+                        cash={game.cash}
+                        revenue={game.revenue}
+                        burnRate={game.lastQuarterBurn}
+                        valuation={game.valuation}
+                        productScore={game.productScore}
+                        users={game.users}
+                        morale={game.morale}
+                        delta={game.lastQuarterDelta}
+                        history={game.history}
+                      />
+                    </div>
+
+                    <div className="space-y-4 lg:col-span-6">
+                      <div
+                        className={
+                          mobileSection === 'overview' ? 'block' : 'hidden lg:block'
+                        }
+                      >
+                        <FinancialChart history={game.history} />
+                      </div>
+
+                      <div
+                        className={
+                          mobileSection === 'actions' ? 'block' : 'hidden lg:block'
+                        }
+                      >
+                        <ActionDeck
+                          quarter={game.quarter}
+                          industry={game.industry}
+                          fundingRound={game.fundingRound}
+                          baseBurnRate={game.baseBurnRate}
+                          actions={availableActions}
+                          selectedActions={selectedActions}
+                          disabled={game.phase !== 'planning' || showSetupModal}
+                          keyboardEnabled={!hasBlockingModal && activeView === 'dashboard'}
+                          onToggleAction={handleToggleAction}
+                          onSubmitQuarter={handleSubmitQuarter}
+                        />
+                      </div>
+                    </div>
+
+                    <div
+                      className={`lg:col-span-3 ${
+                        mobileSection === 'market' ? 'block' : 'hidden lg:block'
+                      }`}
+                    >
+                      <RightInspectorPanel
+                        competitors={game.competitors}
+                        playerCash={game.cash}
+                        playerRevenue={game.revenue}
+                        disabled={game.phase !== 'planning' || showSetupModal}
+                        onAcquire={handleAcquireCompetitor}
+                        history={game.history}
+                        room={mpRoom}
+                        players={mpPlayers}
+                        localPlayerId={localPlayerId}
+                        onOpenMultiplayer={() => setShowMultiplayerModal(true)}
+                        onLeaveRoom={handleLeaveRoom}
+                      />
+                    </div>
                   </div>
-                </div>
+                </>
               )}
+            </main>
 
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
-                <div
-                  className={`lg:col-span-3 ${
-                    mobileSection === 'overview' ? 'block' : 'hidden lg:block'
-                  }`}
-                >
-                  <KpiGrid
-                    cash={game.cash}
-                    revenue={game.revenue}
-                    burnRate={game.lastQuarterBurn}
-                    valuation={game.valuation}
-                    productScore={game.productScore}
-                    users={game.users}
-                    morale={game.morale}
-                    delta={game.lastQuarterDelta}
-                    history={game.history}
-                  />
-                </div>
-
-                <div className="space-y-4 lg:col-span-6">
-                  <div
-                    className={
-                      mobileSection === 'overview' ? 'block' : 'hidden lg:block'
-                    }
-                  >
-                    <FinancialChart history={game.history} />
-                  </div>
-
-                  <div
-                    className={
-                      mobileSection === 'actions' ? 'block' : 'hidden lg:block'
-                    }
-                  >
-                    <ActionDeck
-                      quarter={game.quarter}
-                      industry={game.industry}
-                      fundingRound={game.fundingRound}
-                      baseBurnRate={game.baseBurnRate}
-                      actions={availableActions}
-                      selectedActions={selectedActions}
-                      disabled={game.phase !== 'planning' || showSetupModal}
-                      keyboardEnabled={!hasBlockingModal && activeView === 'dashboard'}
-                      onToggleAction={handleToggleAction}
-                      onSubmitQuarter={handleSubmitQuarter}
-                    />
-                  </div>
-                </div>
-
-                <div
-                  className={`lg:col-span-3 ${
-                    mobileSection === 'market' ? 'block' : 'hidden lg:block'
-                  }`}
-                >
-                  <RightInspectorPanel
-                    competitors={game.competitors}
-                    playerCash={game.cash}
-                    playerRevenue={game.revenue}
-                    disabled={game.phase !== 'planning' || showSetupModal}
-                    onAcquire={handleAcquireCompetitor}
-                    history={game.history}
-                    room={mpRoom}
-                    players={mpPlayers}
-                    localPlayerId={localPlayerId}
-                    onOpenMultiplayer={() => setShowMultiplayerModal(true)}
-                    onLeaveRoom={handleLeaveRoom}
-                  />
-                </div>
-              </div>
-            </>
-          )}
-        </main>
-
-        {activeView === 'dashboard' && (
-          <MobileBottomNav
-            activeSection={mobileSection}
-            selectedActionsCount={selectedActions.length}
-            hasLiveRoom={Boolean(mpRoom && mpRoom.status !== 'lobby')}
-            onChangeSection={setMobileSection}
-          />
+            {activeView === 'dashboard' && (
+              <MobileBottomNav
+                activeSection={mobileSection}
+                selectedActionsCount={selectedActions.length}
+                hasLiveRoom={Boolean(mpRoom && mpRoom.status !== 'lobby')}
+                onChangeSection={setMobileSection}
+              />
+            )}
+          </>
         )}
       </div>
 
@@ -523,6 +638,7 @@ export default function App() {
           onOpenAuth={() => setShowAuthModal(true)}
           onOpenMultiplayer={() => setShowMultiplayerModal(true)}
           onSignOut={handleSignOut}
+          onClose={() => setShowSetupModal(false)}
           onStart={startFreshGame}
         />
       )}

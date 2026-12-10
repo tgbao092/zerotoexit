@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Check, LogIn, LogOut, Rocket, User, Users } from 'lucide-react';
+import { Check, LogIn, LogOut, Rocket, User, Users, X } from 'lucide-react';
 import { INDUSTRY_LIST } from '../engine/constants';
 import { formatCurrency } from '../engine/simulation';
 import type { GameMode, IndustryId } from '../engine/types';
@@ -13,6 +13,7 @@ interface RunSetupModalProps {
   onOpenAuth: () => void;
   onOpenMultiplayer: () => void;
   onSignOut: () => void;
+  onClose?: () => void;
   onStart: (profile: RunProfile) => void;
 }
 
@@ -23,6 +24,7 @@ export function RunSetupModal({
   onOpenAuth,
   onOpenMultiplayer,
   onSignOut,
+  onClose,
   onStart,
 }: RunSetupModalProps) {
   const [founderName, setFounderName] = useState(
@@ -54,7 +56,13 @@ export function RunSetupModal({
   useEffect(() => {
     founderInputRef.current?.focus();
     founderInputRef.current?.select();
-  }, []);
+    if (!onClose) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isInert) onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isInert, onClose]);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -134,21 +142,33 @@ export function RunSetupModal({
           )}
         </div>
 
-        <div className="mt-4 flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
-            <Rocket className="h-5 w-5" aria-hidden="true" />
+        <div className="mt-4 flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
+              <Rocket className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div>
+              <h2
+                id="run-setup-title"
+                className="text-lg font-semibold text-zinc-50"
+              >
+                Khởi tạo Startup mới
+              </h2>
+              <p className="text-xs text-slate-400">
+                Chọn ngành nghề chiến lược, nhập thông tin để ghi nhận bảng xếp hạng &amp; nhật ký 16 quý.
+              </p>
+            </div>
           </div>
-          <div>
-            <h2
-              id="run-setup-title"
-              className="text-lg font-semibold text-zinc-50"
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Đóng hộp thoại khởi tạo"
+              className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-800 hover:text-zinc-100"
             >
-              Khởi tạo Startup mới
-            </h2>
-            <p className="text-xs text-slate-400">
-              Chọn ngành nghề chiến lược, nhập thông tin để ghi nhận bảng xếp hạng &amp; nhật ký 16 quý.
-            </p>
-          </div>
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
 
         <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
