@@ -1,0 +1,195 @@
+import { useEffect, useState } from 'react';
+import { BellRing, Shield, TrendingUp, X } from 'lucide-react';
+import { formatCurrency, generateStockTicker } from '../engine/simulation';
+import type { IpoStrategy } from '../engine/types';
+
+interface IpoModalProps {
+  companyName: string;
+  valuation: number;
+  productScore: number;
+  equity: number;
+  isMultiplayer?: boolean;
+  onExecuteIpo: (strategy: IpoStrategy, continueEndless: boolean) => void;
+  onClose: () => void;
+}
+
+export function IpoModal({
+  companyName,
+  valuation,
+  productScore,
+  equity,
+  isMultiplayer = false,
+  onExecuteIpo,
+  onClose,
+}: IpoModalProps) {
+  const [strategy, setStrategy] = useState<IpoStrategy>('conservative');
+  const [continueEndless, setContinueEndless] = useState(false);
+
+  const ticker = generateStockTicker(companyName);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-slate-950/85 p-4 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ipo-modal-title"
+    >
+      <div className="my-auto w-full max-w-lg rounded-xl border border-emerald-500/40 bg-slate-900 p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/15 text-emerald-400">
+              <BellRing className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2
+                  id="ipo-modal-title"
+                  className="text-base font-semibold text-zinc-50"
+                >
+                  Đăng ký Niêm yết (Active IPO)
+                </h2>
+                <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 font-mono text-xs font-bold text-emerald-300">
+                  {ticker}
+                </span>
+              </div>
+              <p className="text-xs text-slate-400">
+                Định giá hiện tại: {formatCurrency(valuation)} · Cổ phần: {equity}%
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng hộp thoại IPO"
+            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-800 hover:text-zinc-100"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="mt-5 space-y-2.5">
+          <div className="text-xs font-medium text-slate-300">
+            1. Chọn chiến lược Roadshow niêm yết
+          </div>
+
+          <button
+            type="button"
+            aria-pressed={strategy === 'conservative'}
+            onClick={() => setStrategy('conservative')}
+            className={`w-full rounded-lg border p-3.5 text-left transition-colors ${
+              strategy === 'conservative'
+                ? 'border-emerald-500 bg-emerald-500/10'
+                : 'border-slate-800 bg-slate-950 hover:border-slate-600'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-zinc-100">
+                <Shield className="h-4 w-4 text-sky-400" />
+                Định giá thận trọng (Conservative)
+              </span>
+              <span className="font-mono text-xs text-emerald-300">
+                +{formatCurrency(Math.round(valuation * 0.15))}
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-slate-400">
+              Pha loãng 10% cổ phần, cộng +0.8x bội số định giá an toàn.
+            </p>
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={strategy === 'ambitious'}
+            onClick={() => setStrategy('ambitious')}
+            className={`w-full rounded-lg border p-3.5 text-left transition-colors ${
+              strategy === 'ambitious'
+                ? 'border-emerald-500 bg-emerald-500/10'
+                : 'border-slate-800 bg-slate-950 hover:border-slate-600'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-zinc-100">
+                <TrendingUp className="h-4 w-4 text-amber-400" />
+                Định giá tham vọng (Ambitious)
+              </span>
+              <span className="font-mono text-xs text-emerald-300">
+                +{formatCurrency(Math.round(valuation * 0.28))}
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-slate-400">
+              Pha loãng 14% cổ phần. Nếu SP &gt;= 80 (hiện tại: {productScore}) sẽ tăng +1.8x định giá; dưới 80 bị điều chỉnh -0.4x!
+            </p>
+          </button>
+        </div>
+
+        <div className="mt-4 space-y-2">
+          <div className="text-xs font-medium text-slate-300">
+            2. Quyết định sau khi rung chuông IPO
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              aria-pressed={!continueEndless}
+              onClick={() => setContinueEndless(false)}
+              className={`rounded-lg border p-3 text-left text-xs transition-colors ${
+                !continueEndless
+                  ? 'border-emerald-500 bg-emerald-500/10 text-zinc-100'
+                  : 'border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-600'
+              }`}
+            >
+              <div className="font-semibold">Chốt lời kết thúc ván</div>
+              <div className="mt-0.5 text-[11px] opacity-80">
+                Ghi nhận thành tích IPO lên Bảng xếp hạng ngay.
+              </div>
+            </button>
+            <button
+              type="button"
+              disabled={isMultiplayer}
+              aria-pressed={continueEndless && !isMultiplayer}
+              onClick={() => {
+                if (!isMultiplayer) setContinueEndless(true);
+              }}
+              className={`rounded-lg border p-3 text-left text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                continueEndless && !isMultiplayer
+                  ? 'border-cyan-500 bg-cyan-500/10 text-zinc-100'
+                  : 'border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-600'
+              }`}
+            >
+              <div className="font-semibold">Tiếp tục hậu IPO</div>
+              <div className="mt-0.5 text-[11px] opacity-80">
+                {isMultiplayer
+                  ? 'Không khả dụng khi đang đua trong phòng Multiplayer.'
+                  : 'Chuyển sang chế độ Vô tận (Endless) để bành trướng!'}
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-5 flex gap-2.5">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2.5 text-xs font-medium text-zinc-200 hover:bg-slate-700"
+          >
+            Hủy
+          </button>
+          <button
+            type="button"
+            onClick={() => onExecuteIpo(strategy, continueEndless)}
+            className="flex-1 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-emerald-400"
+          >
+            Rung chuông Niêm yết ({ticker})
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

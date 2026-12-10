@@ -6,6 +6,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { formatCurrency } from '../engine/simulation';
+import type { GameMode } from '../engine/types';
 import {
   fetchLeaderboard,
   type EndingStatus,
@@ -40,6 +41,7 @@ const STATUS_META: Record<
 
 export function LeaderboardView() {
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
+  const [modeFilter, setModeFilter] = useState<'all' | GameMode>('all');
   const [status, setStatus] = useState<
     'loading' | 'ready' | 'not_configured' | 'error'
   >('loading');
@@ -50,7 +52,10 @@ export function LeaderboardView() {
     const requestId = ++requestIdRef.current;
     setStatus('loading');
     setErrorMessage(null);
-    const result = await fetchLeaderboard(20);
+    const result = await fetchLeaderboard(
+      20,
+      modeFilter === 'all' ? undefined : modeFilter,
+    );
     if (requestId !== requestIdRef.current) return;
 
     if (result.ok) {
@@ -62,7 +67,7 @@ export function LeaderboardView() {
       setErrorMessage(result.message ?? 'Không thể tải dữ liệu.');
       setStatus('error');
     }
-  }, []);
+  }, [modeFilter]);
 
   useEffect(() => {
     void loadData();
@@ -88,18 +93,48 @@ export function LeaderboardView() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void loadData()}
-          disabled={status === 'loading'}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-slate-700 disabled:opacity-50"
-        >
-          <RefreshCw
-            className={`h-3.5 w-3.5 ${status === 'loading' ? 'animate-spin' : ''}`}
-            aria-hidden="true"
-          />
-          <span>Làm mới</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5 text-xs"
+            role="group"
+            aria-label="Lọc theo chế độ chơi"
+          >
+            {(
+              [
+                { id: 'all', label: 'Tất cả' },
+                { id: 'standard', label: 'Chuẩn 16Q' },
+                { id: 'endless', label: 'Vô tận' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={modeFilter === opt.id}
+                onClick={() => setModeFilter(opt.id)}
+                className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                  modeFilter === opt.id
+                    ? 'bg-slate-800 text-zinc-100'
+                    : 'text-slate-400 hover:text-zinc-200'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void loadData()}
+            disabled={status === 'loading'}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-slate-700 disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${status === 'loading' ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            <span>Làm mới</span>
+          </button>
+        </div>
       </div>
 
       {status === 'loading' && (
@@ -222,8 +257,10 @@ export function LeaderboardView() {
                         {meta.label}
                       </span>
                     </td>
-                    <td className="tabular-nums py-3 pr-3 text-right text-zinc-300">
-                      {entry.quarters_survived}/16
+                    <td className="font-mono tabular-nums py-3 pr-3 text-right text-zinc-300">
+                      {entry.game_mode === 'endless'
+                        ? `${entry.quarters_survived}Q (Endless)`
+                        : `${entry.quarters_survived}/16`}
                     </td>
                     <td className="tabular-nums py-3 pr-3 text-right text-zinc-300">
                       {Number(entry.founder_equity_pct)}%

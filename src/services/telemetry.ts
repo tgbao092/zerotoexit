@@ -2,6 +2,7 @@ import { INDUSTRIES } from '../engine/constants';
 import type {
   ActionId,
   EndgameReport,
+  GameMode,
   GameState,
   IndustryId,
   QuarterSnapshot,
@@ -14,6 +15,7 @@ export interface RunProfile {
   founderName: string;
   companyName: string;
   industry: IndustryId;
+  gameMode?: GameMode;
 }
 
 export interface StartupRunInsert {
@@ -21,6 +23,7 @@ export interface StartupRunInsert {
   founder_name: string;
   company_name: string;
   industry: string;
+  game_mode: GameMode;
   quarters_survived: number;
   ending_status: EndingStatus;
   final_valuation: number;
@@ -51,6 +54,7 @@ export interface LeaderboardEntry {
   founder_name: string;
   company_name: string;
   industry: string;
+  game_mode?: GameMode;
   quarters_survived: number;
   ending_status: EndingStatus;
   final_valuation: number;
@@ -131,7 +135,8 @@ export function buildRunPayload(
     founder_name: sanitizeText(profile.founderName, 80, 'Founder'),
     company_name: sanitizeText(profile.companyName, 80, 'Zero-to-Exit Startup'),
     industry: sanitizeText(industryName, 50, 'SaaS / AI'),
-    quarters_survived: Math.max(1, Math.min(16, game.endgame.quartersSurvived)),
+    game_mode: game.gameMode ?? profile.gameMode ?? 'standard',
+    quarters_survived: Math.max(1, Math.min(1000, game.endgame.quartersSurvived)),
     ending_status: mapEndingStatus(game.endgame),
     final_valuation: Math.max(
       0,
@@ -235,6 +240,7 @@ export async function saveCompletedRun(
 
 export async function fetchLeaderboard(
   limit = 20,
+  gameMode?: GameMode,
 ): Promise<FetchLeaderboardResult> {
   if (!isSupabaseConfigured || !supabase) {
     return { ok: false, reason: 'not_configured', data: [] };
@@ -245,11 +251,17 @@ export async function fetchLeaderboard(
     : 20;
 
   try {
-    const { data, error } = await supabase
+    let query = supabase
       .from('startup_runs')
       .select(
-        'id, user_id, founder_name, company_name, industry, quarters_survived, ending_status, final_valuation, founder_equity_pct, created_at',
-      )
+        'id, user_id, founder_name, company_name, industry, game_mode, quarters_survived, ending_status, final_valuation, founder_equity_pct, created_at',
+      );
+
+    if (gameMode) {
+      query = query.eq('game_mode', gameMode);
+    }
+
+    const { data, error } = await query
       .order('final_valuation', { ascending: false })
       .order('created_at', { ascending: false })
       .limit(safeLimit);
@@ -290,7 +302,7 @@ export async function fetchUserRuns(
     const { data, error } = await supabase
       .from('startup_runs')
       .select(
-        'id, user_id, founder_name, company_name, industry, quarters_survived, ending_status, final_valuation, founder_equity_pct, created_at',
+        'id, user_id, founder_name, company_name, industry, game_mode, quarters_survived, ending_status, final_valuation, founder_equity_pct, created_at',
       )
       .eq('user_id', userId)
       .order('created_at', { ascending: false })

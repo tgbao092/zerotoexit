@@ -336,15 +336,113 @@ export const MARKET_EVENTS: MarketEvent[] = [
       },
     ],
   },
+  {
+    id: 'ai_viral_spike',
+    title: 'Cơn sốt AI / Viral đột biến',
+    category: 'Thị trường',
+    description:
+      'Làn sóng người dùng đổ xô tìm kiếm giải pháp AI tăng gấp nhiều lần chỉ trong một đêm.',
+    choices: [
+      {
+        id: 'ride_viral_wave',
+        label: 'Mở cửa đón toàn bộ lưu lượng đổ về',
+        description:
+          'Nếu Chất lượng SP >= 60 sẽ bứt phá người dùng; dưới 60 hệ thống có nguy cơ sập!',
+        impactHint: 'SP >= 60: +40% Users, +15% DT | SP < 60: Sập hệ thống (-18% Users, -8 Tinh thần)',
+        effect: {
+          usersMultiplier: 1.4,
+          revenueMultiplier: 1.15,
+          crashIfLowProduct: {
+            threshold: 60,
+            usersMultiplier: 0.82,
+            moraleDelta: -8,
+            productDelta: -4,
+          },
+        },
+      },
+      {
+        id: 'waitlist_throttle',
+        label: 'Giới hạn lượt vào qua Waitlist an toàn',
+        description: 'Giữ hệ thống ổn định và thu thập danh sách khách hàng tiềm năng.',
+        impactHint: '+12% Người dùng, +2 Chất lượng SP',
+        effect: { usersMultiplier: 1.12, productDelta: 2 },
+      },
+    ],
+  },
+  {
+    id: 'burn_rate_audit',
+    title: 'Thanh tra & Kiểm toán đột xuất',
+    category: 'Nội bộ',
+    description:
+      'Hội đồng cố vấn yêu cầu giải trình chi phí đốt tiền cao bất thường và siết quy trình chi tiêu.',
+    choices: [
+      {
+        id: 'accept_restructure',
+        label: 'Chấp nhận tái cấu trúc chi phí ngay',
+        description: 'Hạ mạnh chi phí nền và tăng tính minh bạch tài chính.',
+        impactHint: '-$10K Burn nền, -5 Tinh thần, +$12K Phí kiểm toán',
+        effect: { baseBurnDelta: -10_000, burnDelta: 12_000, moraleDelta: -5 },
+      },
+      {
+        id: 'defend_growth_spend',
+        label: 'Bảo vệ ngân sách tăng trưởng hiện tại',
+        description: 'Giữ nguyên đội ngũ và tốc độ chi tiêu nhưng chịu áp lực từ cổ đông.',
+        impactHint: '+$18K Chi phí quý, -3 Tinh thần',
+        effect: { burnDelta: 18_000, moraleDelta: -3 },
+      },
+    ],
+  },
+  {
+    id: 'midgame_acquisition_offer',
+    title: 'Đề nghị mua lại công ty (Acquisition Offer)',
+    category: 'Khách hàng',
+    description:
+      'Một tập đoàn công nghệ khu vực gửi thư đề nghị mua lại toàn bộ startup của bạn ngay trong quý này.',
+    choices: [
+      {
+        id: 'accept_early_exit',
+        label: 'Chấp nhận bán công ty & Chốt lời ngay',
+        description:
+          'Kết thúc hành trình ngay với trạng thái M&A (Acquired) và ghi nhận định giá hiện tại.',
+        impactHint: 'Kết thúc ván ngay · Trạng thái M&A (Acquired)',
+        effect: { immediateExitTier: 'acquisition', valuationMultiplierDelta: 0.5 },
+      },
+      {
+        id: 'decline_keep_building',
+        label: 'Từ chối bán — Tiếp tục hành trình kỳ lân',
+        description: 'Đội ngũ phấn khích vì được định giá cao và tiếp tục chinh phục IPO.',
+        impactHint: '+6 Tinh thần, +0.3x Bội số định giá',
+        effect: { moraleDelta: 6, valuationMultiplierDelta: 0.3 },
+      },
+    ],
+  },
 ];
+
+export interface EventPickContext {
+  quarter?: number;
+  lastQuarterBurn?: number;
+  valuation?: number;
+}
 
 export function pickMarketEvent(
   seenEventIds: string[],
   preferredCategories: EventCategory[] = [],
   rng: () => number = Math.random,
+  context: EventPickContext = {},
 ): { event: MarketEvent; nextSeenIds: string[] } {
-  const unseen = MARKET_EVENTS.filter((e) => !seenEventIds.includes(e.id));
-  const basePool = unseen.length > 0 ? unseen : MARKET_EVENTS;
+  const isEligible = (e: MarketEvent) => {
+    if (e.id === 'midgame_acquisition_offer') {
+      return (context.quarter ?? 1) >= 6 && (context.valuation ?? 0) >= 2_500_000;
+    }
+    if (e.id === 'burn_rate_audit') {
+      return (context.lastQuarterBurn ?? 0) >= 85_000;
+    }
+    return true;
+  };
+
+  const eligibleAll = MARKET_EVENTS.filter(isEligible);
+  const unseen = eligibleAll.filter((e) => !seenEventIds.includes(e.id));
+  const basePool = unseen.length > 0 ? unseen : eligibleAll;
 
   const preferredPool =
     preferredCategories.length > 0

@@ -5,16 +5,24 @@
 alter table public.startup_runs
   add column if not exists user_id uuid references auth.users (id) on delete set null;
 
+alter table public.startup_runs
+  add column if not exists game_mode text not null default 'standard';
+
 alter table public.quarterly_logs
   add column if not exists user_id uuid references auth.users (id) on delete set null;
 
 create index if not exists idx_startup_runs_user_id
   on public.startup_runs (user_id, created_at desc);
 
+create index if not exists idx_startup_runs_mode_leaderboard
+  on public.startup_runs (game_mode, final_valuation desc, created_at desc);
+
 create index if not exists idx_quarterly_logs_user_id
   on public.quarterly_logs (user_id, run_id, quarter_number);
 
 do $$
+declare
+  c record;
 begin
   if not exists (
     select 1 from pg_constraint where conname = 'chk_quarterly_logs_decisions_object'
@@ -23,6 +31,44 @@ begin
       add constraint chk_quarterly_logs_decisions_object
       check (jsonb_typeof(decisions_made) = 'object');
   end if;
+
+  for c in
+    select conname
+    from pg_constraint
+    where conrelid = 'public.startup_runs'::regclass
+      and contype = 'c'
+      and pg_get_constraintdef(oid) ilike '%quarters_survived%'
+  loop
+    execute format('alter table public.startup_runs drop constraint %I', c.conname);
+  end loop;
+
+  alter table public.startup_runs
+    add constraint chk_startup_runs_quarters_survived
+    check (quarters_survived between 1 and 1000);
+
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.startup_runs'::regclass
+      and conname = 'chk_startup_runs_game_mode'
+  ) then
+    alter table public.startup_runs
+      add constraint chk_startup_runs_game_mode
+      check (game_mode in ('standard', 'endless'));
+  end if;
+
+  for c in
+    select conname
+    from pg_constraint
+    where conrelid = 'public.quarterly_logs'::regclass
+      and contype = 'c'
+      and pg_get_constraintdef(oid) ilike '%quarter_number%'
+  loop
+    execute format('alter table public.quarterly_logs drop constraint %I', c.conname);
+  end loop;
+
+  alter table public.quarterly_logs
+    add constraint chk_quarterly_logs_quarter_number
+    check (quarter_number between 1 and 1000);
 end $$;
 
 -- 2. Enable Row Level Security (RLS) on both tables
@@ -59,7 +105,8 @@ create policy "Allow anon insert startup_runs"
     and char_length(trim(founder_name)) between 1 and 80
     and char_length(trim(company_name)) between 1 and 80
     and char_length(trim(industry)) between 1 and 50
-    and quarters_survived between 1 and 16
+    and game_mode in ('standard', 'endless')
+    and quarters_survived between 1 and 1000
     and ending_status in ('bankrupt', 'burnout', 'sme', 'acquired', 'ipo')
     and final_valuation >= 0
     and final_valuation <= 1000000000000
@@ -77,7 +124,8 @@ create policy "Allow authenticated insert startup_runs"
     and char_length(trim(founder_name)) between 1 and 80
     and char_length(trim(company_name)) between 1 and 80
     and char_length(trim(industry)) between 1 and 50
-    and quarters_survived between 1 and 16
+    and game_mode in ('standard', 'endless')
+    and quarters_survived between 1 and 1000
     and ending_status in ('bankrupt', 'burnout', 'sme', 'acquired', 'ipo')
     and final_valuation >= 0
     and final_valuation <= 1000000000000
@@ -106,7 +154,7 @@ create policy "Allow anon insert quarterly_logs"
         and r.user_id is not distinct from quarterly_logs.user_id
     )
     and char_length(trim(founder_name)) between 1 and 80
-    and quarter_number between 1 and 16
+    and quarter_number between 1 and 1000
     and revenue >= 0
     and burn_rate >= 0
     and product_score between 0 and 100
@@ -128,7 +176,7 @@ create policy "Allow authenticated insert quarterly_logs"
         and r.user_id is not distinct from quarterly_logs.user_id
     )
     and char_length(trim(founder_name)) between 1 and 80
-    and quarter_number between 1 and 16
+    and quarter_number between 1 and 1000
     and revenue >= 0
     and burn_rate >= 0
     and product_score between 0 and 100

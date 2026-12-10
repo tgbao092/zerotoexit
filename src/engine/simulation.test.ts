@@ -3,10 +3,15 @@ import { getAvailableActions } from './actions';
 import { INDUSTRIES, INDUSTRY_LIST } from './constants';
 import { MARKET_EVENTS, pickMarketEvent } from './events';
 import {
+  acquireCompetitor,
   calculateRunwayMonths,
   computeCompanyValuation,
   computeQuarterlyRevenue,
   createInitialState,
+  executeActiveIpo,
+  getAcquisitionCost,
+  getMacroCycleForQuarter,
+  isEligibleForIpo,
   resolveQuarterEvent,
   submitQuarterActions,
 } from './simulation';
@@ -228,9 +233,11 @@ describe('Zero-to-Exit economic engine (Phase 1 upgrade)', () => {
           : ['product_sprint', 'growth_campaign'];
 
       const duringEvent = submitQuarterActions(state, pair, () => (q % 10) / 10);
+      const choiceIdx =
+        duringEvent.activeEvent?.id === 'midgame_acquisition_offer' ? 1 : 0;
       state = resolveQuarterEvent(
         duringEvent,
-        duringEvent.activeEvent!.choices[0].id,
+        duringEvent.activeEvent!.choices[choiceIdx].id,
       );
 
       if (state.phase === 'gameover' && q < 16) {
@@ -246,5 +253,113 @@ describe('Zero-to-Exit economic engine (Phase 1 upgrade)', () => {
       Math.round(state.endgame!.valuation * (state.equity / 100)),
     );
     expect(['ipo', 'acquisition', 'sme']).toContain(state.endgame?.exitTier);
+  });
+
+  it('continues past Q16 in Endless Mode and rotates macro cycles every 8 quarters', () => {
+    expect(getMacroCycleForQuarter(1, 'standard')).toBe('normal');
+    expect(getMacroCycleForQuarter(1, 'endless')).toBe('boom');
+    expect(getMacroCycleForQuarter(9, 'endless')).toBe('normal');
+    expect(getMacroCycleForQuarter(17, 'endless')).toBe('recession');
+    expect(getMacroCycleForQuarter(25, 'endless')).toBe('boom');
+
+    let state = createInitialState('saas_ai', 'endless');
+    for (let q = 1; q <= 18; q++) {
+      const pair: ['product_sprint' | 'team_culture', 'growth_campaign' | 'b2b_sales'] =
+        q % 3 === 0
+          ? ['team_culture', 'b2b_sales']
+          : ['product_sprint', 'growth_campaign'];
+      const staged = submitQuarterActions(state, pair, () => 0.1);
+      const choiceIdx =
+        staged.activeEvent?.id === 'midgame_acquisition_offer' ? 1 : 0;
+      state = resolveQuarterEvent(
+        staged,
+        staged.activeEvent!.choices[choiceIdx].id,
+      );
+      if (state.phase === 'gameover') break;
+    }
+
+    expect(state.phase).toBe('planning');
+    expect(state.quarter).toBe(19);
+    expect(state.macroCycle).toBe('recession');
+  });
+
+  it('supports AI competitors, competitive_strike, and M&A acquisition', () => {
+    const initial = createInitialState('saas_ai');
+    expect(initial.competitors).toHaveLength(3);
+
+    const richState = { ...initial, cash: 2_000_000 };
+    const target = richState.competitors[0];
+    const cost = getAcquisitionCost(target);
+    const afterMa = acquireCompetitor(richState, target.id);
+
+    expect(afterMa.cash).toBe(richState.cash - cost);
+    expect(afterMa.competitors[0].isAcquired).toBe(true);
+    expect(afterMa.revenue).toBeGreaterThan(richState.revenue);
+    expect(afterMa.valuation).toBeGreaterThan(richState.valuation);
+
+    const staged = submitQuarterActions(
+      afterMa,
+      ['competitive_strike', 'product_sprint'],
+      () => 0.2,
+    );
+    const afterQuarter = resolveQuarterEvent(
+      staged,
+      staged.activeEvent!.choices[0].id,
+    );
+    expect(afterQuarter.quarter).toBe(2);
+  });
+
+  it('supports Active IPO (endgame & post-IPO Endless), Viral Crash, and Midgame Acquisition Offer', () => {
+    const ipoReady = {
+      ...createInitialState('saas_ai'),
+      quarter: 8,
+      cash: 1_000_000,
+      revenue: 600_000,
+      productScore: 82,
+      valuation: 20_000_000,
+    };
+    expect(isEligibleForIpo(ipoReady)).toBe(true);
+
+    const endedIpo = executeActiveIpo(ipoReady, 'ambitious', false, 'NovaFlow AI');
+    expect(endedIpo.phase).toBe('gameover');
+    expect(endedIpo.endgame?.exitTier).toBe('ipo');
+    expect(endedIpo.ipoTicker).toBe('NOVA');
+
+    const endlessIpo = executeActiveIpo(ipoReady, 'conservative', true, 'NovaFlow AI');
+    expect(endlessIpo.phase).toBe('planning');
+    expect(endlessIpo.gameMode).toBe('endless');
+    expect(endlessIpo.hasIpoed).toBe(true);
+
+    // Viral spike crashes when productScore < 60
+    const viralEvent = MARKET_EVENTS.find((e) => e.id === 'ai_viral_spike')!;
+    const lowProdState = {
+      ...createInitialState('saas_ai'),
+      productScore: 30,
+      phase: 'event' as const,
+      activeEvent: viralEvent,
+      pendingActions: ['growth_campaign', 'team_culture'] as [
+        'growth_campaign',
+        'team_culture',
+      ],
+    };
+    const crashed = resolveQuarterEvent(lowProdState, 'ride_viral_wave');
+    expect(crashed.users).toBeLessThan(lowProdState.users + 80);
+
+    // Midgame Acquisition Offer ends immediately with acquired
+    const acqEvent = MARKET_EVENTS.find((e) => e.id === 'midgame_acquisition_offer')!;
+    const acqState = {
+      ...createInitialState('saas_ai'),
+      quarter: 7,
+      valuation: 4_000_000,
+      phase: 'event' as const,
+      activeEvent: acqEvent,
+      pendingActions: ['product_sprint', 'b2b_sales'] as [
+        'product_sprint',
+        'b2b_sales',
+      ],
+    };
+    const sold = resolveQuarterEvent(acqState, 'accept_early_exit');
+    expect(sold.phase).toBe('gameover');
+    expect(sold.endgame?.exitTier).toBe('acquisition');
   });
 });

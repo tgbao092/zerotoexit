@@ -114,6 +114,7 @@ describe('Supabase telemetry service (Phase 2 Auth & History)', () => {
       founder_name: 'Minh Nguyen',
       company_name: 'NovaFlow AI',
       industry: 'SaaS / AI',
+      game_mode: 'standard',
       quarters_survived: 16,
       ending_status: 'ipo',
       final_valuation: 24_500_000,
@@ -239,7 +240,8 @@ describe('Supabase telemetry service (Phase 2 Auth & History)', () => {
   it('fetchLeaderboard, fetchUserRuns, and fetchRunQuarterlyLogs handle responses cleanly', async () => {
     const rows = [{ id: '1', company_name: 'NovaFlow AI', final_valuation: 1_000_000 }];
     mockLimit.mockResolvedValueOnce({ data: rows, error: null });
-    expect(await fetchLeaderboard(10)).toEqual({ ok: true, data: rows });
+    expect(await fetchLeaderboard(10, 'endless')).toEqual({ ok: true, data: rows });
+    expect(mockEq).toHaveBeenCalledWith('game_mode', 'endless');
 
     mockLimit.mockResolvedValueOnce({ data: rows, error: null });
     expect(await fetchUserRuns('user-uuid-123', 15)).toEqual({

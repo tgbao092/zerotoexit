@@ -42,6 +42,14 @@ export const ACTION_DEFINITIONS: Record<ActionId, ActionDefinition> = {
     oneTimeCost: 20_000,
     tags: ['+12% ARPU', '+25 Khách B2B', '-3 Tinh thần'],
   },
+  competitive_strike: {
+    id: 'competitive_strike',
+    title: 'Chiến tranh giá / Săn nhân sự',
+    subtitle: 'Competitive Counter-Move',
+    description: 'Giảm giá chiến lược & săn nhân sự chủ chốt để kìm hãm đối thủ dẫn đầu.',
+    oneTimeCost: 22_000,
+    tags: ['Giảm 15% DT đối thủ đầu', '+8% Người dùng', '-5 Tinh thần'],
+  },
   fundraise: {
     id: 'fundraise',
     title: 'Gọi vốn đầu tư',
@@ -58,6 +66,7 @@ export const ACTION_ORDER: ActionId[] = [
   'ops_optimization',
   'team_culture',
   'b2b_sales',
+  'competitive_strike',
   'fundraise',
 ];
 
@@ -72,6 +81,21 @@ function formatShortUsd(amount: number): string {
 export function getAvailableActions(state: GameState): ActionAvailability[] {
   return ACTION_ORDER.map((id) => {
     const def = ACTION_DEFINITIONS[id];
+
+    if (id === 'competitive_strike') {
+      const hasActiveCompetitor = (state.competitors ?? []).some(
+        (c) => !c.isAcquired,
+      );
+      return {
+        definition: def,
+        available: hasActiveCompetitor,
+        reason: hasActiveCompetitor
+          ? undefined
+          : 'Bạn đã thâu tóm toàn bộ đối thủ trong ngành.',
+        dynamicCost: def.oneTimeCost,
+        dynamicTags: def.tags,
+      };
+    }
 
     if (id !== 'fundraise') {
       return {

@@ -1,13 +1,155 @@
 import type {
+  Competitor,
   FundingRoundConfig,
   GameState,
   IndustryConfig,
   IndustryId,
+  MacroCycle,
 } from './types';
 
 export const MAX_QUARTERS = 16;
+export const MAX_ENDLESS_QUARTERS = 1000;
 export const MIN_BASE_BURN_RATE = 20_000;
 export const MAX_VALUATION = 1_000_000_000_000;
+
+export const MACRO_CYCLE_CONFIG: Record<
+  MacroCycle,
+  {
+    label: string;
+    revenueMultiplier: number;
+    valuationBonus: number;
+    badgeClass: string;
+  }
+> = {
+  boom: {
+    label: 'Bùng nổ (Boom)',
+    revenueMultiplier: 1.12,
+    valuationBonus: 0.8,
+    badgeClass: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
+  },
+  normal: {
+    label: 'Ổn định (Normal)',
+    revenueMultiplier: 1.0,
+    valuationBonus: 0,
+    badgeClass: 'border-sky-500/30 bg-sky-500/10 text-sky-300',
+  },
+  recession: {
+    label: 'Suy thoái (Recession)',
+    revenueMultiplier: 0.88,
+    valuationBonus: -0.7,
+    badgeClass: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
+  },
+};
+
+export const INITIAL_COMPETITORS_BY_INDUSTRY: Record<
+  IndustryId,
+  Omit<Competitor, 'marketShare' | 'isAcquired'>[]
+> = {
+  saas_ai: [
+    {
+      id: 'comp_saas_1',
+      name: 'VortexCloud AI',
+      tagline: 'Tự động hóa quy trình B2B',
+      revenue: 24_000,
+      productScore: 34,
+      valuation: 650_000,
+    },
+    {
+      id: 'comp_saas_2',
+      name: 'PromptScale',
+      tagline: 'Copilot cho đội Sales',
+      revenue: 18_000,
+      productScore: 28,
+      valuation: 420_000,
+    },
+    {
+      id: 'comp_saas_3',
+      name: 'KiloOps',
+      tagline: 'Giám sát hạ tầng đám mây',
+      revenue: 15_000,
+      productScore: 24,
+      valuation: 350_000,
+    },
+  ],
+  fintech: [
+    {
+      id: 'comp_fin_1',
+      name: 'PayGrid VN',
+      tagline: 'Cổng thanh toán đa kênh',
+      revenue: 32_000,
+      productScore: 36,
+      valuation: 900_000,
+    },
+    {
+      id: 'comp_fin_2',
+      name: 'CreditFlow',
+      tagline: 'Chấm điểm tín dụng SME',
+      revenue: 25_000,
+      productScore: 31,
+      valuation: 680_000,
+    },
+    {
+      id: 'comp_fin_3',
+      name: 'VaultLedger',
+      tagline: 'Quản trị ngân quỹ doanh nghiệp',
+      revenue: 19_000,
+      productScore: 26,
+      valuation: 480_000,
+    },
+  ],
+  commerce: [
+    {
+      id: 'comp_com_1',
+      name: 'FlashCart',
+      tagline: 'Giao nhanh D2C 2 giờ',
+      revenue: 28_000,
+      productScore: 30,
+      valuation: 600_000,
+    },
+    {
+      id: 'comp_com_2',
+      name: 'SocialMart',
+      tagline: 'Thương mại qua livestream',
+      revenue: 22_000,
+      productScore: 27,
+      valuation: 460_000,
+    },
+    {
+      id: 'comp_com_3',
+      name: 'BoxDirect',
+      tagline: 'Chuỗi cung ứng hàng tiêu dùng',
+      revenue: 16_000,
+      productScore: 23,
+      valuation: 340_000,
+    },
+  ],
+  edtech_health: [
+    {
+      id: 'comp_ed_1',
+      name: 'MedMind Care',
+      tagline: 'Khám từ xa & hồ sơ số',
+      revenue: 21_000,
+      productScore: 33,
+      valuation: 580_000,
+    },
+    {
+      id: 'comp_ed_2',
+      name: 'SkillForge',
+      tagline: 'Đào tạo AI cho doanh nghiệp',
+      revenue: 17_500,
+      productScore: 29,
+      valuation: 430_000,
+    },
+    {
+      id: 'comp_ed_3',
+      name: 'VitaTrack',
+      tagline: 'Theo dõi sức khỏe định kỳ',
+      revenue: 14_000,
+      productScore: 25,
+      valuation: 320_000,
+    },
+  ],
+};
 
 export const INDUSTRIES: Record<IndustryId, IndustryConfig> = {
   saas_ai: {

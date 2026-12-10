@@ -2,13 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { ActionDeck } from './components/ActionDeck';
 import { AuthModal } from './components/AuthModal';
+import { CompetitorsPanel } from './components/CompetitorsPanel';
 import { EndgameModal, type SyncStatus } from './components/EndgameModal';
 import { EventModal } from './components/EventModal';
 import { FinancialChart } from './components/FinancialChart';
 import { HeaderBar, type ActiveView } from './components/HeaderBar';
+import { IpoModal } from './components/IpoModal';
 import { KpiGrid } from './components/KpiGrid';
 import { LeaderboardView } from './components/LeaderboardView';
 import { LiveRoomPanel } from './components/LiveRoomPanel';
+import { MarketNewsTicker } from './components/MarketNewsTicker';
 import { MultiplayerModal } from './components/MultiplayerModal';
 import { QuarterLog } from './components/QuarterLog';
 import { RunHistoryView } from './components/RunHistoryView';
@@ -16,14 +19,18 @@ import { RunSetupModal } from './components/RunSetupModal';
 import { getAvailableActions } from './engine/actions';
 import { INDUSTRIES } from './engine/constants';
 import {
+  acquireCompetitor,
   calculateRunwayMonths,
   createInitialState,
+  executeActiveIpo,
+  isEligibleForIpo,
   resolveQuarterEvent,
   submitQuarterActions,
 } from './engine/simulation';
 import type {
   ActionId,
   GameState,
+  IpoStrategy,
   MultiplayerPlayer,
   MultiplayerRoom,
 } from './engine/types';
@@ -48,6 +55,7 @@ export default function App() {
   const [showSetupModal, setShowSetupModal] = useState(true);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showMultiplayerModal, setShowMultiplayerModal] = useState(false);
+  const [showIpoModal, setShowIpoModal] = useState(false);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [activeView, setActiveView] = useState<ActiveView>('dashboard');
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
@@ -93,7 +101,8 @@ export default function App() {
     runSessionIdRef.current += 1;
     setRunProfile(profile);
     setShowSetupModal(false);
-    setGame(createInitialState(profile.industry));
+    setShowIpoModal(false);
+    setGame(createInitialState(profile.industry, profile.gameMode ?? 'standard'));
     setSelectedActions([]);
     setActiveView('dashboard');
     setSyncStatus('idle');
@@ -234,13 +243,53 @@ export default function App() {
     }
   };
 
+  const handleAcquireCompetitor = (competitorId: string) => {
+    if (game.phase !== 'planning') return;
+    const nextState = acquireCompetitor(game, competitorId);
+    setGame(nextState);
+    if (nextState.competitors.every((c) => c.isAcquired)) {
+      setSelectedActions((prev) =>
+        prev.filter((id) => id !== 'competitive_strike'),
+      );
+    }
+    if (mpRoom && mpRoom.status === 'playing') {
+      void syncPlayerProgress(mpRoom.id, localPlayerId, nextState);
+    }
+  };
+
+  const handleExecuteIpo = (strategy: IpoStrategy, continueEndless: boolean) => {
+    const companyName = runProfile?.companyName ?? 'NovaFlow AI';
+    const allowEndless =
+      continueEndless && !(mpRoom && mpRoom.status === 'playing');
+    const nextState = executeActiveIpo(
+      game,
+      strategy,
+      allowEndless,
+      companyName,
+    );
+    setGame(nextState);
+    setShowIpoModal(false);
+    if (allowEndless && runProfile) {
+      setRunProfile({ ...runProfile, gameMode: 'endless' });
+    }
+    if (mpRoom && mpRoom.status === 'playing') {
+      void syncPlayerProgress(mpRoom.id, localPlayerId, nextState);
+    }
+  };
+
   const handleReset = () => {
     if (mpRoom) {
       handleLeaveRoom();
     }
     runSessionIdRef.current += 1;
-    setGame(createInitialState(runProfile?.industry ?? 'saas_ai'));
+    setGame(
+      createInitialState(
+        runProfile?.industry ?? 'saas_ai',
+        runProfile?.gameMode ?? 'standard',
+      ),
+    );
     setSelectedActions([]);
+    setShowIpoModal(false);
     setSyncStatus('idle');
     setSyncError(null);
     decisionTimesRef.current = {};
@@ -281,8 +330,11 @@ export default function App() {
     showSetupModal ||
     showAuthModal ||
     showMultiplayerModal ||
+    showIpoModal ||
     isEventModalOpen ||
     isEndgameModalOpen;
+
+  const canIpo = isEligibleForIpo(game);
 
   const runwayMonths = calculateRunwayMonths(
     game.cash,
@@ -310,6 +362,10 @@ export default function App() {
         <HeaderBar
           quarter={game.quarter}
           maxQuarters={game.maxQuarters}
+          gameMode={game.gameMode}
+          macroCycle={game.macroCycle}
+          ipoTicker={game.ipoTicker}
+          canIpo={canIpo}
           cash={game.cash}
           revenue={game.revenue}
           burnRate={game.lastQuarterBurn}
@@ -321,6 +377,7 @@ export default function App() {
           authUser={authUser}
           activeRoomCode={mpRoom?.room_code ?? null}
           onChangeView={setActiveView}
+          onOpenIpo={() => setShowIpoModal(true)}
           onOpenMultiplayer={() => {
             if (mpRoom && mpRoom.status !== 'lobby') {
               setActiveView('dashboard');
@@ -332,6 +389,8 @@ export default function App() {
           onSignOut={handleSignOut}
           onReset={handleReset}
         />
+
+        <MarketNewsTicker />
 
         <main className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6">
           {activeView === 'leaderboard' ? (
@@ -397,6 +456,14 @@ export default function App() {
                 onToggleAction={handleToggleAction}
                 onSubmitQuarter={handleSubmitQuarter}
               />
+
+              <CompetitorsPanel
+                competitors={game.competitors}
+                playerCash={game.cash}
+                playerRevenue={game.revenue}
+                disabled={game.phase !== 'planning' || showSetupModal}
+                onAcquire={handleAcquireCompetitor}
+              />
             </>
           )}
         </main>
@@ -433,6 +500,18 @@ export default function App() {
           onRoomJoined={handleRoomJoined}
           onLeaveRoom={handleLeaveRoom}
           onClose={() => setShowMultiplayerModal(false)}
+        />
+      )}
+
+      {showIpoModal && canIpo && (
+        <IpoModal
+          companyName={runProfile?.companyName ?? 'NovaFlow AI'}
+          valuation={game.valuation}
+          productScore={game.productScore}
+          equity={game.equity}
+          isMultiplayer={Boolean(mpRoom && mpRoom.status === 'playing')}
+          onExecuteIpo={handleExecuteIpo}
+          onClose={() => setShowIpoModal(false)}
         />
       )}
 

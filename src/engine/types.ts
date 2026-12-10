@@ -1,12 +1,19 @@
 export type IndustryId = 'fintech' | 'saas_ai' | 'commerce' | 'edtech_health';
 
+export type GameMode = 'standard' | 'endless';
+
+export type MacroCycle = 'boom' | 'normal' | 'recession';
+
+export type IpoStrategy = 'conservative' | 'ambitious';
+
 export type ActionId =
   | 'product_sprint'
   | 'growth_campaign'
   | 'ops_optimization'
   | 'team_culture'
   | 'b2b_sales'
-  | 'fundraise';
+  | 'fundraise'
+  | 'competitive_strike';
 
 export type GamePhase = 'planning' | 'event' | 'gameover';
 
@@ -15,6 +22,17 @@ export type ExitTier = 'ipo' | 'acquisition' | 'sme';
 export type FailureReason = 'bankruptcy' | 'burnout';
 
 export type EventCategory = 'Thị trường' | 'Đối thủ' | 'Khách hàng' | 'Nội bộ';
+
+export interface Competitor {
+  id: string;
+  name: string;
+  tagline: string;
+  revenue: number;
+  productScore: number;
+  valuation: number;
+  marketShare: number;
+  isAcquired: boolean;
+}
 
 export interface IndustryConfig {
   id: IndustryId;
@@ -73,6 +91,13 @@ export interface EventChoiceEffect {
   arpuMultiplier?: number;
   equityDelta?: number;
   valuationMultiplierDelta?: number;
+  immediateExitTier?: 'acquisition';
+  crashIfLowProduct?: {
+    threshold: number;
+    usersMultiplier: number;
+    moraleDelta: number;
+    productDelta?: number;
+  };
 }
 
 export interface EventChoice {
@@ -134,6 +159,8 @@ export interface EndgameReport {
 
 export interface GameState {
   industry: IndustryId;
+  gameMode: GameMode;
+  macroCycle: MacroCycle;
   quarter: number;
   maxQuarters: number;
   phase: GamePhase;
@@ -149,6 +176,9 @@ export interface GameState {
   morale: number;
   equity: number;
   fundingRound: number;
+  competitors: Competitor[];
+  hasIpoed: boolean;
+  ipoTicker: string | null;
   activeEvent: MarketEvent | null;
   pendingActions: [ActionId, ActionId] | null;
   seenEventIds: string[];

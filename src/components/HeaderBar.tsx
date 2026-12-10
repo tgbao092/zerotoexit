@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  BellRing,
   Clock,
   History,
   LayoutDashboard,
@@ -13,7 +14,9 @@ import {
   User,
   Users,
 } from 'lucide-react';
+import { MACRO_CYCLE_CONFIG } from '../engine/constants';
 import { calculateRunwayMonths, formatCurrency } from '../engine/simulation';
+import type { GameMode, MacroCycle } from '../engine/types';
 import type { AuthUser } from '../services/auth';
 
 export type ActiveView = 'dashboard' | 'leaderboard' | 'history';
@@ -21,6 +24,10 @@ export type ActiveView = 'dashboard' | 'leaderboard' | 'history';
 interface HeaderBarProps {
   quarter: number;
   maxQuarters: number;
+  gameMode: GameMode;
+  macroCycle: MacroCycle;
+  ipoTicker: string | null;
+  canIpo: boolean;
   cash: number;
   revenue: number;
   burnRate: number;
@@ -32,6 +39,7 @@ interface HeaderBarProps {
   authUser: AuthUser | null;
   activeRoomCode?: string | null;
   onChangeView: (view: ActiveView) => void;
+  onOpenIpo: () => void;
   onOpenMultiplayer: () => void;
   onOpenAuth: () => void;
   onSignOut: () => void;
@@ -41,6 +49,10 @@ interface HeaderBarProps {
 export function HeaderBar({
   quarter,
   maxQuarters,
+  gameMode,
+  macroCycle,
+  ipoTicker,
+  canIpo,
   cash,
   revenue,
   burnRate,
@@ -52,13 +64,18 @@ export function HeaderBar({
   authUser,
   activeRoomCode,
   onChangeView,
+  onOpenIpo,
   onOpenMultiplayer,
   onOpenAuth,
   onSignOut,
   onReset,
 }: HeaderBarProps) {
   const runway = calculateRunwayMonths(cash, revenue, burnRate);
-  const progressPct = Math.min(100, Math.round((quarter / maxQuarters) * 100));
+  const progressPct =
+    gameMode === 'endless'
+      ? 100
+      : Math.min(100, Math.round((quarter / maxQuarters) * 100));
+  const macroCfg = MACRO_CYCLE_CONFIG[macroCycle];
 
   let runwayConfig = {
     label: `${runway.toFixed(1)} tháng`,
@@ -110,9 +127,23 @@ export function HeaderBar({
               <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
                 {industryName}
               </span>
+              {ipoTicker && (
+                <span className="rounded border border-cyan-500/40 bg-cyan-500/15 px-2 py-0.5 font-mono text-[11px] font-bold text-cyan-300">
+                  IPO: {ipoTicker}
+                </span>
+              )}
+              {gameMode === 'endless' && (
+                <span
+                  className={`rounded border px-2 py-0.5 text-[11px] font-medium ${macroCfg.badgeClass}`}
+                >
+                  Vĩ mô: {macroCfg.label}
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-400">
-              Financial Terminal · Trụ vững 16 quý để Exit
+              {gameMode === 'endless'
+                ? 'Financial Terminal · Chế độ Vô tận (Endless Mode)'
+                : 'Financial Terminal · Trụ vững 16 quý để Exit'}
             </p>
           </div>
         </div>
@@ -171,7 +202,9 @@ export function HeaderBar({
                 Tiến độ
               </div>
               <div className="font-mono tabular-nums text-xs font-semibold text-zinc-100">
-                Quý {quarter} / {maxQuarters}
+                {gameMode === 'endless'
+                  ? `Quý ${quarter} (Endless)`
+                  : `Quý ${quarter} / ${maxQuarters}`}
               </div>
             </div>
             <div
@@ -180,7 +213,11 @@ export function HeaderBar({
               aria-valuenow={quarter}
               aria-valuemin={1}
               aria-valuemax={maxQuarters}
-              aria-label="Tiến độ 16 quý"
+              aria-label={
+                gameMode === 'endless'
+                  ? 'Tiến độ chế độ Vô tận'
+                  : 'Tiến độ 16 quý'
+              }
             >
               <div
                 className="h-full bg-emerald-500 transition-all duration-300"
@@ -226,6 +263,17 @@ export function HeaderBar({
               </div>
             </div>
           </div>
+
+          {canIpo && (
+            <button
+              type="button"
+              onClick={onOpenIpo}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/60 bg-emerald-500/20 px-3 py-2 text-xs font-semibold text-emerald-200 shadow-sm shadow-emerald-500/20 transition-colors hover:bg-emerald-500/30"
+            >
+              <BellRing className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
+              <span>Đăng ký Niêm yết (IPO)</span>
+            </button>
+          )}
 
           <button
             type="button"

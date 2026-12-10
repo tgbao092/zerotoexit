@@ -9,7 +9,8 @@ create table if not exists public.startup_runs (
   founder_name text not null check (char_length(trim(founder_name)) between 1 and 80),
   company_name text not null check (char_length(trim(company_name)) between 1 and 80),
   industry text not null check (char_length(trim(industry)) between 1 and 50),
-  quarters_survived integer not null check (quarters_survived between 1 and 16),
+  game_mode text not null default 'standard' check (game_mode in ('standard', 'endless')),
+  quarters_survived integer not null check (quarters_survived between 1 and 1000),
   ending_status text not null check (ending_status in ('bankrupt', 'burnout', 'sme', 'acquired', 'ipo')),
   final_valuation bigint not null check (final_valuation >= 0 and final_valuation <= 1000000000000),
   founder_equity_pct numeric(5, 2) not null check (founder_equity_pct >= 0 and founder_equity_pct <= 100),
@@ -21,7 +22,7 @@ create table if not exists public.quarterly_logs (
   run_id uuid not null references public.startup_runs (id) on delete cascade,
   user_id uuid references auth.users (id) on delete set null,
   founder_name text not null check (char_length(trim(founder_name)) between 1 and 80),
-  quarter_number integer not null check (quarter_number between 1 and 16),
+  quarter_number integer not null check (quarter_number between 1 and 1000),
   cash_balance bigint not null,
   revenue bigint not null check (revenue >= 0),
   burn_rate bigint not null check (burn_rate >= 0),
@@ -37,15 +38,64 @@ create table if not exists public.quarterly_logs (
   unique (run_id, quarter_number)
 );
 
--- Idempotent column upgrades for existing deployments
+-- Idempotent column & constraint upgrades for existing deployments
 alter table public.startup_runs
   add column if not exists user_id uuid references auth.users (id) on delete set null;
+
+alter table public.startup_runs
+  add column if not exists game_mode text not null default 'standard';
 
 alter table public.quarterly_logs
   add column if not exists user_id uuid references auth.users (id) on delete set null;
 
+do $$
+declare
+  c record;
+begin
+  for c in
+    select conname
+    from pg_constraint
+    where conrelid = 'public.startup_runs'::regclass
+      and contype = 'c'
+      and pg_get_constraintdef(oid) ilike '%quarters_survived%'
+  loop
+    execute format('alter table public.startup_runs drop constraint %I', c.conname);
+  end loop;
+
+  alter table public.startup_runs
+    add constraint chk_startup_runs_quarters_survived
+    check (quarters_survived between 1 and 1000);
+
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.startup_runs'::regclass
+      and conname = 'chk_startup_runs_game_mode'
+  ) then
+    alter table public.startup_runs
+      add constraint chk_startup_runs_game_mode
+      check (game_mode in ('standard', 'endless'));
+  end if;
+
+  for c in
+    select conname
+    from pg_constraint
+    where conrelid = 'public.quarterly_logs'::regclass
+      and contype = 'c'
+      and pg_get_constraintdef(oid) ilike '%quarter_number%'
+  loop
+    execute format('alter table public.quarterly_logs drop constraint %I', c.conname);
+  end loop;
+
+  alter table public.quarterly_logs
+    add constraint chk_quarterly_logs_quarter_number
+    check (quarter_number between 1 and 1000);
+end $$;
+
 create index if not exists idx_startup_runs_leaderboard
   on public.startup_runs (final_valuation desc, created_at desc);
+
+create index if not exists idx_startup_runs_mode_leaderboard
+  on public.startup_runs (game_mode, final_valuation desc, created_at desc);
 
 create index if not exists idx_startup_runs_user_id
   on public.startup_runs (user_id, created_at desc);
@@ -73,10 +123,15 @@ declare
   logs_count integer;
   effective_user_id uuid := auth.uid();
   claimed_user_id text := nullif(trim(coalesce(run_data->>'user_id', '')), '');
+  effective_game_mode text := coalesce(nullif(trim(run_data->>'game_mode'), ''), 'standard');
 begin
   logs_count := jsonb_array_length(coalesce(logs_data, '[]'::jsonb));
-  if logs_count is null or logs_count < 1 or logs_count > 16 then
-    raise exception 'logs_data must contain between 1 and 16 quarters';
+  if logs_count is null or logs_count < 1 or logs_count > 1000 then
+    raise exception 'logs_data must contain between 1 and 1000 quarters';
+  end if;
+
+  if effective_game_mode not in ('standard', 'endless') then
+    effective_game_mode := 'standard';
   end if;
 
   if effective_user_id is not null and claimed_user_id is not null
@@ -89,6 +144,7 @@ begin
     founder_name,
     company_name,
     industry,
+    game_mode,
     quarters_survived,
     ending_status,
     final_valuation,
@@ -99,6 +155,7 @@ begin
     run_data->>'founder_name',
     run_data->>'company_name',
     run_data->>'industry',
+    effective_game_mode,
     (run_data->>'quarters_survived')::integer,
     run_data->>'ending_status',
     (run_data->>'final_valuation')::bigint,

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check, LogIn, LogOut, Rocket, User, Users } from 'lucide-react';
 import { INDUSTRY_LIST } from '../engine/constants';
 import { formatCurrency } from '../engine/simulation';
-import type { IndustryId } from '../engine/types';
+import type { GameMode, IndustryId } from '../engine/types';
 import type { AuthUser } from '../services/auth';
 import type { RunProfile } from '../services/telemetry';
 
@@ -33,6 +33,9 @@ export function RunSetupModal({
   );
   const [industry, setIndustry] = useState<IndustryId>(
     initialProfile?.industry ?? 'saas_ai',
+  );
+  const [gameMode, setGameMode] = useState<GameMode>(
+    initialProfile?.gameMode ?? 'standard',
   );
   const [error, setError] = useState<string | null>(null);
   const founderInputRef = useRef<HTMLInputElement>(null);
@@ -72,6 +75,7 @@ export function RunSetupModal({
       founderName: cleanFounder.slice(0, 80),
       companyName: cleanCompany.slice(0, 80),
       industry,
+      gameMode,
     });
   };
 
@@ -243,6 +247,48 @@ export function RunSetupModal({
                 </button>
               );
             })}
+          </div>
+        </fieldset>
+
+        <fieldset className="mt-4">
+          <legend className="text-xs font-medium text-slate-300">
+            Chế độ chơi
+          </legend>
+          <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <button
+              type="button"
+              aria-pressed={gameMode === 'standard'}
+              onClick={() => setGameMode('standard')}
+              className={`rounded-lg border p-3 text-left transition-colors ${
+                gameMode === 'standard'
+                  ? 'border-emerald-500 bg-emerald-500/10'
+                  : 'border-slate-800 bg-slate-950/90 hover:border-slate-600'
+              }`}
+            >
+              <div className="text-xs font-semibold text-zinc-100">
+                Chế độ Chuẩn (16 Quý)
+              </div>
+              <div className="mt-0.5 text-[11px] text-slate-400">
+                Trụ vững qua 16 quý để định giá Exit hoặc IPO.
+              </div>
+            </button>
+            <button
+              type="button"
+              aria-pressed={gameMode === 'endless'}
+              onClick={() => setGameMode('endless')}
+              className={`rounded-lg border p-3 text-left transition-colors ${
+                gameMode === 'endless'
+                  ? 'border-cyan-500 bg-cyan-500/10'
+                  : 'border-slate-800 bg-slate-950/90 hover:border-slate-600'
+              }`}
+            >
+              <div className="text-xs font-semibold text-zinc-100">
+                Chế độ Vô tận (Endless Mode)
+              </div>
+              <div className="mt-0.5 text-[11px] text-slate-400">
+                Chơi không giới hạn quý · Chu kỳ vĩ mô xoay vòng mỗi 8 quý.
+              </div>
+            </button>
           </div>
         </fieldset>
 

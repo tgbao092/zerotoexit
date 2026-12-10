@@ -2,6 +2,9 @@ import { ACTION_DEFINITIONS, getAvailableActions } from './actions';
 import {
   FUNDING_ROUNDS,
   INDUSTRIES,
+  INITIAL_COMPETITORS_BY_INDUSTRY,
+  MACRO_CYCLE_CONFIG,
+  MAX_ENDLESS_QUARTERS,
   MAX_QUARTERS,
   MAX_VALUATION,
   MIN_BASE_BURN_RATE,
@@ -9,10 +12,14 @@ import {
 import { pickMarketEvent } from './events';
 import type {
   ActionId,
+  Competitor,
   EndgameReport,
   ExitTier,
+  GameMode,
   GameState,
   IndustryId,
+  IpoStrategy,
+  MacroCycle,
   QuarterSnapshot,
 } from './types';
 
@@ -20,16 +27,29 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
+export function getMacroCycleForQuarter(
+  quarter: number,
+  gameMode: GameMode,
+): MacroCycle {
+  if (gameMode !== 'endless') return 'normal';
+  const order: MacroCycle[] = ['boom', 'normal', 'recession'];
+  const idx = Math.floor((Math.max(1, quarter) - 1) / 8) % order.length;
+  return order[idx];
+}
+
 export function computeQuarterlyRevenue(
   users: number,
   productScore: number,
   arpu: number,
   revenueBias = 1,
+  macroMultiplier = 1,
 ): number {
   const qualityMultiplier = 0.5 + productScore / 100;
   return Math.max(
     0,
-    Math.round(users * arpu * qualityMultiplier * revenueBias),
+    Math.round(
+      users * arpu * qualityMultiplier * revenueBias * macroMultiplier,
+    ),
   );
 }
 
@@ -38,6 +58,7 @@ export function computeCompanyValuation(
   initialRevenue: number,
   productScore: number,
   valuationMultiplierBonus = 0,
+  macroValuationBonus = 0,
 ): number {
   const baseline = Math.max(1, initialRevenue);
   const revenueGrowthMultiple = quarterlyRevenue / baseline;
@@ -46,7 +67,7 @@ export function computeCompanyValuation(
   const growthBonus = Math.min(6, Math.max(1, revenueGrowthMultiple / 4));
   const totalMultiple = Math.max(
     1,
-    3 + qualityBonus + growthBonus + valuationMultiplierBonus,
+    3 + qualityBonus + growthBonus + valuationMultiplierBonus + macroValuationBonus,
   );
   return clamp(Math.round(annualizedRevenue * totalMultiple), 0, MAX_VALUATION);
 }
@@ -63,13 +84,63 @@ export function calculateRunwayMonths(
   return Math.max(0, cash / monthlyNetBurn);
 }
 
-export function createInitialState(industry: IndustryId = 'saas_ai'): GameState {
+export function recalculateMarketShares(
+  playerRevenue: number,
+  competitors: Competitor[],
+): Competitor[] {
+  const activeRev = competitors
+    .filter((c) => !c.isAcquired)
+    .reduce((sum, c) => sum + Math.max(0, c.revenue), 0);
+  const totalMarket = Math.max(1, playerRevenue + activeRev);
+
+  return competitors.map((c) => ({
+    ...c,
+    marketShare: c.isAcquired
+      ? 0
+      : Number(((c.revenue / totalMarket) * 100).toFixed(1)),
+  }));
+}
+
+export function getAcquisitionCost(competitor: Competitor): number {
+  return Math.max(50_000, Math.round(competitor.valuation * 0.85));
+}
+
+export function generateStockTicker(companyName: string): string {
+  const cleaned = companyName
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+  if (cleaned.length >= 4) return cleaned.slice(0, 4);
+  if (cleaned.length >= 3) return cleaned;
+  return (cleaned + 'ZTE').slice(0, 3);
+}
+
+export function isEligibleForIpo(state: GameState): boolean {
+  if (state.hasIpoed || state.phase !== 'planning') return false;
+  const annualizedRevenue = state.revenue * 4;
+  const isCashflowPositiveOrMature =
+    state.revenue >= state.lastQuarterBurn || state.quarter >= 6;
+  return (
+    annualizedRevenue >= 2_000_000 &&
+    state.productScore >= 70 &&
+    state.valuation >= 15_000_000 &&
+    isCashflowPositiveOrMature
+  );
+}
+
+export function createInitialState(
+  industry: IndustryId = 'saas_ai',
+  gameMode: GameMode = 'standard',
+): GameState {
   const config = INDUSTRIES[industry] ?? INDUSTRIES.saas_ai;
+  const macroCycle = getMacroCycleForQuarter(1, gameMode);
+  const macroCfg = MACRO_CYCLE_CONFIG[macroCycle];
+
   const initialRevenue = computeQuarterlyRevenue(
     config.initialUsers,
     config.initialProductScore,
     config.initialArpu,
     config.revenueBias,
+    macroCfg.revenueMultiplier,
   );
   const initialBurn = Math.round(config.initialBaseBurnRate * config.burnBias);
   const initialValuation = computeCompanyValuation(
@@ -77,7 +148,18 @@ export function createInitialState(industry: IndustryId = 'saas_ai'): GameState 
     initialRevenue,
     config.initialProductScore,
     0,
+    macroCfg.valuationBonus,
   );
+
+  const seedCompetitors: Competitor[] = (
+    INITIAL_COMPETITORS_BY_INDUSTRY[config.id] ??
+    INITIAL_COMPETITORS_BY_INDUSTRY.saas_ai
+  ).map((c) => ({
+    ...c,
+    marketShare: 0,
+    isAcquired: false,
+  }));
+  const competitors = recalculateMarketShares(initialRevenue, seedCompetitors);
 
   const baselineSnapshot: QuarterSnapshot = {
     quarter: 0,
@@ -92,13 +174,18 @@ export function createInitialState(industry: IndustryId = 'saas_ai'): GameState 
     equity: 100,
     actionsTaken: [],
     eventTitle: `Khởi tạo Startup (${config.name})`,
-    eventChoiceLabel: 'Chính thức vận hành từ Quý 1',
+    eventChoiceLabel:
+      gameMode === 'endless'
+        ? 'Chế độ Vô tận (Endless)'
+        : 'Chế độ Chuẩn (16 Quý)',
   };
 
   return {
     industry: config.id,
+    gameMode,
+    macroCycle,
     quarter: 1,
-    maxQuarters: MAX_QUARTERS,
+    maxQuarters: gameMode === 'endless' ? MAX_ENDLESS_QUARTERS : MAX_QUARTERS,
     phase: 'planning',
     cash: config.initialCash,
     revenue: initialRevenue,
@@ -112,12 +199,169 @@ export function createInitialState(industry: IndustryId = 'saas_ai'): GameState 
     morale: config.initialMorale,
     equity: 100,
     fundingRound: 0,
+    competitors,
+    hasIpoed: false,
+    ipoTicker: null,
     activeEvent: null,
     pendingActions: null,
     seenEventIds: [],
     history: [baselineSnapshot],
     lastQuarterDelta: null,
     endgame: null,
+  };
+}
+
+export function acquireCompetitor(
+  state: GameState,
+  competitorId: string,
+): GameState {
+  if (state.phase !== 'planning') {
+    throw new Error('Chỉ có thể thực hiện M&A trong giai đoạn lập kế hoạch.');
+  }
+  const target = state.competitors.find(
+    (c) => c.id === competitorId && !c.isAcquired,
+  );
+  if (!target) {
+    throw new Error('Không tìm thấy đối thủ hợp lệ để thâu tóm.');
+  }
+  const cost = getAcquisitionCost(target);
+  if (state.cash < cost) {
+    throw new Error('Không đủ tiền mặt để thâu tóm đối thủ này.');
+  }
+
+  const industryConfig = INDUSTRIES[state.industry] ?? INDUSTRIES.saas_ai;
+  const macroCfg = MACRO_CYCLE_CONFIG[state.macroCycle];
+
+  const newCash = state.cash - cost;
+  const addedUsers = Math.max(
+    25,
+    Math.round((target.revenue * 0.55) / Math.max(50, state.arpu)),
+  );
+  const newUsers = state.users + addedUsers;
+  const newArpu = Math.round(state.arpu * 1.08);
+  const newBonus = clamp(
+    Number((state.valuationMultiplierBonus + 0.5).toFixed(2)),
+    -1,
+    5,
+  );
+
+  const newRevenue = computeQuarterlyRevenue(
+    newUsers,
+    state.productScore,
+    newArpu,
+    industryConfig.revenueBias,
+    macroCfg.revenueMultiplier,
+  );
+  const initialRevenue = state.history[0]?.revenue || newRevenue || 1;
+  const newValuation = computeCompanyValuation(
+    newRevenue,
+    initialRevenue,
+    state.productScore,
+    newBonus,
+    macroCfg.valuationBonus,
+  );
+
+  const updatedCompetitors = recalculateMarketShares(
+    newRevenue,
+    state.competitors.map((c) =>
+      c.id === competitorId ? { ...c, isAcquired: true, revenue: 0 } : c,
+    ),
+  );
+
+  return {
+    ...state,
+    cash: newCash,
+    users: newUsers,
+    arpu: newArpu,
+    revenue: newRevenue,
+    valuation: newValuation,
+    valuationMultiplierBonus: newBonus,
+    competitors: updatedCompetitors,
+  };
+}
+
+export function executeActiveIpo(
+  state: GameState,
+  strategy: IpoStrategy,
+  continueEndless: boolean,
+  companyName: string,
+): GameState {
+  if (!isEligibleForIpo(state)) {
+    throw new Error('Công ty chưa đủ điều kiện niêm yết IPO.');
+  }
+
+  const ticker = generateStockTicker(companyName);
+  const isAmbitious = strategy === 'ambitious';
+  const cashRaiseRatio = isAmbitious ? 0.28 : 0.15;
+  const equityDilution = isAmbitious ? 14 : 10;
+  const multDelta = isAmbitious
+    ? state.productScore >= 80
+      ? 1.8
+      : -0.4
+    : 0.8;
+
+  const ipoCashRaise = Math.round(state.valuation * cashRaiseRatio);
+  const newCash = state.cash + ipoCashRaise;
+  const newEquity = clamp(Number((state.equity - equityDilution).toFixed(2)), 1, 100);
+  const newBonus = clamp(
+    Number((state.valuationMultiplierBonus + multDelta).toFixed(2)),
+    -1,
+    5,
+  );
+
+  const initialRevenue = state.history[0]?.revenue || state.revenue || 1;
+  const macroCfg = MACRO_CYCLE_CONFIG[state.macroCycle];
+  const newValuation = computeCompanyValuation(
+    state.revenue,
+    initialRevenue,
+    state.productScore,
+    newBonus,
+    macroCfg.valuationBonus,
+  );
+
+  if (!continueEndless) {
+    const founderPayout = Math.round(newValuation * (newEquity / 100));
+    const revenueGrowthMultiple = Number(
+      (state.revenue / Math.max(1, initialRevenue)).toFixed(1),
+    );
+    return {
+      ...state,
+      phase: 'gameover',
+      cash: newCash,
+      equity: newEquity,
+      valuation: newValuation,
+      valuationMultiplierBonus: newBonus,
+      hasIpoed: true,
+      ipoTicker: ticker,
+      endgame: {
+        victory: true,
+        exitTier: 'ipo',
+        exitTitle: `IPO (${ticker}) — Niêm yết đại chúng thành công`,
+        exitSummary: `Công ty đã rung chuông niêm yết mã ${ticker} với chiến lược ${
+          isAmbitious ? 'Định giá tham vọng' : 'Định giá thận trọng'
+        }, huy động thêm ${formatCurrency(ipoCashRaise)}!`,
+        valuation: newValuation,
+        founderPayout,
+        finalRevenue: state.revenue,
+        annualizedRevenue: state.revenue * 4,
+        revenueGrowthMultiple,
+        quartersSurvived: Math.max(1, state.history.filter((h) => h.quarter > 0).length),
+      },
+    };
+  }
+
+  const nextMacro = getMacroCycleForQuarter(state.quarter, 'endless');
+  return {
+    ...state,
+    gameMode: 'endless',
+    maxQuarters: MAX_ENDLESS_QUARTERS,
+    macroCycle: nextMacro,
+    cash: newCash,
+    equity: newEquity,
+    valuation: newValuation,
+    valuationMultiplierBonus: newBonus,
+    hasIpoed: true,
+    ipoTicker: ticker,
   };
 }
 
@@ -146,6 +390,11 @@ export function submitQuarterActions(
     state.seenEventIds,
     industryConfig.preferredEventCategories,
     rng,
+    {
+      quarter: state.quarter,
+      lastQuarterBurn: state.lastQuarterBurn,
+      valuation: state.valuation,
+    },
   );
 
   return {
@@ -162,23 +411,28 @@ function buildEndgameVictory(
   finalRevenue: number,
   valuation: number,
   equity: number,
+  forcedTier?: ExitTier,
+  quartersSurvived?: number,
 ): EndgameReport {
   const initialRevenue = state.history[0]?.revenue || 1;
   const revenueGrowthMultiple = Number((finalRevenue / initialRevenue).toFixed(1));
   const annualizedRevenue = finalRevenue * 4;
   const founderPayout = Math.round(valuation * (equity / 100));
 
-  let exitTier: ExitTier = 'sme';
+  let exitTier: ExitTier = forcedTier ?? 'sme';
   let exitTitle = 'SME — Công ty vừa và nhỏ bền vững';
   let exitSummary =
-    'Startup của bạn sống sót qua 16 quý sóng gió, tạo dòng tiền ổn định và vận hành độc lập sinh lời.';
+    'Startup của bạn sống sót qua sóng gió, tạo dòng tiền ổn định và vận hành độc lập sinh lời.';
 
-  if (valuation >= 20_000_000 && finalRevenue >= 500_000) {
+  if (
+    exitTier === 'ipo' ||
+    (!forcedTier && valuation >= 20_000_000 && finalRevenue >= 500_000)
+  ) {
     exitTier = 'ipo';
     exitTitle = 'IPO — Niêm yết đại chúng thành công';
     exitSummary =
       'Doanh thu bùng nổ cùng chất lượng sản phẩm vượt trội đưa công ty lên sàn chứng khoán với định giá hàng chục triệu USD!';
-  } else if (valuation >= 5_000_000) {
+  } else if (exitTier === 'acquisition' || (!forcedTier && valuation >= 5_000_000)) {
     exitTier = 'acquisition';
     exitTitle = 'M&A — Thương vụ bán lại giá trị cao';
     exitSummary =
@@ -195,8 +449,48 @@ function buildEndgameVictory(
     finalRevenue,
     annualizedRevenue,
     revenueGrowthMultiple,
-    quartersSurvived: state.maxQuarters,
+    quartersSurvived: quartersSurvived ?? state.maxQuarters,
   };
+}
+
+function advanceCompetitors(
+  competitors: Competitor[],
+  macroCycle: MacroCycle,
+  hitLeader: boolean,
+): Competitor[] {
+  const active = competitors.filter((c) => !c.isAcquired);
+  const leaderId =
+    active.length > 0
+      ? active.reduce((best, c) => (c.revenue > best.revenue ? c : best)).id
+      : null;
+
+  const baseGrowth =
+    macroCycle === 'boom' ? 1.1 : macroCycle === 'recession' ? 1.01 : 1.06;
+
+  return competitors.map((c) => {
+    if (c.isAcquired) return c;
+    if (hitLeader && c.id === leaderId) {
+      const nextRev = Math.max(5_000, Math.round(c.revenue * 0.85));
+      const nextProd = clamp(c.productScore - 4, 10, 98);
+      const nextVal = Math.round(nextRev * 4 * (3 + nextProd / 25));
+      return {
+        ...c,
+        revenue: nextRev,
+        productScore: nextProd,
+        valuation: nextVal,
+      };
+    }
+
+    const nextRev = Math.round(c.revenue * baseGrowth);
+    const nextProd = clamp(c.productScore + 2, 10, 98);
+    const nextVal = Math.round(nextRev * 4 * (3 + nextProd / 25));
+    return {
+      ...c,
+      revenue: nextRev,
+      productScore: nextProd,
+      valuation: nextVal,
+    };
+  });
 }
 
 export function resolveQuarterEvent(state: GameState, choiceId: string): GameState {
@@ -210,6 +504,7 @@ export function resolveQuarterEvent(state: GameState, choiceId: string): GameSta
   }
 
   const industryConfig = INDUSTRIES[state.industry] ?? INDUSTRIES.saas_ai;
+  const macroCfg = MACRO_CYCLE_CONFIG[state.macroCycle];
 
   let cash = state.cash;
   let baseBurnRate = state.baseBurnRate;
@@ -221,8 +516,8 @@ export function resolveQuarterEvent(state: GameState, choiceId: string): GameSta
   let fundingRound = state.fundingRound;
   let valuationMultiplierBonus = state.valuationMultiplierBonus;
   let oneTimeActionCost = 0;
+  let hitLeader = false;
 
-  // 1. Apply the 2 chosen quarterly actions
   for (const actionId of state.pendingActions) {
     const def = ACTION_DEFINITIONS[actionId];
     oneTimeActionCost += def.oneTimeCost;
@@ -250,6 +545,11 @@ export function resolveQuarterEvent(state: GameState, choiceId: string): GameSta
         users += 25;
         morale -= 3;
         break;
+      case 'competitive_strike':
+        hitLeader = true;
+        users = Math.round(users * 1.08);
+        morale -= 5;
+        break;
       case 'fundraise': {
         const round = FUNDING_ROUNDS[fundingRound];
         if (round) {
@@ -265,16 +565,23 @@ export function resolveQuarterEvent(state: GameState, choiceId: string): GameSta
     }
   }
 
-  // 2. Apply organic user growth / churn based on product quality & team morale
-  const organicRate = (productScore - 35) * 0.003 + (morale - 50) * 0.0015;
+  // Competitive pressure: strong active rivals slightly dampen organic user growth
+  const activeRivals = (state.competitors ?? []).filter((c) => !c.isAcquired);
+  const maxRivalScore =
+    activeRivals.length > 0
+      ? Math.max(...activeRivals.map((c) => c.productScore))
+      : 0;
+  const rivalDrag =
+    maxRivalScore > productScore ? (maxRivalScore - productScore) * 0.001 : 0;
+
+  const organicRate =
+    (productScore - 35) * 0.003 + (morale - 50) * 0.0015 - rivalDrag;
   users = Math.round(users * (1 + organicRate));
 
-  // 3. Apply market event choice effects
   const eff = choice.effect;
   if (eff.cashDelta) cash += eff.cashDelta;
   if (eff.baseBurnDelta) baseBurnRate += eff.baseBurnDelta;
   if (eff.productDelta) productScore += eff.productDelta;
-  if (eff.usersMultiplier) users = Math.round(users * eff.usersMultiplier);
   if (eff.usersDelta) users += eff.usersDelta;
   if (eff.moraleDelta) morale += eff.moraleDelta;
   if (eff.arpuMultiplier) arpu = Math.round(arpu * eff.arpuMultiplier);
@@ -283,7 +590,21 @@ export function resolveQuarterEvent(state: GameState, choiceId: string): GameSta
     valuationMultiplierBonus += eff.valuationMultiplierDelta;
   }
 
-  // Clamp bounded metrics
+  let effectiveRevenueMultiplier = eff.revenueMultiplier ?? 1;
+  if (
+    eff.crashIfLowProduct &&
+    productScore < eff.crashIfLowProduct.threshold
+  ) {
+    users = Math.round(users * eff.crashIfLowProduct.usersMultiplier);
+    morale += eff.crashIfLowProduct.moraleDelta;
+    if (eff.crashIfLowProduct.productDelta) {
+      productScore += eff.crashIfLowProduct.productDelta;
+    }
+    effectiveRevenueMultiplier = 1;
+  } else if (eff.usersMultiplier) {
+    users = Math.round(users * eff.usersMultiplier);
+  }
+
   baseBurnRate = Math.max(MIN_BASE_BURN_RATE, baseBurnRate);
   productScore = clamp(Math.round(productScore), 0, 100);
   morale = clamp(Math.round(morale), 0, 100);
@@ -295,15 +616,15 @@ export function resolveQuarterEvent(state: GameState, choiceId: string): GameSta
   );
   users = Math.max(0, users);
 
-  // 4. Compute final quarterly revenue, burn rate, cashflow, and valuation
   let quarterRevenue = computeQuarterlyRevenue(
     users,
     productScore,
     arpu,
     industryConfig.revenueBias,
+    macroCfg.revenueMultiplier,
   );
-  if (eff.revenueMultiplier) {
-    quarterRevenue = Math.round(quarterRevenue * eff.revenueMultiplier);
+  if (effectiveRevenueMultiplier !== 1) {
+    quarterRevenue = Math.round(quarterRevenue * effectiveRevenueMultiplier);
   }
 
   const totalQuarterBurn = Math.max(
@@ -313,7 +634,6 @@ export function resolveQuarterEvent(state: GameState, choiceId: string): GameSta
       (eff.burnDelta ?? 0),
   );
 
-  // Core requirement: Cash mới = Cash cũ + Revenue - Burn Rate
   const newCash = cash + quarterRevenue - totalQuarterBurn;
   const netCashFlow = newCash - state.cash;
 
@@ -328,7 +648,13 @@ export function resolveQuarterEvent(state: GameState, choiceId: string): GameSta
           initialRevenue,
           productScore,
           valuationMultiplierBonus,
+          macroCfg.valuationBonus,
         );
+
+  const advancedCompetitors = recalculateMarketShares(
+    quarterRevenue,
+    advanceCompetitors(state.competitors ?? [], state.macroCycle, hitLeader),
+  );
 
   const snapshot: QuarterSnapshot = {
     quarter: state.quarter,
@@ -356,7 +682,6 @@ export function resolveQuarterEvent(state: GameState, choiceId: string): GameSta
     morale: morale - state.morale,
   };
 
-  // 5. Evaluate loss / victory conditions
   let nextPhase: GameState['phase'] = 'planning';
   let endgame: EndgameReport | null = null;
   let nextQuarter = state.quarter + 1;
@@ -389,20 +714,53 @@ export function resolveQuarterEvent(state: GameState, choiceId: string): GameSta
       revenueGrowthMultiple: Number((quarterRevenue / initialRevenue).toFixed(1)),
       quartersSurvived: state.quarter,
     };
-  } else if (state.quarter >= state.maxQuarters) {
+  } else if (eff.immediateExitTier === 'acquisition') {
     nextPhase = 'gameover';
-    nextQuarter = state.maxQuarters;
+    nextQuarter = state.quarter;
     endgame = buildEndgameVictory(
       state,
       quarterRevenue,
       quarterValuation,
       equity,
+      'acquisition',
+      state.quarter,
+    );
+  } else if (
+    state.gameMode === 'standard' &&
+    state.quarter >= MAX_QUARTERS
+  ) {
+    nextPhase = 'gameover';
+    nextQuarter = MAX_QUARTERS;
+    endgame = buildEndgameVictory(
+      state,
+      quarterRevenue,
+      quarterValuation,
+      equity,
+      undefined,
+      MAX_QUARTERS,
+    );
+  } else if (
+    state.gameMode === 'endless' &&
+    state.quarter >= MAX_ENDLESS_QUARTERS
+  ) {
+    nextPhase = 'gameover';
+    nextQuarter = MAX_ENDLESS_QUARTERS;
+    endgame = buildEndgameVictory(
+      state,
+      quarterRevenue,
+      quarterValuation,
+      equity,
+      undefined,
+      MAX_ENDLESS_QUARTERS,
     );
   }
+
+  const nextMacroCycle = getMacroCycleForQuarter(nextQuarter, state.gameMode);
 
   return {
     ...state,
     quarter: nextQuarter,
+    macroCycle: nextMacroCycle,
     phase: nextPhase,
     cash: newCash,
     revenue: quarterRevenue,
@@ -416,6 +774,7 @@ export function resolveQuarterEvent(state: GameState, choiceId: string): GameSta
     morale,
     equity,
     fundingRound,
+    competitors: advancedCompetitors,
     activeEvent: null,
     pendingActions: null,
     history: [...state.history, snapshot],
