@@ -15,6 +15,14 @@ export interface ApiRes {
 export const SEED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const MP_TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 
+let cachedAdminClient: { key: string; client: SupabaseClient } | null = null;
+const memoryRateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+export function resetServerAuthCaches(): void {
+  cachedAdminClient = null;
+  memoryRateBuckets.clear();
+}
+
 export function getSupabaseAdmin(): SupabaseClient | null {
   const supabaseUrl = (
     process.env.SUPABASE_URL ||
@@ -24,10 +32,20 @@ export function getSupabaseAdmin(): SupabaseClient | null {
   const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   if (!supabaseUrl || !serviceRoleKey) return null;
 
+  const cacheKey = `${supabaseUrl}::${serviceRoleKey}`;
+  const bypassCache = Boolean(process.env.VITEST);
+  if (!bypassCache && cachedAdminClient?.key === cacheKey) {
+    return cachedAdminClient.client;
+  }
+
   try {
-    return createClient(supabaseUrl, serviceRoleKey, {
+    const client = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+    if (!bypassCache) {
+      cachedAdminClient = { key: cacheKey, client };
+    }
+    return client;
   } catch {
     return null;
   }
@@ -63,6 +81,51 @@ export function parseJsonBody<T>(req: ApiReq): T | null {
   } catch {
     return null;
   }
+}
+
+export function isPayloadTooLarge(req: ApiReq, maxBytes: number): boolean {
+  const rawLength = getHeaderValue(req, 'content-length');
+  if (rawLength) {
+    const parsed = Number(rawLength);
+    if (Number.isFinite(parsed) && parsed > maxBytes) {
+      return true;
+    }
+  }
+  if (typeof req.body === 'string') {
+    return Buffer.byteLength(req.body, 'utf8') > maxBytes;
+  }
+  if (req.body && typeof req.body === 'object') {
+    try {
+      return Buffer.byteLength(JSON.stringify(req.body), 'utf8') > maxBytes;
+    } catch {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function checkMemoryRateLimit(
+  bucketKey: string,
+  limit: number,
+  windowMs: number,
+  nowMs = Date.now(),
+): boolean {
+  if (memoryRateBuckets.size > 1000) {
+    for (const [key, entry] of memoryRateBuckets) {
+      if (entry.resetAt <= nowMs) {
+        memoryRateBuckets.delete(key);
+      }
+    }
+  }
+
+  const existing = memoryRateBuckets.get(bucketKey);
+  if (!existing || existing.resetAt <= nowMs) {
+    memoryRateBuckets.set(bucketKey, { count: 1, resetAt: nowMs + windowMs });
+    return false;
+  }
+
+  existing.count += 1;
+  return existing.count > limit;
 }
 
 export function getHeaderValue(

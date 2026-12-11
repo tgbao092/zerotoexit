@@ -14,9 +14,12 @@ import type {
 import {
   type ApiReq,
   type ApiRes,
+  checkMemoryRateLimit,
+  extractClientIp,
   getMissingServerEnvVars,
   getSigningSecret,
   getSupabaseAdmin,
+  isPayloadTooLarge,
   parseJsonBody,
   sanitizeText,
   verifyBearerUserId,
@@ -83,6 +86,25 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
   }
 
   try {
+    if (isPayloadTooLarge(req, 256 * 1024)) {
+      res.status(413).json({
+        ok: false,
+        reason: 'payload_too_large',
+        error: 'Request payload too large.',
+      });
+      return;
+    }
+
+    const clientIp = extractClientIp(req);
+    if (checkMemoryRateLimit(`submit:${clientIp}`, 20, 60_000)) {
+      res.status(429).json({
+        ok: false,
+        reason: 'rate_limited',
+        error: 'Bạn gửi kết quả quá nhanh. Vui lòng thử lại sau ít phút.',
+      });
+      return;
+    }
+
     const admin = getSupabaseAdmin();
     if (!admin) {
       const missingEnv = getMissingServerEnvVars(false);

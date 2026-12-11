@@ -89,6 +89,7 @@ export function useMultiplayerSession({
 
   const settledMpAuctionIdsRef = useRef<Set<string>>(new Set());
   const mpStartedRef = useRef<boolean>(false);
+  const mpActionBusyRef = useRef<boolean>(false);
   const runProfileRef = useRef<RunProfile | null>(runProfile);
 
   useEffect(() => {
@@ -193,23 +194,33 @@ export function useMultiplayerSession({
   }, [localPlayerId, mpRoom, setShowMultiplayerModal]);
 
   const handleStartMpContractAuction = useCallback(async () => {
-    if (!mpRoom || mpRoom.status !== 'playing') return;
-    const res = await startMpContractAuction(mpRoom.id);
-    if (res.ok) {
-      setActiveMpAuction(res.data);
-      setShowMpAuctionModal(true);
+    if (!mpRoom || mpRoom.status !== 'playing' || mpActionBusyRef.current) return;
+    mpActionBusyRef.current = true;
+    try {
+      const res = await startMpContractAuction(mpRoom.id);
+      if (res.ok) {
+        setActiveMpAuction(res.data);
+        setShowMpAuctionModal(true);
+      }
+    } finally {
+      mpActionBusyRef.current = false;
     }
   }, [mpRoom]);
 
   const handleOfferMpTakeover = useCallback(
     async (target: MultiplayerPlayer) => {
-      if (!mpRoom || mpRoom.status !== 'playing') return;
+      if (!mpRoom || mpRoom.status !== 'playing' || mpActionBusyRef.current) return;
       const offerPrice = Math.max(80_000, Math.round(target.valuation * 1.1));
       if (playerCash < offerPrice) return;
-      const res = await offerMpTakeover(mpRoom.id, target.player_id);
-      if (res.ok) {
-        setActiveMpAuction(res.data);
-        setShowMpAuctionModal(true);
+      mpActionBusyRef.current = true;
+      try {
+        const res = await offerMpTakeover(mpRoom.id, target.player_id);
+        if (res.ok) {
+          setActiveMpAuction(res.data);
+          setShowMpAuctionModal(true);
+        }
+      } finally {
+        mpActionBusyRef.current = false;
       }
     },
     [mpRoom, playerCash],
@@ -217,14 +228,19 @@ export function useMultiplayerSession({
 
   const handleMpAuctionBid = useCallback(
     async (amount: number) => {
-      if (!mpRoom || !activeMpAuction) return;
-      const res = await placeMpAuctionBid(
-        mpRoom.id,
-        activeMpAuction.auctionId,
-        amount,
-      );
-      if (res.ok) {
-        setActiveMpAuction(res.data);
+      if (!mpRoom || !activeMpAuction || mpActionBusyRef.current) return;
+      mpActionBusyRef.current = true;
+      try {
+        const res = await placeMpAuctionBid(
+          mpRoom.id,
+          activeMpAuction.auctionId,
+          amount,
+        );
+        if (res.ok) {
+          setActiveMpAuction(res.data);
+        }
+      } finally {
+        mpActionBusyRef.current = false;
       }
     },
     [activeMpAuction, mpRoom],
@@ -232,33 +248,38 @@ export function useMultiplayerSession({
 
   const handleSettleMpAuction = useCallback(
     async (status: 'settled' | 'rejected') => {
-      if (!mpRoom || !activeMpAuction) return;
-      const res = await settleMpAuction(
-        mpRoom.id,
-        activeMpAuction.auctionId,
-        status,
-      );
-      if (!res.ok) return;
+      if (!mpRoom || !activeMpAuction || mpActionBusyRef.current) return;
+      mpActionBusyRef.current = true;
+      try {
+        const res = await settleMpAuction(
+          mpRoom.id,
+          activeMpAuction.auctionId,
+          status,
+        );
+        if (!res.ok) return;
 
-      const settled = res.data;
-      setActiveMpAuction(settled);
-      if (
-        settled.status === 'settled' &&
-        !settledMpAuctionIdsRef.current.has(settled.auctionId)
-      ) {
-        settledMpAuctionIdsRef.current.add(settled.auctionId);
-        updateGame((prev) => {
-          const next = applySettledMpAuctionToGame(
-            prev,
-            settled,
-            localPlayerId,
-          );
-          if (!next) return prev;
-          void syncPlayerProgress(mpRoom.id, localPlayerId, next);
-          return next;
-        });
+        const settled = res.data;
+        setActiveMpAuction(settled);
+        if (
+          settled.status === 'settled' &&
+          !settledMpAuctionIdsRef.current.has(settled.auctionId)
+        ) {
+          settledMpAuctionIdsRef.current.add(settled.auctionId);
+          updateGame((prev) => {
+            const next = applySettledMpAuctionToGame(
+              prev,
+              settled,
+              localPlayerId,
+            );
+            if (!next) return prev;
+            void syncPlayerProgress(mpRoom.id, localPlayerId, next);
+            return next;
+          });
+        }
+        setShowMpAuctionModal(false);
+      } finally {
+        mpActionBusyRef.current = false;
       }
-      setShowMpAuctionModal(false);
     },
     [activeMpAuction, localPlayerId, mpRoom, updateGame],
   );

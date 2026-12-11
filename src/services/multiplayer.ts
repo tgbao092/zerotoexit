@@ -248,9 +248,12 @@ export async function fetchRoomPlayers(
   try {
     const { data, error } = await supabase
       .from('multiplayer_players')
-      .select('*')
+      .select(
+        'id, room_id, player_id, user_id, display_name, company_name, industry, industry_id, quarter, cash, revenue, valuation, equity, ending_status, is_finished, updated_at',
+      )
       .eq('room_id', roomId)
-      .order('valuation', { ascending: false });
+      .order('valuation', { ascending: false })
+      .limit(MAX_ROOM_PLAYERS);
 
     if (error) {
       return { ok: false, reason: 'error', message: error.message };
@@ -498,13 +501,19 @@ export function subscribeToRoom(
 
   const client = supabase;
   let active = true;
+  let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
   const refreshPlayers = () => {
-    void fetchRoomPlayers(roomId).then((res) => {
-      if (active && res.ok) {
-        handlers.onPlayersChange(res.data);
-      }
-    });
+    if (refreshTimer !== null) return;
+    refreshTimer = setTimeout(() => {
+      refreshTimer = null;
+      if (!active) return;
+      void fetchRoomPlayers(roomId).then((res) => {
+        if (active && res.ok) {
+          handlers.onPlayersChange(res.data);
+        }
+      });
+    }, 150);
   };
 
   const channel = client
@@ -567,6 +576,10 @@ export function subscribeToRoom(
 
   return () => {
     active = false;
+    if (refreshTimer !== null) {
+      clearTimeout(refreshTimer);
+      refreshTimer = null;
+    }
     void client.removeChannel(channel);
   };
 }

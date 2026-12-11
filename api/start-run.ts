@@ -3,15 +3,38 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   type ApiReq,
   type ApiRes,
+  checkMemoryRateLimit,
   extractClientIp,
   getMissingServerEnvVars,
   getSigningSecret,
   getSupabaseAdmin,
   hashClientIp,
+  isPayloadTooLarge,
   SEED_TTL_MS,
   signHmacToken,
   verifyBearerUserId,
 } from './_lib/serverAuth.js';
+
+const EXPIRED_CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
+let lastExpiredCleanupMs = 0;
+
+async function cleanupExpiredSeedTokens(
+  admin: SupabaseClient,
+  nowMs: number,
+): Promise<void> {
+  if (nowMs - lastExpiredCleanupMs < EXPIRED_CLEANUP_INTERVAL_MS) return;
+  lastExpiredCleanupMs = nowMs;
+  try {
+    const table = admin.from('run_seed_tokens') as unknown as {
+      delete?: () => { lt: (col: string, val: string) => Promise<unknown> };
+    };
+    if (typeof table.delete === 'function') {
+      await table.delete().lt('expires_at', new Date(nowMs).toISOString());
+    }
+  } catch {
+    // Best-effort cleanup; never fail seed issuance
+  }
+}
 
 interface RateLimitRule {
   column: 'user_id' | 'ip_hash';
@@ -81,6 +104,27 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
   }
 
   try {
+    if (isPayloadTooLarge(req, 16 * 1024)) {
+      res.status(413).json({
+        ok: false,
+        reason: 'payload_too_large',
+        error: 'Request payload too large.',
+      });
+      return;
+    }
+
+    const clientIp = extractClientIp(req);
+    const nowMs = Date.now();
+    if (checkMemoryRateLimit(`start:${clientIp}`, 40, 60_000, nowMs)) {
+      res.status(429).json({
+        ok: false,
+        reason: 'rate_limited',
+        error:
+          'Bạn đang tạo ván mới quá nhanh. Vui lòng thử lại sau vài phút.',
+      });
+      return;
+    }
+
     const admin = getSupabaseAdmin();
     const secret = getSigningSecret();
     if (!admin || !secret) {
@@ -95,8 +139,7 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
     }
 
     const verifiedUserId = await verifyBearerUserId(req, admin);
-    const ipHash = hashClientIp(extractClientIp(req), secret);
-    const nowMs = Date.now();
+    const ipHash = hashClientIp(clientIp, secret);
 
     const rules: RateLimitRule[] = [
       { column: 'ip_hash', value: ipHash, windowMs: 10 * 60 * 1000, limit: 30 },
@@ -181,6 +224,8 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
       },
       secret,
     );
+
+    void cleanupExpiredSeedTokens(admin, nowMs);
 
     res.status(200).json({
       ok: true,

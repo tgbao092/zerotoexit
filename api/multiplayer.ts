@@ -18,9 +18,12 @@ import type {
 import {
   type ApiReq,
   type ApiRes,
+  checkMemoryRateLimit,
+  extractClientIp,
   getHeaderValue,
   getSigningSecret,
   getSupabaseAdmin,
+  isPayloadTooLarge,
   MP_TOKEN_TTL_MS,
   parseJsonBody,
   sanitizeText,
@@ -216,9 +219,29 @@ async function verifyMpCaller(
 
 export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
 
   if (req.method !== 'POST') {
     res.status(405).json({ ok: false, error: 'Method Not Allowed' });
+    return;
+  }
+
+  if (isPayloadTooLarge(req, 256 * 1024)) {
+    res.status(413).json({
+      ok: false,
+      reason: 'payload_too_large',
+      error: 'Request payload too large.',
+    });
+    return;
+  }
+
+  const clientIp = extractClientIp(req);
+  if (checkMemoryRateLimit(`mp:${clientIp}`, 90, 60_000)) {
+    res.status(429).json({
+      ok: false,
+      reason: 'rate_limited',
+      error: 'Quá nhiều yêu cầu Multiplayer. Vui lòng thử lại sau.',
+    });
     return;
   }
 

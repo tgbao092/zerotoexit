@@ -8,6 +8,10 @@ import {
 } from '../engine/simulation';
 import type { GameState } from '../engine/types';
 import {
+  checkMemoryRateLimit,
+  getSupabaseAdmin,
+  isPayloadTooLarge,
+  resetServerAuthCaches,
   signHmacToken,
   verifyHmacToken,
 } from '../../api/_lib/serverAuth';
@@ -67,6 +71,7 @@ const TEST_SECRET = 'hmac-test-secret-32-chars-minimum';
 describe('Serverless API Security (start-run, submit-run, multiplayer)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetServerAuthCaches();
     vi.stubEnv('SUPABASE_URL', 'https://test.supabase.co');
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-role-secret');
     vi.stubEnv('RUN_SEED_SECRET', TEST_SECRET);
@@ -1290,5 +1295,62 @@ describe('Serverless API Security (start-run, submit-run, multiplayer)', () => {
     expect(sSubmit.headers['Cache-Control']).toBe('no-store');
     expect((sSubmit.body as { endingStatus: string }).endingStatus).toBe('bankrupt');
     expect(tokenStore.row?.consumed_at).toBeTruthy();
+  });
+
+  it('reuses singleton Supabase admin client outside Vitest bypass, enforces payload size limits, and rate-limits bursts in memory', async () => {
+    // 1. Singleton reuse when VITEST env flag is cleared
+    vi.stubEnv('VITEST', '');
+    resetServerAuthCaches();
+    const fakeClientA = { id: 'client-a' };
+    const fakeClientB = { id: 'client-b' };
+    mockCreateClient.mockReturnValueOnce(fakeClientA).mockReturnValueOnce(fakeClientB);
+
+    const first = getSupabaseAdmin();
+    const second = getSupabaseAdmin();
+    expect(first).toBe(fakeClientA);
+    expect(second).toBe(fakeClientA);
+    expect(mockCreateClient).toHaveBeenCalledTimes(1);
+
+    // Recreates if credentials change
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'rotated-service-role-key');
+    const rotated = getSupabaseAdmin();
+    expect(rotated).toBe(fakeClientB);
+    expect(mockCreateClient).toHaveBeenCalledTimes(2);
+    vi.stubEnv('VITEST', 'true');
+    resetServerAuthCaches();
+
+    // 2. Payload size guard + 413 on start-run / submit-run
+    expect(
+      isPayloadTooLarge(
+        { method: 'POST', headers: { 'content-length': '20000' }, body: {} },
+        16 * 1024,
+      ),
+    ).toBe(true);
+
+    const { res: rLargeStart, state: sLargeStart } = makeRes();
+    await startRunHandler(
+      { method: 'POST', headers: {}, body: 'x'.repeat(20_000) },
+      rLargeStart,
+    );
+    expect(sLargeStart.status).toBe(413);
+    expect((sLargeStart.body as { reason: string }).reason).toBe('payload_too_large');
+
+    const { res: rLargeSubmit, state: sLargeSubmit } = makeRes();
+    await submitRunHandler(
+      {
+        method: 'POST',
+        headers: { 'content-length': String(300 * 1024) },
+        body: {},
+      },
+      rLargeSubmit,
+    );
+    expect(sLargeSubmit.status).toBe(413);
+    expect((sLargeSubmit.body as { reason: string }).reason).toBe('payload_too_large');
+
+    // 3. In-memory rate limiter
+    expect(checkMemoryRateLimit('test:1.2.3.4', 2, 1000, 10_000)).toBe(false);
+    expect(checkMemoryRateLimit('test:1.2.3.4', 2, 1000, 10_100)).toBe(false);
+    expect(checkMemoryRateLimit('test:1.2.3.4', 2, 1000, 10_200)).toBe(true);
+    expect(checkMemoryRateLimit('test:1.2.3.4', 2, 1000, 11_500)).toBe(false);
   });
 });

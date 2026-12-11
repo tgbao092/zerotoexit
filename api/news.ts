@@ -170,7 +170,7 @@ export async function GET(request?: Request): Promise<Response> {
         status: 200,
         headers: {
           'Content-Type': 'application/json; charset=utf-8',
-          'Cache-Control': 's-maxage=900, stale-while-revalidate=300',
+          'Cache-Control': 's-maxage=30, stale-while-revalidate=60',
         },
       },
     );
@@ -234,7 +234,7 @@ export async function GET(request?: Request): Promise<Response> {
         'Content-Type': 'application/json; charset=utf-8',
         'Cache-Control': forceRefresh
           ? 'no-store'
-          : 's-maxage=900, stale-while-revalidate=300',
+          : 's-maxage=30, stale-while-revalidate=60',
       },
     },
   );
