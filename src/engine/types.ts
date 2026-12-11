@@ -311,6 +311,7 @@ export interface MarketEvent {
   id: string;
   title: string;
   category: EventCategory;
+  industryFilter?: IndustryId[];
   description: string;
   causalLink?: string;
   auction?: AuctionEventData;

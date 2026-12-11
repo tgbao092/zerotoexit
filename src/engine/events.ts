@@ -4,9 +4,434 @@ import type {
   DifficultyLevel,
   EventCategory,
   Executive,
+  IndustryId,
   MarketEvent,
   PendingConsequence,
 } from './types';
+
+export const INDUSTRY_EVENTS: MarketEvent[] = [
+  // FinTech (4)
+  {
+    id: 'fintech_sbv_sandbox',
+    title: 'Thử nghiệm Sandbox Ngân hàng Nhà nước',
+    category: 'Thị trường',
+    industryFilter: ['fintech'],
+    description:
+      'Cơ quan quản lý mở đợt xét duyệt cơ chế Sandbox cho sản phẩm thanh toán & tín dụng số mới.',
+    choices: [
+      {
+        id: 'apply_sandbox_license',
+        label: 'Nộp hồ sơ Sandbox & chuẩn hóa hạ tầng KYC',
+        description: 'Tốn chi phí tuân thủ nhưng mở khóa niềm tin từ đối tác tài chính lớn.',
+        impactHint: '+$15K Chi phí quý, +6 Chất lượng SP, +0.2x Định giá',
+        effect: {
+          burnDelta: 15_000,
+          productDelta: 6,
+          valuationMultiplierDelta: 0.2,
+        },
+      },
+      {
+        id: 'skip_sandbox_wait',
+        label: 'Giữ mô hình hiện tại, quan sát thị trường',
+        description: 'Tiết kiệm chi phí quý nhưng tăng trưởng khách hàng mới chậm lại nhẹ.',
+        impactHint: '+3 Tinh thần, -5% Người dùng',
+        effect: { moraleDelta: 3, usersMultiplier: 0.95 },
+      },
+    ],
+  },
+  {
+    id: 'fintech_fraud_ring',
+    title: 'Phát hiện đường dây gian lận giao dịch',
+    category: 'Khách hàng',
+    industryFilter: ['fintech'],
+    description:
+      'Hệ thống cảnh báo phát hiện nhóm tài khoản giả mạo lợi dụng kẽ hở hoàn tiền trong đêm.',
+    choices: [
+      {
+        id: 'freeze_and_compensate',
+        label: 'Khóa luồng rủi ro & đền bù 100% khách bị ảnh hưởng',
+        description: 'Chịu thiệt hại tiền mặt ngắn hạn để bảo vệ uy tín an toàn tài chính.',
+        impactHint: '-$20K Tiền mặt, -12% Doanh thu quý, +3 Chất lượng SP',
+        effect: { cashDelta: -20_000, revenueMultiplier: 0.88, productDelta: 3 },
+      },
+      {
+        id: 'tighten_manual_review',
+        label: 'Siết duyệt thủ công toàn bộ giao dịch lớn',
+        description: 'Chặn thất thoát tiền mặt nhưng trải nghiệm chậm khiến một số người dùng rời bỏ.',
+        impactHint: '-12% Người dùng, -6 Tinh thần',
+        effect: { usersMultiplier: 0.88, moraleDelta: -6 },
+      },
+    ],
+  },
+  {
+    id: 'fintech_bank_partnership',
+    title: 'Ngân hàng thương mại mời liên kết API',
+    category: 'Khách hàng',
+    industryFilter: ['fintech'],
+    description:
+      'Một ngân hàng top đầu đề nghị tích hợp trực tiếp ví và cổng thu hộ cho tệp khách SME.',
+    choices: [
+      {
+        id: 'co_brand_integration',
+        label: 'Ký tích hợp API đồng thương hiệu',
+        description: 'Chi phí triển khai vừa phải nhưng tăng mạnh ARPU và tệp người dùng chất lượng.',
+        impactHint: '+$14K Chi phí quý, +5% ARPU, +6% Người dùng',
+        effect: {
+          burnDelta: 14_000,
+          arpuMultiplier: 1.05,
+          usersMultiplier: 1.06,
+        },
+      },
+      {
+        id: 'standard_gateway_only',
+        label: 'Chỉ cung cấp kết nối chuẩn không tùy biến',
+        description: 'Thu phí kết nối gọn nhẹ và giữ lộ trình sản phẩm độc lập.',
+        impactHint: '-10% Doanh thu quý, -2 Tinh thần',
+        effect: { revenueMultiplier: 0.9, moraleDelta: -2 },
+      },
+    ],
+  },
+  {
+    id: 'fintech_interest_rate_shift',
+    title: 'Biến động lãi suất & biên phí thanh toán',
+    category: 'Thị trường',
+    industryFilter: ['fintech'],
+    description:
+      'Mặt bằng lãi suất liên ngân hàng thay đổi khiến biên phí giao dịch và chi phí vốn lưu động biến động.',
+    choices: [
+      {
+        id: 'reprice_merchant_tier',
+        label: 'Điều chỉnh biểu phí bậc thang theo khối lượng',
+        description: 'Cải thiện doanh thu trên mỗi khách nhưng một phần khách nhỏ giảm tần suất.',
+        impactHint: '-18% Doanh thu quý, +$4K Burn nền',
+        effect: { revenueMultiplier: 0.82, baseBurnDelta: 4_000 },
+      },
+      {
+        id: 'subsidize_merchant_fee',
+        label: 'Trợ giá giữ nguyên phí cho đối tác SME',
+        description: 'Giữ chân tệp khách hàng trung thành nhưng biên doanh thu và tinh thần chịu áp lực.',
+        impactHint: '-14% Người dùng, -3 Tinh thần',
+        effect: { usersMultiplier: 0.86, moraleDelta: -3 },
+      },
+    ],
+  },
+
+  // SaaS / AI (4)
+  {
+    id: 'saas_llm_api_price_cut',
+    title: 'Nhà cung cấp LLM giảm giá API 50%',
+    category: 'Nội bộ',
+    industryFilter: ['saas_ai'],
+    description:
+      'Chi phí suy luận AI giảm mạnh nhờ thế hệ mô hình mới tối ưu hơn.',
+    choices: [
+      {
+        id: 'pass_savings_to_burn',
+        label: 'Giữ nguyên giá bán, tối ưu chi phí nền',
+        description: 'Cải thiện biên lợi nhuận và hạ chi phí vận hành cố định.',
+        impactHint: '-$3K Burn nền, -1 Tinh thần',
+        effect: { baseBurnDelta: -3_000, moraleDelta: -1 },
+      },
+      {
+        id: 'upgrade_model_quality',
+        label: 'Nâng cấp lên mô hình cao cấp hơn để tăng chất lượng',
+        description: 'Chấp nhận chi phí API cao hơn để bứt phá trải nghiệm AI cho khách hàng.',
+        impactHint: '+8 Chất lượng SP, +$8K Chi phí quý',
+        effect: { productDelta: 8, burnDelta: 8_000 },
+      },
+    ],
+  },
+  {
+    id: 'saas_enterprise_sso_demand',
+    title: 'Khách hàng Enterprise yêu cầu SSO & On-Premise',
+    category: 'Khách hàng',
+    industryFilter: ['saas_ai'],
+    description:
+      'Ba tập đoàn lớn chỉ ký hợp đồng năm nếu sản phẩm hỗ trợ đăng nhập SSO và triển khai riêng.',
+    choices: [
+      {
+        id: 'build_enterprise_suite',
+        label: 'Xây gói Enterprise Security chuyên biệt',
+        description: 'Đội kỹ thuật làm việc cường độ cao nhưng mở khóa ARPU vượt trội.',
+        impactHint: '+$14K Chi phí quý, +8% ARPU, +4 Chất lượng SP, -5 Tinh thần',
+        effect: {
+          burnDelta: 14_000,
+          arpuMultiplier: 1.08,
+          productDelta: 4,
+          moraleDelta: -5,
+        },
+      },
+      {
+        id: 'focus_self_serve',
+        label: 'Từ chối On-Premise, dồn lực bản Cloud tự phục vụ',
+        description: 'Giữ sản phẩm tinh gọn và thu hút thêm khách hàng SMB.',
+        impactHint: '+6% Người dùng, +2 Tinh thần',
+        effect: { usersMultiplier: 1.06, moraleDelta: 2 },
+      },
+    ],
+  },
+  {
+    id: 'saas_open_source_rival',
+    title: 'Đối thủ mã nguồn mở gây sốt trên GitHub',
+    category: 'Đối thủ',
+    industryFilter: ['saas_ai'],
+    description:
+      'Một dự án mã nguồn mở có tính năng tương đồng vừa đạt 20K stars và thu hút cộng đồng dev.',
+    choices: [
+      {
+        id: 'open_core_plugin',
+        label: 'Mở nguồn một phần SDK & bán gói Cloud quản trị',
+        description: 'Biến cộng đồng thành phễu người dùng mới nhưng giảm nhẹ ARPU trung bình.',
+        impactHint: '-18% Doanh thu quý, +4 Chất lượng SP, -2 Tinh thần',
+        effect: { revenueMultiplier: 0.82, productDelta: 4, moraleDelta: -2 },
+      },
+      {
+        id: 'double_down_managed_sla',
+        label: 'Nhấn mạnh cam kết SLA & hỗ trợ 24/7',
+        description: 'Giữ vững định vị doanh nghiệp, chấp nhận mất nhóm khách cá nhân nhạy giá.',
+        impactHint: '-14% Người dùng, -4 Tinh thần',
+        effect: { usersMultiplier: 0.86, moraleDelta: -4 },
+      },
+    ],
+  },
+  {
+    id: 'saas_gpu_shortage',
+    title: 'Khan hiếm cụm GPU huấn luyện mô hình',
+    category: 'Nội bộ',
+    industryFilter: ['saas_ai'],
+    description:
+      'Nhu cầu AI tăng vọt khiến chi phí thuê cụm GPU cho tác vụ huấn luyện và inference đội giá.',
+    choices: [
+      {
+        id: 'reserve_gpu_cluster',
+        label: 'Đặt cọc thuê cụm GPU dài hạn',
+        description: 'Tốn tiền mặt trả trước nhưng đảm bảo tốc độ và chất lượng sản phẩm.',
+        impactHint: '+$6K Chi phí quý, +$5K Burn nền, +5 Chất lượng SP, -2 Tinh thần',
+        effect: {
+          burnDelta: 6_000,
+          baseBurnDelta: 5_000,
+          productDelta: 5,
+          moraleDelta: -2,
+        },
+      },
+      {
+        id: 'quantize_models',
+        label: 'Nén mô hình để chạy tiết kiệm tài nguyên',
+        description: 'Không tốn thêm ngân sách nhưng độ chính xác AI và trải nghiệm giảm nhẹ.',
+        impactHint: '-5 Chất lượng SP, -6% Người dùng',
+        effect: { productDelta: -5, usersMultiplier: 0.94 },
+      },
+    ],
+  },
+
+  // Commerce (4)
+  {
+    id: 'commerce_mega_sale_campaign',
+    title: 'Siêu hội mua sắm 11.11 / Black Friday',
+    category: 'Thị trường',
+    industryFilter: ['commerce'],
+    description:
+      'Lượng truy cập mua sắm tăng gấp ba lần trong tuần lễ siêu khuyến mãi lớn nhất năm.',
+    choices: [
+      {
+        id: 'flash_sale_subsidy',
+        label: 'Tung voucher giảm sâu để bùng nổ đơn hàng',
+        description: 'Đẩy mạnh lượng người mua mới và tổng doanh thu nhưng tốn ngân sách trợ giá.',
+        impactHint: '+15% Người dùng, +$16K Chi phí quý, -8% Doanh thu quý',
+        effect: {
+          usersMultiplier: 1.15,
+          burnDelta: 16_000,
+          revenueMultiplier: 0.92,
+        },
+      },
+      {
+        id: 'bundle_margin_focus',
+        label: 'Bán combo giữ biên lợi nhuận thay vì giảm giá sốc',
+        description: 'Tăng nhẹ giá trị đơn trung bình và giữ đội vận hành ổn định.',
+        impactHint: '+2% ARPU, +2 Tinh thần',
+        effect: { arpuMultiplier: 1.02, moraleDelta: 2 },
+      },
+    ],
+  },
+  {
+    id: 'commerce_logistics_bottleneck',
+    title: 'Tắc nghẽn kho vận & giao hàng chặng cuối',
+    category: 'Đối thủ',
+    industryFilter: ['commerce'],
+    description:
+      'Đơn vị giao nhận quá tải mùa cao điểm khiến thời gian giao hàng kéo dài gấp đôi.',
+    choices: [
+      {
+        id: 'express_3pl_switch',
+        label: 'Thuê thêm đội giao hàng hỏa tốc dự phòng',
+        description: 'Chi phí quý tăng nhưng giữ trải nghiệm giao nhanh và giữ chân khách.',
+        impactHint: '+$8K Chi phí quý, -14% Doanh thu quý, -3 Tinh thần',
+        effect: { burnDelta: 8_000, revenueMultiplier: 0.86, moraleDelta: -3 },
+      },
+      {
+        id: 'delay_compensation_vouchers',
+        label: 'Chấp nhận giao chậm & tặng mã giảm giá lần sau',
+        description: 'Không tốn chi phí thuê ngoài nhưng mất một phần khách hàng thiếu kiên nhẫn.',
+        impactHint: '-12% Người dùng, -6 Tinh thần',
+        effect: { usersMultiplier: 0.88, moraleDelta: -6 },
+      },
+    ],
+  },
+  {
+    id: 'commerce_livestream_kol_boom',
+    title: 'Cơn sốt Livestream & KOL chốt đơn',
+    category: 'Thị trường',
+    industryFilter: ['commerce'],
+    description:
+      'Một nhóm KOL top đầu đề nghị hợp tác phiên livestream độc quyền giới thiệu sản phẩm của bạn.',
+    choices: [
+      {
+        id: 'sponsor_mega_live',
+        label: 'Chốt gói tài trợ Mega-Live chia hoa hồng',
+        description: 'Chi phí booking cao nhưng kéo lượng lớn khách hàng mới ngay trong quý.',
+        impactHint: '+$24K Chi phí quý, +15% Người dùng',
+        effect: { burnDelta: 24_000, usersMultiplier: 1.15 },
+      },
+      {
+        id: 'inhouse_live_team',
+        label: 'Tự xây đội livestream nội bộ dài hạn',
+        description: 'Tăng trưởng chậm hơn nhưng tối ưu biên lợi nhuận và tinh thần tự chủ.',
+        impactHint: '+8% Người dùng, +$14K Chi phí quý',
+        effect: { usersMultiplier: 1.08, burnDelta: 14_000 },
+      },
+    ],
+  },
+  {
+    id: 'commerce_return_rate_spike',
+    title: 'Tỷ lệ hoàn hàng COD tăng vọt',
+    category: 'Khách hàng',
+    industryFilter: ['commerce'],
+    description:
+      'Tỷ lệ bom hàng và đổi trả tăng lên 18% làm bào mòn biên lợi nhuận gộp.',
+    choices: [
+      {
+        id: 'require_prepaid_deposit',
+        label: 'Áp dụng xác nhận cọc trước với đơn giá trị cao',
+        description: 'Cải thiện chất lượng doanh thu nhưng làm giảm tốc độ chốt đơn mới.',
+        impactHint: '-15% Doanh thu quý, -3 Tinh thần',
+        effect: { revenueMultiplier: 0.85, moraleDelta: -3 },
+      },
+      {
+        id: 'upgrade_packaging_qa',
+        label: 'Đầu tư kiểm định đóng gói & đổi trả miễn phí',
+        description: 'Tốn thêm chi phí vận hành để hạn chế tỷ lệ hoàn đơn.',
+        impactHint: '+$10K Chi phí quý, -8% Doanh thu quý, +5 Chất lượng SP',
+        effect: { burnDelta: 10_000, revenueMultiplier: 0.92, productDelta: 5 },
+      },
+    ],
+  },
+
+  // EdTech / Health (4)
+  {
+    id: 'edhealth_accreditation_review',
+    title: 'Thẩm định chứng nhận chuyên môn Y tế / Giáo dục',
+    category: 'Khách hàng',
+    industryFilter: ['edtech_health'],
+    description:
+      'Hội đồng chuyên môn mở đợt đánh giá chất lượng nội dung và quy trình an toàn người dùng.',
+    choices: [
+      {
+        id: 'board_certification',
+        label: 'Mời hội đồng cố vấn chuyên môn thẩm định toàn diện',
+        description: 'Nâng uy tín thương hiệu rõ rệt và tăng bội số định giá.',
+        impactHint: '+$14K Chi phí quý, +6 Chất lượng SP, +0.15x Định giá',
+        effect: {
+          burnDelta: 14_000,
+          productDelta: 6,
+          valuationMultiplierDelta: 0.15,
+        },
+      },
+      {
+        id: 'self_attestation',
+        label: 'Tự rà soát nội bộ để tiết kiệm ngân sách',
+        description: 'Giữ chi phí thấp nhưng tốc độ tăng trưởng và tinh thần giảm nhẹ.',
+        impactHint: '-8% Người dùng, -5 Tinh thần',
+        effect: { usersMultiplier: 0.92, moraleDelta: -5 },
+      },
+    ],
+  },
+  {
+    id: 'edhealth_b2b_school_hospital',
+    title: 'Hợp đồng triển khai chuỗi Trường học / Phòng khám',
+    category: 'Khách hàng',
+    industryFilter: ['edtech_health'],
+    description:
+      'Một hệ thống 40 cơ sở giáo dục & y tế muốn mua gói triển khai đồng bộ trong 12 tháng.',
+    choices: [
+      {
+        id: 'deploy_dedicated_onboarding',
+        label: 'Cử đội ngũ triển khai trực tiếp tại cơ sở',
+        description: 'Thu tiền mặt trả trước lớn và tăng mạnh tệp người dùng tổ chức.',
+        impactHint: '+$10K Chi phí quý, +10% Người dùng, -8 Tinh thần',
+        effect: { burnDelta: 10_000, usersMultiplier: 1.1, moraleDelta: -8 },
+      },
+      {
+        id: 'remote_train_champions',
+        label: 'Đào tạo trực tuyến cho đầu mối quản lý',
+        description: 'Tiết kiệm nhân lực, tăng nhẹ ARPU gói tổ chức.',
+        impactHint: '-8% Doanh thu quý, +6% ARPU, -2 Tinh thần',
+        effect: {
+          revenueMultiplier: 0.92,
+          arpuMultiplier: 1.06,
+          moraleDelta: -2,
+        },
+      },
+    ],
+  },
+  {
+    id: 'edhealth_privacy_audit',
+    title: 'Kiểm định bảo mật hồ sơ học viên / bệnh nhân',
+    category: 'Nội bộ',
+    industryFilter: ['edtech_health'],
+    description:
+      'Quy định mới yêu cầu mã hóa đầu cuối toàn bộ hồ sơ sức khỏe và dữ liệu học tập cá nhân.',
+    choices: [
+      {
+        id: 'zero_trust_encryption',
+        label: 'Nâng cấp kiến trúc mã hóa đạt chuẩn quốc tế',
+        description: 'Chi phí hạ tầng tăng nhẹ nhưng bảo vệ vững chắc niềm tin khách hàng.',
+        impactHint: '+$14K Chi phí quý, +$4K Burn nền, +6 Chất lượng SP',
+        effect: { burnDelta: 14_000, baseBurnDelta: 4_000, productDelta: 6 },
+      },
+      {
+        id: 'minimal_compliance_patch',
+        label: 'Chỉ vá các điểm lưu trữ bắt buộc tối thiểu',
+        description: 'Giữ chi phí quý thấp nhưng làm chậm cải tiến tính năng và giảm niềm tin.',
+        impactHint: '-10% Người dùng, -4 Chất lượng SP, -4 Tinh thần',
+        effect: { usersMultiplier: 0.9, productDelta: -4, moraleDelta: -4 },
+      },
+    ],
+  },
+  {
+    id: 'edhealth_seasonal_enrollment',
+    title: 'Mùa cao điểm tuyển sinh / khám định kỳ',
+    category: 'Thị trường',
+    industryFilter: ['edtech_health'],
+    description:
+      'Nhu cầu đăng ký gói học tập và chăm sóc sức khỏe tăng mạnh đầu mùa tựu trường & kiểm tra định kỳ.',
+    choices: [
+      {
+        id: 'annual_plan_push',
+        label: 'Đẩy mạnh gói năm trả trước ưu đãi',
+        description: 'Bơm dòng tiền mặt tức thì và giữ chân người dùng dài hạn.',
+        impactHint: '+$10K Tiền mặt, +8% Người dùng, +$16K Chi phí quý',
+        effect: { cashDelta: 10_000, usersMultiplier: 1.08, burnDelta: 16_000 },
+      },
+      {
+        id: 'premium_coaching_tier',
+        label: 'Mở gói kèm chuyên gia 1-1 giá trị cao',
+        description: 'Tăng doanh thu trên mỗi người dùng nhưng đội vận hành chịu thêm áp lực.',
+        impactHint: '+4% ARPU, +$8K Chi phí quý, -3 Tinh thần',
+        effect: { arpuMultiplier: 1.04, burnDelta: 8_000, moraleDelta: -3 },
+      },
+    ],
+  },
+];
 
 export const MARKET_EVENTS: MarketEvent[] = [
   {
@@ -424,9 +849,11 @@ export const MARKET_EVENTS: MarketEvent[] = [
       },
     ],
   },
+  ...INDUSTRY_EVENTS,
 ];
 
 export interface EventPickContext {
+  industry?: IndustryId;
   quarter?: number;
   lastQuarterBurn?: number;
   valuation?: number;
@@ -716,6 +1143,8 @@ export function buildConsequenceEvent(
   }
 }
 
+const RECENT_EVENT_COOLDOWN = 5;
+
 export function pickMarketEvent(
   seenEventIds: string[],
   preferredCategories: EventCategory[] = [],
@@ -723,6 +1152,11 @@ export function pickMarketEvent(
   context: EventPickContext = {},
 ): { event: MarketEvent; nextSeenIds: string[] } {
   const isEligible = (e: MarketEvent) => {
+    if (e.industryFilter && e.industryFilter.length > 0) {
+      if (!context.industry || !e.industryFilter.includes(context.industry)) {
+        return false;
+      }
+    }
     if (e.id === 'midgame_acquisition_offer') {
       return (context.quarter ?? 1) >= 6 && (context.valuation ?? 0) >= 2_500_000;
     }
@@ -800,19 +1234,37 @@ export function pickMarketEvent(
   }
 
   const unseen = eligibleAll.filter((e) => !seenEventIds.includes(e.id));
-  const basePool = unseen.length > 0 ? unseen : eligibleAll;
+  const recentIds = seenEventIds.slice(-RECENT_EVENT_COOLDOWN);
+  const cooledPool = eligibleAll.filter((e) => !recentIds.includes(e.id));
+  const basePool =
+    unseen.length > 0
+      ? unseen
+      : cooledPool.length > 0
+        ? cooledPool
+        : eligibleAll;
 
+  const industryPool = context.industry
+    ? basePool.filter((e) => e.industryFilter?.includes(context.industry!))
+    : [];
   const preferredPool =
     preferredCategories.length > 0
       ? basePool.filter((e) => preferredCategories.includes(e.category))
       : [];
 
-  const usePreferred = preferredPool.length > 0 && rng() < 0.6;
-  const pool = usePreferred ? preferredPool : basePool;
+  const roll = rng();
+  let pool = basePool;
+  if (industryPool.length > 0 && roll < 0.26) {
+    pool = industryPool;
+  } else if (preferredPool.length > 0 && roll < 0.6) {
+    pool = preferredPool;
+  }
+
   const index = Math.min(pool.length - 1, Math.floor(rng() * pool.length));
   const chosen = pool[index];
   const nextSeenIds =
-    unseen.length > 0 ? [...seenEventIds, chosen.id] : [chosen.id];
+    unseen.length > 0
+      ? [...seenEventIds, chosen.id]
+      : Array.from(new Set([...recentIds, chosen.id]));
 
   return { event: chosen, nextSeenIds };
 }

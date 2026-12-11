@@ -909,6 +909,7 @@ export function submitQuarterActions(
     industryConfig.preferredEventCategories,
     rng,
     {
+      industry: normalized.industry,
       quarter: normalized.quarter,
       lastQuarterBurn: normalized.lastQuarterBurn,
       valuation: normalized.valuation,

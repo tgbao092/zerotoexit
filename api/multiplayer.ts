@@ -1,4 +1,3 @@
-/// <reference path="./node-globals.d.ts" />
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
