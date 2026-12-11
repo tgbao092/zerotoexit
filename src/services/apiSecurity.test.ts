@@ -1121,4 +1121,125 @@ describe('Serverless API Security (start-run, submit-run, multiplayer)', () => {
     expect((sSubmit.body as { runId: string }).runId).toBe('lifecycle-run-1');
     expect(tokenStore.row?.consumed_at).toBeTruthy();
   });
+
+  it('verifies early bankruptcy (Q5-Q8) end-to-end with server-issued seedToken and no-store headers', async () => {
+    const tokenStore: {
+      row: {
+        id: string;
+        seed: string;
+        user_id: string | null;
+        consumed_at: string | null;
+        expires_at: string;
+      } | null;
+    } = { row: null };
+
+    mockCreateClient.mockReturnValue({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: null } }) },
+      from: (table: string) => {
+        if (table === 'run_seed_tokens') {
+          return {
+            select: (cols: string) => {
+              if (cols === 'id') {
+                return {
+                  eq: () => ({
+                    gte: vi.fn().mockResolvedValue({ count: 0, error: null }),
+                  }),
+                };
+              }
+              return {
+                eq: () => ({
+                  eq: () => ({
+                    maybeSingle: vi.fn().mockImplementation(async () => ({
+                      data: tokenStore.row,
+                      error: null,
+                    })),
+                  }),
+                }),
+              };
+            },
+            insert: vi.fn(async (row: NonNullable<typeof tokenStore.row>) => {
+              tokenStore.row = { ...row, consumed_at: null };
+              return { error: null };
+            }),
+            update: (payload: { consumed_at: string | null }) => ({
+              eq: () => ({
+                eq: () => ({
+                  is: () => ({
+                    gt: () => ({
+                      select: () => ({
+                        maybeSingle: vi.fn().mockImplementation(async () => {
+                          if (tokenStore.row) {
+                            tokenStore.row.consumed_at = payload.consumed_at;
+                            return { data: { id: tokenStore.row.id }, error: null };
+                          }
+                          return { data: null, error: null };
+                        }),
+                      }),
+                    }),
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'startup_runs') {
+          return {
+            insert: () => ({
+              select: () => ({
+                single: vi.fn().mockResolvedValue({
+                  data: { id: 'early-bankrupt-run-1' },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        return { insert: vi.fn().mockResolvedValue({ error: null }) };
+      },
+    });
+
+    const { res: rStart, state: sStart } = makeRes();
+    await startRunHandler({ method: 'POST', headers: {} }, rStart);
+    expect(sStart.status).toBe(200);
+    expect(sStart.headers['Cache-Control']).toBe('no-store');
+    const { seed, seedToken } = sStart.body as { seed: string; seedToken: string };
+
+    let game = createInitialState('saas_ai', 'standard', {
+      seed,
+      seedToken,
+      marketSentiment: 'macro_caution',
+    });
+
+    let guard = 0;
+    while (game.phase !== 'gameover' && guard < 16) {
+      guard += 1;
+      game = submitQuarterActions(game, ['competitive_strike', 'b2b_sales']);
+      game = resolveQuarterEvent(game, game.activeEvent!.choices[0].id);
+    }
+    expect(game.phase).toBe('gameover');
+    expect(game.endgame?.victory).toBe(false);
+    expect(game.endgame?.quartersSurvived).toBeLessThanOrEqual(8);
+
+    const { res: rSubmit, state: sSubmit } = makeRes();
+    await submitRunHandler(
+      {
+        method: 'POST',
+        headers: {},
+        body: {
+          profile: { founderName: 'Guest', companyName: 'BurnCo', industry: 'saas_ai' },
+          seed: game.seed,
+          seedToken: game.seedToken,
+          initialGameMode: game.initialGameMode,
+          difficulty: game.difficulty,
+          initialMarketSentiment: game.initialMarketSentiment,
+          commands: game.replayLog,
+        },
+      },
+      rSubmit,
+    );
+    expect(sSubmit.status).toBe(200);
+    expect(sSubmit.headers['Cache-Control']).toBe('no-store');
+    expect((sSubmit.body as { endingStatus: string }).endingStatus).toBe('bankrupt');
+    expect(tokenStore.row?.consumed_at).toBeTruthy();
+  });
 });

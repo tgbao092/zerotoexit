@@ -144,6 +144,8 @@ describe('Supabase telemetry service (Server-Verified Only)', () => {
       '/api/start-run',
       expect.objectContaining({
         method: 'POST',
+        body: '{}',
+        cache: 'no-store',
         headers: expect.objectContaining({ Authorization: 'Bearer jwt-123' }),
       }),
     );
@@ -200,6 +202,44 @@ describe('Supabase telemetry service (Server-Verified Only)', () => {
       message: 'Missing env',
     });
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('requestServerRunSeed falls back to guest when getSession throws and flags invalid 200 SPA fallback responses', async () => {
+    mockGetSession.mockRejectedValueOnce(new Error('IndexedDB locked'));
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => {
+          throw new Error('Unexpected token < in JSON');
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          seed: 'ZTE-GUEST-OK',
+          seedToken: 'guest.sig',
+        }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const spaFallbackRes = await requestServerRunSeed();
+    expect(spaFallbackRes.ok).toBe(false);
+    if (!spaFallbackRes.ok) {
+      expect(spaFallbackRes.reason).toBe('error');
+      expect(spaFallbackRes.message).toContain('HTTP 200');
+    }
+
+    const guestOkRes = await requestServerRunSeed();
+    expect(guestOkRes).toEqual({
+      ok: true,
+      seed: 'ZTE-GUEST-OK',
+      seedToken: 'guest.sig',
+      expiresAt: undefined,
+    });
   });
 
   it('saveCompletedRun returns missing_seed_token without fetching for unsigned normal runs, but still submits Daily Challenge', async () => {

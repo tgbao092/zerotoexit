@@ -129,37 +129,36 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
-  if (supabase?.auth?.getSession) {
-    const { data: sessionData } = await supabase.auth.getSession();
-    const accessToken = sessionData?.session?.access_token;
-    if (accessToken) {
-      headers.Authorization = `Bearer ${accessToken}`;
+  try {
+    if (supabase?.auth?.getSession) {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData?.session?.access_token;
+      if (accessToken) {
+        headers.Authorization = `Bearer ${accessToken}`;
+      }
     }
+  } catch {
+    // Fall back to guest request if local session lookup fails
   }
   return headers;
 }
+
+const START_RUN_RETRY_DELAYS_MS = [250, 600] as const;
 
 export async function requestServerRunSeed(): Promise<StartServerRunResult> {
   if (typeof fetch !== 'function') {
     return { ok: false, reason: 'not_configured' };
   }
 
-  let headers: Record<string, string>;
-  try {
-    headers = await getAuthHeaders();
-  } catch (err) {
-    return {
-      ok: false,
-      reason: 'error',
-      message: err instanceof Error ? err.message : 'Lỗi lấy phiên đăng nhập.',
-    };
-  }
+  const headers = await getAuthHeaders();
 
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  for (let attempt = 0; attempt <= START_RUN_RETRY_DELAYS_MS.length; attempt += 1) {
     try {
       const res = await fetch('/api/start-run', {
         method: 'POST',
         headers,
+        body: '{}',
+        cache: 'no-store',
       });
       const json = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
@@ -199,8 +198,23 @@ export async function requestServerRunSeed(): Promise<StartServerRunResult> {
         };
       }
 
-      if (attempt === 0 && res.status >= 500) {
-        await new Promise((resolve) => setTimeout(resolve, 250));
+      if (res.ok && (!json.ok || !json.seed || !json.seedToken)) {
+        console.warn('[start-run] invalid_200_response', {
+          status: res.status,
+          reason: json.reason,
+        });
+        return {
+          ok: false,
+          reason: 'error',
+          message:
+            json.error ??
+            `Phản hồi /api/start-run không hợp lệ hoặc bị định tuyến nhầm sang SPA (HTTP ${res.status}).`,
+        };
+      }
+
+      const retryDelay = START_RUN_RETRY_DELAYS_MS[attempt];
+      if (retryDelay !== undefined && res.status >= 500) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelay));
         continue;
       }
 
@@ -217,8 +231,9 @@ export async function requestServerRunSeed(): Promise<StartServerRunResult> {
           `Không thể cấp seed từ server (HTTP ${res.status}${json.reason ? `: ${json.reason}` : ''}).`,
       };
     } catch (err) {
-      if (attempt === 0) {
-        await new Promise((resolve) => setTimeout(resolve, 250));
+      const retryDelay = START_RUN_RETRY_DELAYS_MS[attempt];
+      if (retryDelay !== undefined) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelay));
         continue;
       }
       return {
@@ -293,6 +308,7 @@ export async function saveCompletedRun(
     const res = await fetch('/api/submit-run', {
       method: 'POST',
       headers,
+      cache: 'no-store',
       body: JSON.stringify({
         profile,
         seed: game.seed,

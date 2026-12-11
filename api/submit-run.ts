@@ -75,6 +75,7 @@ function mapEndingStatus(
 
 export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
 
   if (req.method !== 'POST') {
     res.status(405).json({ ok: false, reason: 'method_not_allowed', error: 'Method Not Allowed' });
