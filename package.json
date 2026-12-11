@@ -8,9 +8,11 @@
     "build": "tsc -b && vite build",
     "typecheck:client": "tsc -b",
     "typecheck:api": "tsc -p tsconfig.api.json --noEmit",
-    "typecheck": "npm run typecheck:client && npm run typecheck:api",
+    "typecheck:node": "tsc -p tsconfig.node.json --noEmit",
+    "typecheck": "npm run typecheck:client && npm run typecheck:api && npm run typecheck:node",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "sim": "vite-node balance_sim.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

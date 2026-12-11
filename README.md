@@ -23,11 +23,12 @@ npm run dev
 |---|---|
 | `npm run dev` | Khởi chạy Vite dev server |
 | `npm run build` | Typecheck client (`tsc -b`) và build production bundle (`dist/`) |
-| `npm run typecheck` | Chạy typecheck cho cả client (`src/`) lẫn serverless API (`api/`) |
+| `npm run typecheck` | Chạy typecheck cho cả client (`src/`), serverless API (`api/`) và các script ở thư mục gốc |
 | `npm run typecheck:client` | Typecheck riêng phần client (`tsconfig.json`) |
 | `npm run typecheck:api` | Typecheck riêng phần serverless API (`tsconfig.api.json`) |
+| `npm run typecheck:node` | Typecheck riêng các script Node/Vite ở thư mục gốc (`tsconfig.node.json`) |
 | `npm test` | Chạy toàn bộ bộ test Vitest |
-| `npx vite-node balance_sim.ts` | Chạy mô phỏng cân bằng kinh tế Monte Carlo (300 ván / chiến lược / độ khó) |
+| `npm run sim` | Chạy mô phỏng cân bằng kinh tế Monte Carlo (300 ván / chiến lược / độ khó) |
 
 ## Cấu hình biến môi trường
 
