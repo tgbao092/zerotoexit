@@ -1,4 +1,4 @@
-import { DIFFICULTY_CONFIG, IPO_THRESHOLDS } from './difficulty';
+import { DIFFICULTY_CONFIG, IPO_THRESHOLDS } from './difficulty.js';
 import type {
   Competitor,
   CompetitorPersonality,
@@ -12,7 +12,7 @@ import type {
   MacroCycle,
   MarketSentimentId,
   TermSheetType,
-} from './types';
+} from './types.js';
 
 export const MAX_QUARTERS = 16;
 export const MAX_ENDLESS_QUARTERS = 1000;

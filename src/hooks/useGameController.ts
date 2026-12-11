@@ -270,6 +270,8 @@ export function useGameController() {
   const decisionTimesRef = useRef<Record<number, number>>({});
   const hasSavedRunRef = useRef<boolean>(false);
   const runSessionIdRef = useRef<number>(1);
+  const seedStartErrorRef = useRef<string | null>(null);
+  const isStartingRunRef = useRef<boolean>(false);
   const liveSentimentRef = useRef<MarketSentimentId>(liveSentiment);
   const liveNewsSnapshotRef = useRef<MarketNewsSnapshot>(liveNewsSnapshot);
 
@@ -455,10 +457,17 @@ export function useGameController() {
       } else if (res.reason === 'not_configured') {
         dispatch({ type: 'SET_SYNC_STATUS', status: 'not_configured' });
       } else {
+        const baseMsg = res.message ?? 'Không thể lưu dữ liệu.';
+        const detailedMsg =
+          !finishedGame.seedToken &&
+          !finishedGame.challengeDate &&
+          seedStartErrorRef.current
+            ? `${baseMsg} — Nguyên nhân lúc bắt đầu ván: ${seedStartErrorRef.current}`
+            : baseMsg;
         dispatch({
           type: 'SET_SYNC_STATUS',
           status: 'error',
-          error: res.message ?? 'Không thể lưu dữ liệu.',
+          error: detailedMsg,
         });
       }
     },
@@ -523,20 +532,33 @@ export function useGameController() {
 
   const handleStartNewRun = useCallback(
     async (profile: RunProfile) => {
-      const seedRes = await requestServerRunSeed();
-      if (seedRes.ok) {
-        startFreshGame(profile, {
-          seed: seedRes.seed,
-          seedToken: seedRes.seedToken,
-        });
-        return;
+      if (isStartingRunRef.current) return;
+      isStartingRunRef.current = true;
+      try {
+        const seedRes = await requestServerRunSeed();
+        if (seedRes.ok) {
+          seedStartErrorRef.current = null;
+          startFreshGame(profile, {
+            seed: seedRes.seed,
+            seedToken: seedRes.seedToken,
+          });
+          return;
+        }
+        seedStartErrorRef.current =
+          seedRes.message ??
+          (seedRes.reason === 'not_configured'
+            ? 'Server chưa cấu hình RUN_SEED_SECRET / Supabase Service Role.'
+            : 'Không thể xin seedToken từ /api/start-run.');
+        startFreshGame(profile);
+      } finally {
+        isStartingRunRef.current = false;
       }
-      startFreshGame(profile);
     },
     [startFreshGame],
   );
 
   const handleStartDailyChallenge = useCallback(() => {
+    seedStartErrorRef.current = null;
     const daily = getDailyChallengeConfig();
     const dailyProfile: RunProfile = {
       founderName: authUser?.displayName || 'Founder',
@@ -555,6 +577,7 @@ export function useGameController() {
   const handleResumeSavedRun = useCallback(() => {
     if (!state.savedRun) return;
     runSessionIdRef.current += 1;
+    seedStartErrorRef.current = null;
     decisionTimesRef.current = { ...state.savedRun.decisionTimesMs };
     hasSavedRunRef.current = false;
     quarterStartRef.current = Date.now();
@@ -564,10 +587,13 @@ export function useGameController() {
       profile: state.savedRun.profile,
       game: {
         ...state.savedRun.game,
-        marketSentiment: state.savedRun.game.marketSentiment ?? liveSentiment,
+        marketSentiment:
+          state.savedRun.game.marketSentiment ??
+          state.savedRun.game.initialMarketSentiment ??
+          null,
       },
     });
-  }, [liveSentiment, state.savedRun]);
+  }, [state.savedRun]);
 
   const handleDiscardSavedRun = useCallback(() => {
     if (state.savedRun && state.savedRun.game.phase !== 'gameover') {

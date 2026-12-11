@@ -4,7 +4,7 @@ import {
   computeFundingDilution,
   DOWN_ROUND_RUNWAY_MONTHS,
   FUNDING_ROUNDS,
-} from './constants';
+} from './constants.js';
 import type {
   ActionAvailability,
   ActionDefinition,
@@ -12,7 +12,7 @@ import type {
   EffectiveGambleInfo,
   GameState,
   IndustryId,
-} from './types';
+} from './types.js';
 
 export const ACTION_DEFINITIONS: Record<ActionId, ActionDefinition> = {
   product_sprint: {

@@ -8,7 +8,7 @@ import type {
   DifficultyLevel,
   GameState,
   MarketEvent,
-} from './types';
+} from './types.js';
 
 function formatShortUsd(value: number): string {
   const abs = Math.abs(value);

@@ -1,4 +1,4 @@
-import { buildAuctionEvent } from './auction';
+import { buildAuctionEvent } from './auction.js';
 import type {
   Competitor,
   DifficultyLevel,
@@ -7,7 +7,7 @@ import type {
   IndustryId,
   MarketEvent,
   PendingConsequence,
-} from './types';
+} from './types.js';
 
 export const INDUSTRY_EVENTS: MarketEvent[] = [
   // FinTech (4)

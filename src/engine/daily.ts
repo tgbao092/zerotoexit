@@ -1,6 +1,6 @@
-import { INDUSTRY_LIST } from './constants';
-import { hashSeed, mulberry32 } from './rng';
-import type { IndustryId, MarketSentimentId } from './types';
+import { INDUSTRY_LIST } from './constants.js';
+import { hashSeed, mulberry32 } from './rng.js';
+import type { IndustryId, MarketSentimentId } from './types.js';
 
 export interface DailyChallengeConfig {
   challengeDate: string;

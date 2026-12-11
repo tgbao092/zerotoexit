@@ -629,4 +629,354 @@ describe('Serverless API Security (start-run, submit-run, multiplayer)', () => {
     );
     expect(sDup.status).toBe(400);
   });
+
+  it('start-run returns structured reason codes for missing env, DB insert errors, and unexpected exceptions', async () => {
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '');
+    const { res: rNoKey, state: sNoKey } = makeRes();
+    await startRunHandler({ method: 'POST', headers: {} }, rNoKey);
+    expect(sNoKey.status).toBe(503);
+    expect((sNoKey.body as { reason: string }).reason).toBe('server_not_configured');
+
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-role-secret');
+    mockCreateClient.mockReturnValue({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: null } }) },
+      from: () => ({
+        select: () => ({
+          eq: () => ({ gte: vi.fn().mockResolvedValue({ count: 0, error: null }) }),
+        }),
+        insert: vi.fn().mockResolvedValue({
+          error: { code: '42P01', message: 'relation "run_seed_tokens" does not exist' },
+        }),
+      }),
+    });
+
+    const { res: rDbErr, state: sDbErr } = makeRes();
+    await startRunHandler({ method: 'POST', headers: {} }, rDbErr);
+    expect(sDbErr.status).toBe(500);
+    expect((sDbErr.body as { reason: string }).reason).toBe('seed_token_db_error');
+
+    const { res: rCrash, state: sCrash } = makeRes();
+    const throwingHeaders = Object.defineProperty({}, 'x-forwarded-for', {
+      get() {
+        throw new Error('Unexpected header failure');
+      },
+    });
+    await startRunHandler({ method: 'POST', headers: throwingHeaders }, rCrash);
+    expect(sCrash.status).toBe(500);
+    expect((sCrash.body as { reason: string }).reason).toBe('unexpected_error');
+  });
+
+  it('submit-run distinguishes env, token expiry, user mismatch, DB errors, replay errors, and rolls back token on startup_runs failure', async () => {
+    const finished = playToGameover('ZTE-DIAG001');
+    expect(finished.phase).toBe('gameover');
+
+    // 1. Missing RUN_SEED_SECRET -> 503 server_not_configured
+    vi.stubEnv('RUN_SEED_SECRET', '');
+    mockCreateClient.mockReturnValue({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: null } }) },
+      from: vi.fn(),
+    });
+    const { res: rNoSecret, state: sNoSecret } = makeRes();
+    await submitRunHandler(
+      {
+        method: 'POST',
+        headers: {},
+        body: {
+          profile: { founderName: 'A', companyName: 'B', industry: 'saas_ai' },
+          seed: 'ZTE-DIAG001',
+          seedToken: 'any',
+          initialMarketSentiment: 'macro_caution',
+          commands: finished.replayLog,
+        },
+      },
+      rNoSecret,
+    );
+    expect(sNoSecret.status).toBe(503);
+    expect((sNoSecret.body as { reason: string }).reason).toBe('server_not_configured');
+
+    vi.stubEnv('RUN_SEED_SECRET', TEST_SECRET);
+
+    // 2. Expired HMAC token -> 400 invalid_seed_token
+    const expiredHmacToken = signHmacToken(
+      {
+        typ: 'run_seed',
+        tid: 'tok-exp-1',
+        seed: 'ZTE-DIAG001',
+        uid: null,
+        exp: Date.now() - 10_000,
+      },
+      TEST_SECRET,
+    );
+    const { res: rExpHmac, state: sExpHmac } = makeRes();
+    await submitRunHandler(
+      {
+        method: 'POST',
+        headers: {},
+        body: {
+          profile: { founderName: 'A', companyName: 'B', industry: 'saas_ai' },
+          seed: 'ZTE-DIAG001',
+          seedToken: expiredHmacToken,
+          initialMarketSentiment: 'macro_caution',
+          commands: finished.replayLog,
+        },
+      },
+      rExpHmac,
+    );
+    expect(sExpHmac.status).toBe(400);
+    expect((sExpHmac.body as { reason: string }).reason).toBe('invalid_seed_token');
+
+    // 3. Token belonging to a different user -> 403 seed_token_user_mismatch
+    const otherUserToken = signHmacToken(
+      {
+        typ: 'run_seed',
+        tid: 'tok-uid-1',
+        seed: 'ZTE-DIAG001',
+        uid: 'user-owner',
+        exp: Date.now() + 60_000,
+      },
+      TEST_SECRET,
+    );
+    const { res: rUid, state: sUid } = makeRes();
+    await submitRunHandler(
+      {
+        method: 'POST',
+        headers: {},
+        body: {
+          profile: { founderName: 'A', companyName: 'B', industry: 'saas_ai' },
+          seed: 'ZTE-DIAG001',
+          seedToken: otherUserToken,
+          initialMarketSentiment: 'macro_caution',
+          commands: finished.replayLog,
+        },
+      },
+      rUid,
+    );
+    expect(sUid.status).toBe(403);
+    expect((sUid.body as { reason: string }).reason).toBe('seed_token_user_mismatch');
+
+    const validToken = signHmacToken(
+      {
+        typ: 'run_seed',
+        tid: 'tok-diag-1',
+        seed: 'ZTE-DIAG001',
+        uid: null,
+        exp: Date.now() + 60_000,
+      },
+      TEST_SECRET,
+    );
+
+    // 4. DB lookup error on run_seed_tokens -> 500 seed_token_db_error (not 400!)
+    mockCreateClient.mockReturnValue({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: null } }) },
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: null,
+                error: { code: '42P01', message: 'relation missing' },
+              }),
+            }),
+          }),
+        }),
+      }),
+    });
+    const { res: rLookupErr, state: sLookupErr } = makeRes();
+    await submitRunHandler(
+      {
+        method: 'POST',
+        headers: {},
+        body: {
+          profile: { founderName: 'A', companyName: 'B', industry: 'saas_ai' },
+          seed: 'ZTE-DIAG001',
+          seedToken: validToken,
+          initialMarketSentiment: 'macro_caution',
+          commands: finished.replayLog,
+        },
+      },
+      rLookupErr,
+    );
+    expect(sLookupErr.status).toBe(500);
+    expect((sLookupErr.body as { reason: string }).reason).toBe('seed_token_db_error');
+
+    // 5. DB row expired -> 400 seed_token_expired
+    mockCreateClient.mockReturnValue({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: null } }) },
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: {
+                  id: 'tok-diag-1',
+                  consumed_at: null,
+                  expires_at: new Date(Date.now() - 5_000).toISOString(),
+                },
+                error: null,
+              }),
+            }),
+          }),
+        }),
+      }),
+    });
+    const { res: rDbExp, state: sDbExp } = makeRes();
+    await submitRunHandler(
+      {
+        method: 'POST',
+        headers: {},
+        body: {
+          profile: { founderName: 'A', companyName: 'B', industry: 'saas_ai' },
+          seed: 'ZTE-DIAG001',
+          seedToken: validToken,
+          initialMarketSentiment: 'macro_caution',
+          commands: finished.replayLog,
+        },
+      },
+      rDbExp,
+    );
+    expect(sDbExp.status).toBe(400);
+    expect((sDbExp.body as { reason: string }).reason).toBe('seed_token_expired');
+
+    // 6. Unfinished run -> 400 replay_not_gameover & invalid choice -> 400 replay_failed
+    mockCreateClient.mockReturnValue({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: null } }) },
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: {
+                  id: 'tok-diag-1',
+                  consumed_at: null,
+                  expires_at: new Date(Date.now() + 60_000).toISOString(),
+                },
+                error: null,
+              }),
+            }),
+          }),
+        }),
+      }),
+    });
+
+    const { res: rNotOver, state: sNotOver } = makeRes();
+    await submitRunHandler(
+      {
+        method: 'POST',
+        headers: {},
+        body: {
+          profile: { founderName: 'A', companyName: 'B', industry: 'saas_ai' },
+          seed: 'ZTE-DIAG001',
+          seedToken: validToken,
+          initialMarketSentiment: 'macro_caution',
+          commands: finished.replayLog.slice(0, 1),
+        },
+      },
+      rNotOver,
+    );
+    expect(sNotOver.status).toBe(400);
+    expect((sNotOver.body as { reason: string }).reason).toBe('replay_not_gameover');
+
+    const { res: rBadReplay, state: sBadReplay } = makeRes();
+    await submitRunHandler(
+      {
+        method: 'POST',
+        headers: {},
+        body: {
+          profile: { founderName: 'A', companyName: 'B', industry: 'saas_ai' },
+          seed: 'ZTE-DIAG001',
+          seedToken: validToken,
+          initialMarketSentiment: 'macro_caution',
+          commands: [
+            {
+              type: 'quarter_turn',
+              actions: ['product_sprint', 'growth_campaign'],
+              eventChoiceId: 'non_existent_choice',
+            },
+          ],
+        },
+      },
+      rBadReplay,
+    );
+    expect(sBadReplay.status).toBe(400);
+    expect((sBadReplay.body as { reason: string }).reason).toBe('replay_failed');
+
+    // 7. startup_runs insert failure -> 500 db_insert_failed & rolls back consumed_at: null
+    const rollbackEqMock = vi.fn().mockResolvedValue({ error: null });
+    const updateMock = vi.fn((payload: { consumed_at: string | null }) => {
+      if (payload.consumed_at === null) {
+        return { eq: rollbackEqMock };
+      }
+      return {
+        eq: () => ({
+          eq: () => ({
+            is: () => ({
+              gt: () => ({
+                select: () => ({
+                  maybeSingle: vi.fn().mockResolvedValue({
+                    data: { id: 'tok-diag-1' },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          }),
+        }),
+      };
+    });
+
+    mockCreateClient.mockReturnValue({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: null } }) },
+      from: (table: string) => {
+        if (table === 'run_seed_tokens') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  maybeSingle: vi.fn().mockResolvedValue({
+                    data: {
+                      id: 'tok-diag-1',
+                      consumed_at: null,
+                      expires_at: new Date(Date.now() + 60_000).toISOString(),
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+            update: updateMock,
+          };
+        }
+        return {
+          insert: () => ({
+            select: () => ({
+              single: vi.fn().mockResolvedValue({
+                data: null,
+                error: { code: '23514', message: 'constraint failed' },
+              }),
+            }),
+          }),
+        };
+      },
+    });
+
+    const { res: rInsertFail, state: sInsertFail } = makeRes();
+    await submitRunHandler(
+      {
+        method: 'POST',
+        headers: {},
+        body: {
+          profile: { founderName: 'A', companyName: 'B', industry: 'saas_ai' },
+          seed: 'ZTE-DIAG001',
+          seedToken: validToken,
+          initialMarketSentiment: 'macro_caution',
+          commands: finished.replayLog,
+        },
+      },
+      rInsertFail,
+    );
+    expect(sInsertFail.status).toBe(500);
+    expect((sInsertFail.body as { reason: string }).reason).toBe('db_insert_failed');
+    expect(updateMock).toHaveBeenCalledWith({ consumed_at: null });
+    expect(rollbackEqMock).toHaveBeenCalledWith('id', 'tok-diag-1');
+  });
 });

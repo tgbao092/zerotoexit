@@ -5,7 +5,7 @@ import {
   getEffectiveGambleInfo,
   hasDiminishingReturns,
   pickQuarterlyWildcards,
-} from './actions';
+} from './actions.js';
 import {
   calculateRunwayMonths,
   computeCompetitorUsers,
@@ -24,14 +24,14 @@ import {
   MAX_QUARTERS,
   MAX_VALUATION,
   MIN_BASE_BURN_RATE,
-} from './constants';
+} from './constants.js';
 
 import {
   applyMultiplayerAuctionOutcome,
   buildAuctionEvent,
   computeAiAuctionBids,
   resolveAuctionChoice,
-} from './auction';
+} from './auction.js';
 import {
   computeActiveRivalPressure,
   computeBurnEscalation,
@@ -40,7 +40,7 @@ import {
   DIFFICULTY_CONFIG,
   evaluateEndgameExit,
   getIpoCriteria,
-} from './difficulty';
+} from './difficulty.js';
 
 export {
   applyMultiplayerAuctionOutcome,
@@ -55,8 +55,8 @@ export {
   getIpoCriteria,
   resolveAuctionChoice,
 };
-import { buildConsequenceEvent, pickMarketEvent } from './events';
-import { createSeededRng, generateRunSeed } from './rng';
+import { buildConsequenceEvent, pickMarketEvent } from './events.js';
+import { createSeededRng, generateRunSeed } from './rng.js';
 import type {
   ActionId,
   Competitor,
@@ -81,7 +81,7 @@ import type {
   QuarterSnapshot,
   ReplayCommand,
   TermSheetType,
-} from './types';
+} from './types.js';
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));

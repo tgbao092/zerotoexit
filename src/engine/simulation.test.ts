@@ -2075,4 +2075,85 @@ describe('Industry-Specific Events, Anti-Repeat & 1000-Quarter Endless Replay', 
       }),
     ).toThrow(/lặp lại/);
   });
+
+  it('matches client and server replayGameRun 100% across all 4 industries, Hard Mode, and early/IPO exits', () => {
+    const industries: GameState['industry'][] = [
+      'saas_ai',
+      'fintech',
+      'commerce',
+      'edtech_health',
+    ];
+
+    for (const industry of industries) {
+      let live = createInitialState(industry, 'standard', {
+        seed: `PARITY-${industry.toUpperCase()}`,
+        marketSentiment: 'tech_wave',
+        difficulty: industry === 'fintech' ? 'hard' : 'standard',
+      });
+
+      for (let q = 0; q < 16 && live.phase !== 'gameover'; q += 1) {
+        if (q === 0 && live.executivePool.length > 0 && live.cash >= live.executivePool[0].signingBonus) {
+          live = hireExecutive(live, live.executivePool[0].id);
+        }
+        if (q === 1 && live.cash >= 10_000) {
+          live = hireDepartmentStaff(live, 'engineers');
+        }
+        const avail = getAvailableActions(live)
+          .filter((a) => a.available)
+          .map((a) => a.definition.id);
+        live = submitQuarterActions(live, [avail[0], avail[1]]);
+        const safeChoice =
+          live.activeEvent!.choices.find((c) => !c.effect.immediateExitTier) ??
+          live.activeEvent!.choices[0];
+        live = resolveQuarterEvent(live, safeChoice.id);
+      }
+
+      const replayed = replayGameRun({
+        industry: live.industry,
+        gameMode: live.initialGameMode ?? live.gameMode,
+        difficulty: live.difficulty,
+        seed: live.seed,
+        marketSentiment: live.initialMarketSentiment,
+        commands: live.replayLog,
+      });
+
+      expect(replayed.phase).toBe(live.phase);
+      expect(replayed.quarter).toBe(live.quarter);
+      expect(replayed.cash).toBe(live.cash);
+      expect(replayed.revenue).toBe(live.revenue);
+      expect(replayed.valuation).toBe(live.valuation);
+      expect(replayed.equity).toBe(live.equity);
+      expect(replayed.morale).toBe(live.morale);
+      expect(replayed.productScore).toBe(live.productScore);
+      expect(replayed.seenEventIds).toEqual(live.seenEventIds);
+      expect(replayed.endgame).toEqual(live.endgame);
+    }
+
+    // Active IPO transition to endless and solo rejection of mp_auction_outcome
+    let ipoLive = {
+      ...createInitialState('saas_ai', 'standard', {
+        seed: 'PARITY-IPO-ENDLESS',
+        marketSentiment: 'capital_boom',
+      }),
+      quarter: 6,
+      cash: 1_500_000,
+      revenue: 550_000,
+      valuation: 20_000_000,
+      productScore: 85,
+      morale: 80,
+    };
+    ipoLive = executeActiveIpo(ipoLive, 'ambitious', true, 'ParityAI');
+    expect(ipoLive.gameMode).toBe('endless');
+    expect(ipoLive.hasIpoed).toBe(true);
+
+    expect(() =>
+      replayGameRun({
+        industry: 'saas_ai',
+        gameMode: 'standard',
+        seed: 'PARITY-SOLO-MP',
+        marketSentiment: null,
+        commands: [{ type: 'mp_auction_outcome', auctionId: 'auc-solo' }],
+      }),
+    ).toThrow(/chơi đơn/);
+  });
 });

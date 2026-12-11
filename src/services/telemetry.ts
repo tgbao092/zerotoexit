@@ -165,6 +165,7 @@ export async function requestServerRunSeed(): Promise<StartServerRunResult> {
     }
 
     if (res.status === 429 || json.reason === 'rate_limited') {
+      console.warn('[start-run]', { status: res.status, reason: json.reason });
       return {
         ok: false,
         reason: 'rate_limited',
@@ -175,17 +176,25 @@ export async function requestServerRunSeed(): Promise<StartServerRunResult> {
     }
 
     if (res.status === 503 || json.reason === 'server_not_configured') {
+      console.warn('[start-run]', { status: res.status, reason: json.reason });
       return {
         ok: false,
         reason: 'not_configured',
-        message: json.error,
+        message: json.error ?? `Server chưa cấu hình biến môi trường (HTTP ${res.status}).`,
       };
     }
 
+    console.warn('[start-run]', {
+      status: res.status,
+      reason: json.reason,
+      error: json.error,
+    });
     return {
       ok: false,
       reason: 'error',
-      message: json.error ?? 'Không thể cấp seed từ server.',
+      message:
+        json.error ??
+        `Không thể cấp seed từ server (HTTP ${res.status}${json.reason ? `: ${json.reason}` : ''}).`,
     };
   } catch (err) {
     return {
@@ -266,6 +275,7 @@ export async function saveCompletedRun(
     }
 
     if (res.status === 503 && json.reason === 'server_not_configured') {
+      console.warn('[submit-run]', { status: res.status, reason: json.reason });
       return {
         ok: false,
         reason: 'not_configured',
@@ -273,12 +283,23 @@ export async function saveCompletedRun(
       };
     }
 
+    console.error('[submit-run]', {
+      status: res.status,
+      reason: json.reason,
+      error: json.error,
+    });
+
+    const fallbackMsg = `Xác thực ván chơi trên server thất bại (HTTP ${res.status}). Ván chơi chưa được ghi lên Bảng xếp hạng.`;
+    const message = json.error
+      ? json.reason
+        ? `${json.error} (${json.reason})`
+        : json.error
+      : fallbackMsg;
+
     return {
       ok: false,
       reason: 'error',
-      message:
-        json.error ??
-        'Xác thực ván chơi trên server thất bại. Ván chơi chưa được ghi lên Bảng xếp hạng.',
+      message,
     };
   } catch (err) {
     return {

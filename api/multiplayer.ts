@@ -4,9 +4,9 @@ import {
   INDUSTRIES,
   MAX_QUARTERS,
   MAX_VALUATION,
-} from '../src/engine/constants';
-import { generateRunSeed, getMultiplayerRoomSeed } from '../src/engine/rng';
-import { createInitialState, replayGameRun } from '../src/engine/simulation';
+} from '../src/engine/constants.js';
+import { generateRunSeed, getMultiplayerRoomSeed } from '../src/engine/rng.js';
+import { createInitialState, replayGameRun } from '../src/engine/simulation.js';
 import type {
   IndustryId,
   MarketSentimentId,
@@ -14,7 +14,7 @@ import type {
   MultiplayerPlayer,
   MultiplayerRoom,
   ReplayCommand,
-} from '../src/engine/types';
+} from '../src/engine/types.js';
 import {
   type ApiReq,
   type ApiRes,
@@ -27,7 +27,7 @@ import {
   signHmacToken,
   verifyBearerUserId,
   verifyHmacToken,
-} from './_lib/serverAuth';
+} from './_lib/serverAuth.js';
 
 const MAX_ROOM_PLAYERS = 8;
 const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

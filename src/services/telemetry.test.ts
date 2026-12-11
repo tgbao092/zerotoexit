@@ -209,6 +209,36 @@ describe('Supabase telemetry service (Server-Verified Only)', () => {
       reason: 'error',
       message: 'Network offline',
     });
+
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        json: async () => {
+          throw new Error('Not JSON');
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        json: async () => ({
+          ok: false,
+          reason: 'seed_token_expired',
+          error: 'Seed của ván chơi này đã hết hạn.',
+        }),
+      });
+
+    expect(await saveCompletedRun(sampleProfile, finished, {})).toEqual({
+      ok: false,
+      reason: 'error',
+      message:
+        'Xác thực ván chơi trên server thất bại (HTTP 500). Ván chơi chưa được ghi lên Bảng xếp hạng.',
+    });
+    expect(await saveCompletedRun(sampleProfile, finished, {})).toEqual({
+      ok: false,
+      reason: 'error',
+      message: 'Seed của ván chơi này đã hết hạn. (seed_token_expired)',
+    });
     expect(mockRpc).not.toHaveBeenCalled();
   });
 

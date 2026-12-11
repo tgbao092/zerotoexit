@@ -16,19 +16,42 @@ export const SEED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const MP_TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 
 export function getSupabaseAdmin(): SupabaseClient | null {
-  const supabaseUrl =
-    process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const supabaseUrl = (
+    process.env.SUPABASE_URL ||
+    process.env.VITE_SUPABASE_URL ||
+    ''
+  ).trim();
+  const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   if (!supabaseUrl || !serviceRoleKey) return null;
 
-  return createClient(supabaseUrl, serviceRoleKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  try {
+    return createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  } catch {
+    return null;
+  }
 }
 
 export function getSigningSecret(): string | null {
   const secret = process.env.RUN_SEED_SECRET?.trim();
   return secret || null;
+}
+
+export function getMissingServerEnvVars(requireSigningSecret: boolean): string[] {
+  const missing: string[] = [];
+  const supabaseUrl = (
+    process.env.SUPABASE_URL ||
+    process.env.VITE_SUPABASE_URL ||
+    ''
+  ).trim();
+  const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  if (!supabaseUrl) missing.push('SUPABASE_URL');
+  if (!serviceRoleKey) missing.push('SUPABASE_SERVICE_ROLE_KEY');
+  if (requireSigningSecret && !getSigningSecret()) {
+    missing.push('RUN_SEED_SECRET');
+  }
+  return missing;
 }
 
 export function parseJsonBody<T>(req: ApiReq): T | null {

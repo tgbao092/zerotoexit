@@ -7,7 +7,7 @@ import type {
   ExitTier,
   ExitWaterfall,
   GambleOutcome,
-} from './types';
+} from './types.js';
 
 export const IPO_THRESHOLDS = {
   minAnnualizedRevenue: 1_600_000, // $400K/Q

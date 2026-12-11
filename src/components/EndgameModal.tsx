@@ -428,11 +428,8 @@ export function EndgameModal({
             </div>
           )}
           {syncStatus === 'error' && (
-            <div className="flex items-center justify-between gap-2 text-rose-700 dark:text-rose-300">
-              <span
-                className="truncate"
-                title={syncError ?? 'Không xác định'}
-              >
+            <div className="flex items-start justify-between gap-2 text-rose-700 dark:text-rose-300">
+              <span className="break-words leading-relaxed">
                 Lỗi đồng bộ Supabase: {syncError ?? 'Không xác định'}
               </span>
               <button
