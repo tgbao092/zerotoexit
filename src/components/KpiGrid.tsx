@@ -239,7 +239,7 @@ export function KpiGrid({
               <InfoTooltip
                 id="cash"
                 label="Tiền mặt"
-                text="Tăng nhờ Doanh thu, Gọi vốn, IPO; giảm do Burn Rate và chi phí thẻ. Về ≤ $0 là phá sản."
+                text="Tăng nhờ Doanh thu, Gọi vốn, IPO; giảm do Burn Rate và chi phí thẻ. Quyết định trực tiếp Runway; về ≤ $0 là phá sản."
                 activeId={activeTooltip}
                 onToggle={toggleTooltip}
               />
@@ -348,7 +348,7 @@ export function KpiGrid({
               <InfoTooltip
                 id="burn"
                 label="Burn Rate"
-                text="Tiền đốt mỗi quý (chi phí nền + lương C-Level + thẻ). Giảm bằng Tối ưu vận hành hoặc CFO."
+                text="Tiền đốt mỗi quý (chi phí nền + lương C-Level + thẻ). Nếu Doanh thu ≥ Burn Rate, Runway đạt Tự chủ dòng tiền."
                 activeId={activeTooltip}
                 onToggle={toggleTooltip}
               />

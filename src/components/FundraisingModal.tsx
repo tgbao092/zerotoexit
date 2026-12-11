@@ -63,7 +63,18 @@ export function FundraisingModal({
           </button>
         </div>
 
-        <div className="mt-4 space-y-3">
+        <div className="mt-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+          <div>
+            <strong className="text-[var(--text-primary)]">Liq. Pref (Ưu tiên thanh lý):</strong>{' '}
+            Khi Exit, nhà đầu tư được nhận trước <code className="text-[var(--text-primary)]">1x–2x</code> vốn đã rót (nếu cao hơn tỷ lệ cổ phần) trước khi chia cho Founder.
+          </div>
+          <div className="mt-1">
+            <strong className="text-[var(--text-primary)]">Convertible Note (Nợ chuyển đổi):</strong>{' '}
+            Khoản nợ cố định bị trừ đầu tiên khỏi giá trị Exit trước mọi cổ đông.
+          </div>
+        </div>
+
+        <div className="mt-3 space-y-3">
           {offers.map((offer) => {
             const isSelected = selectedTermSheet === offer.type;
             const isRisky = offer.type !== 'clean_standard';

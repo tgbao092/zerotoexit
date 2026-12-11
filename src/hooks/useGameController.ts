@@ -51,6 +51,10 @@ import {
   type SavedRunSnapshot,
 } from '../services/saveGame';
 import {
+  recordPlaytestSummary,
+  type PlaytestRunSummary,
+} from '../services/playtestLog';
+import {
   requestServerRunSeed,
   saveCompletedRun,
   type RunProfile,
@@ -245,6 +249,8 @@ export function useGameController() {
   );
   const [theme, setTheme] = useState<ThemeMode>(() => resolveInitialTheme());
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [playtestSummary, setPlaytestSummary] =
+    useState<PlaytestRunSummary | null>(null);
   const [liveSentiment, setLiveSentiment] = useState<MarketSentimentId>(() =>
     computeMarketSentiment(FALLBACK_MARKET_NEWS),
   );
@@ -307,6 +313,7 @@ export function useGameController() {
       decisionTimesRef.current = {};
       hasSavedRunRef.current = false;
       quarterStartRef.current = Date.now();
+      setPlaytestSummary(null);
       dispatch({ type: 'START_FRESH_GAME', profile, game: freshGame });
     },
     [],
@@ -456,6 +463,11 @@ export function useGameController() {
       !hasSavedRunRef.current
     ) {
       hasSavedRunRef.current = true;
+      const summary = recordPlaytestSummary(
+        state.game,
+        decisionTimesRef.current,
+      );
+      setPlaytestSummary(summary);
       if (!state.game.challengeDate) {
         dispatch({ type: 'SET_SAVED_RUN', savedRun: null });
         void clearSavedProgress(authUser?.id ?? null);
@@ -536,6 +548,7 @@ export function useGameController() {
     decisionTimesRef.current = { ...state.savedRun.decisionTimesMs };
     hasSavedRunRef.current = false;
     quarterStartRef.current = Date.now();
+    setPlaytestSummary(null);
     dispatch({
       type: 'RESUME_SAVED_RUN',
       profile: state.savedRun.profile,
@@ -547,9 +560,16 @@ export function useGameController() {
   }, [liveSentiment, state.savedRun]);
 
   const handleDiscardSavedRun = useCallback(() => {
+    if (state.savedRun && state.savedRun.game.phase !== 'gameover') {
+      recordPlaytestSummary(
+        state.savedRun.game,
+        state.savedRun.decisionTimesMs,
+        'abandoned',
+      );
+    }
     dispatch({ type: 'SET_SAVED_RUN', savedRun: null });
     void clearSavedProgress(authUser?.id ?? null);
-  }, [authUser?.id]);
+  }, [authUser?.id, state.savedRun]);
 
   const handleSaveAndExitToHub = useCallback(async () => {
     if (
@@ -709,12 +729,24 @@ export function useGameController() {
   );
 
   const handleReset = useCallback(() => {
+    if (
+      state.screenMode === 'game' &&
+      state.game.phase !== 'gameover' &&
+      state.runProfile &&
+      (state.game.quarter > 1 || state.game.replayLog.length > 0)
+    ) {
+      recordPlaytestSummary(
+        state.game,
+        decisionTimesRef.current,
+        'abandoned',
+      );
+    }
     if (mp.mpRoom) {
       mp.handleLeaveRoom();
     }
     dispatch({ type: 'SET_MODAL', modal: 'ipo', open: false });
     dispatch({ type: 'SET_MODAL', modal: 'setup', open: true });
-  }, [mp]);
+  }, [mp, state.game, state.runProfile, state.screenMode]);
 
   const handleRetrySync = useCallback(() => {
     if (!state.runProfile || state.game.phase !== 'gameover') return;
@@ -854,6 +886,7 @@ export function useGameController() {
     isEventModalOpen,
     isEndgameModalOpen,
     hasBlockingModal,
+    playtestSummary,
     mp,
     setModal,
     setActiveView,

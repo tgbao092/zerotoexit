@@ -51,3 +51,7 @@ Tạo file `.env` (local) hoặc cấu hình trên Vercel Environment Variables:
 ## Triển khai
 
 Dự án cấu hình sẵn rewrite SPA và serverless endpoints cho **Vercel** tại `vercel.json`. Nếu chạy chế độ offline/local không cấu hình Supabase, game vẫn chơi được đầy đủ ở chế độ đơn và lưu tiến trình qua `localStorage`.
+
+## Playtest & Thu thập tín hiệu
+
+Xem kịch bản quan sát 5–10 người chơi, checklist 3 tín hiệu UX (quý bỏ cuộc, hiểu lý do thua/Exit, đọc hiểu Runway/Waterfall) và cách trích xuất log cục bộ không PII tại [PLAYTEST.md](PLAYTEST.md).

@@ -116,8 +116,8 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
                     Chấp nhận thư chào mua từ tập đoàn giữa trận hoặc đạt định giá ≥ $4.00M khi hết 16 quý.
                   </li>
                   <li>
-                    <strong className="text-[var(--text-primary)]">3. Trụ vững 16 Quý:</strong>{' '}
-                    Sống sót qua 4 năm vận hành để chốt định giá công ty và phần tài sản của Founder (Định giá × % Cổ phần).
+                    <strong className="text-[var(--text-primary)]">3. Trụ vững 16 Quý (SME):</strong>{' '}
+                    Sống sót qua 4 năm vận hành (nếu định giá dưới ngưỡng M&amp;A) để vận hành độc lập bền vững và chốt tài sản Founder.
                   </li>
                 </ul>
               </div>
@@ -125,7 +125,7 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
               <div className="rounded-lg border border-rose-200 bg-rose-50/70 p-3.5 dark:border-rose-500/35 dark:bg-rose-500/5">
                 <div className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-rose-700 dark:text-rose-300">
                   <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-                  <span>2 Điều kiện Thua cuộc ngay lập tức</span>
+                  <span>3 Điều kiện Thua cuộc</span>
                 </div>
                 <ul className="space-y-1.5">
                   <li>
@@ -135,6 +135,10 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
                   <li>
                     <strong className="text-rose-800 dark:text-rose-200">Kiệt sức (Morale ≤ 0):</strong>{' '}
                     Tinh thần đội ngũ chạm đáy 0/100 khiến nhân sự nòng cốt nghỉ việc hàng loạt.
+                  </li>
+                  <li>
+                    <strong className="text-rose-800 dark:text-rose-200">Thoái vốn trắng tay (Waterfall Wipeout):</strong>{' '}
+                    Khi Exit nhưng Nợ Convertible Note + Ưu tiên thanh lý (Liquidation Preference) của nhà đầu tư nuốt trọn giá trị bán công ty → Founder thực nhận $0.
                   </li>
                 </ul>
               </div>
@@ -176,6 +180,14 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
                   <div className="font-semibold text-cyan-700 dark:text-cyan-300">5. Valuation (Định giá)</div>
                   <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
                     Tăng theo cấp số nhân nhờ Doanh thu định kỳ (ARR), Chất lượng SP, gọi vốn &amp; hệ số từ CFO/Tin tức thị trường.
+                  </p>
+                </div>
+                <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 dark:border-amber-500/30 dark:bg-amber-500/5 sm:col-span-2">
+                  <div className="font-semibold text-amber-800 dark:text-amber-200">
+                    6. Liquidation Preference &amp; Exit Waterfall (Thứ tự chia tiền khi Exit)
+                  </div>
+                  <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
+                    Khi bán công ty hoặc IPO, tiền được chia theo thứ tự: <strong className="text-[var(--text-primary)]">1) Trả nợ Convertible Note → 2) Ưu tiên Nhà đầu tư (1x–2x vốn rót) → 3) Phần còn lại mới chia cho Founder</strong>. Ví dụ: gọi $1M gói <code className="text-[var(--text-primary)]">2x Liq. Pref</code> nghĩa là nhà đầu tư lấy trước tối đa $2M trước khi Founder được chia.
                   </p>
                 </div>
               </div>
@@ -263,7 +275,7 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
                   </li>
                   <li>
                     <strong className="text-cyan-700 dark:text-cyan-300">2. Gọi vốn khi sản phẩm đủ mạnh:</strong>{' '}
-                    Gọi Seed/Series A khi đã có doanh thu và CFO giúp bạn giữ lại nhiều % cổ phần hơn khi Exit.
+                    Gọi Seed/Series A khi đã có doanh thu và CFO giúp giảm pha loãng; tránh lạm dụng gói <em>2x Liq. Pref</em> hay <em>Convertible Note</em> kẻo bị Waterfall Wipeout nếu Exit nhỏ.
                   </li>
                   <li>
                     <strong className="text-amber-700 dark:text-amber-300">3. Canh sóng tin tức thị trường:</strong>{' '}

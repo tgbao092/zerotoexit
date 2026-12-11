@@ -21,12 +21,14 @@ import { MACRO_CYCLE_CONFIG, MARKET_SENTIMENT_CONFIG } from '../engine/constants
 import { calculateRunwayMonths, formatCurrency } from '../engine/simulation';
 import type {
   DifficultyLevel,
+  FundingRoundRecord,
   GameMode,
   MacroCycle,
   MarketNewsSnapshot,
   MarketSentimentId,
 } from '../engine/types';
 import type { AuthUser } from '../services/auth';
+import { getFundingObligations } from '../services/playtestLog';
 import {
   MACRO_BADGE_CLASSES,
   SENTIMENT_BADGE_CLASSES,
@@ -52,6 +54,7 @@ interface HeaderBarProps {
   burnRate: number;
   valuation: number;
   equity: number;
+  fundingRounds?: FundingRoundRecord[];
   companyName: string;
   industryName: string;
   activeView: ActiveView;
@@ -85,6 +88,7 @@ export function HeaderBar({
   burnRate,
   valuation,
   equity,
+  fundingRounds = [],
   companyName,
   industryName,
   activeView,
@@ -102,6 +106,21 @@ export function HeaderBar({
   onReset,
 }: HeaderBarProps) {
   const runway = calculateRunwayMonths(cash, revenue, burnRate);
+  const { convertibleDebt, liquidationPrefClaim } =
+    getFundingObligations(fundingRounds);
+  const hasExitObligations = convertibleDebt > 0 || liquidationPrefClaim > 0;
+  const equityTooltipParts = [
+    `Tỷ lệ cổ phần Founder (${equity}%) dùng để chia phần còn lại trong Exit Waterfall.`,
+  ];
+  if (convertibleDebt > 0) {
+    equityTooltipParts.push(`Nợ Convertible Note: ${formatCurrency(convertibleDebt)}.`);
+  }
+  if (liquidationPrefClaim > 0) {
+    equityTooltipParts.push(
+      `Ưu tiên thanh lý NĐT (Liq. Pref): ${formatCurrency(liquidationPrefClaim)}.`,
+    );
+  }
+  const equityTooltip = equityTooltipParts.join(' ');
   const progressPct =
     gameMode === 'endless'
       ? 100
@@ -278,6 +297,7 @@ export function HeaderBar({
 
           <div
             className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 ${runwayConfig.badgeClass}`}
+            title="Runway = Tiền mặt / (Tiền đốt ròng mỗi tháng). Dưới 6 tháng: Cảnh báo · Dưới 3 tháng: Nguy cấp · Doanh thu ≥ Burn Rate: Tự chủ dòng tiền."
             aria-label={`Runway: ${runwayConfig.label} (${runwayConfig.statusText})`}
           >
             <RunwayIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -302,11 +322,21 @@ export function HeaderBar({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-1.5">
+          <div
+            className="flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-1.5"
+            title={equityTooltip}
+            aria-label={`Cổ phần Founder ${equity}%${hasExitObligations ? ' (có nghĩa vụ Nợ/Liq. Pref khi Exit)' : ''}`}
+          >
             <PieChart className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
             <div>
-              <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                Cổ phần
+              <div className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                <span>Cổ phần</span>
+                {hasExitObligations && (
+                  <span
+                    className="inline-block h-1.5 w-1.5 rounded-full bg-amber-500"
+                    aria-hidden="true"
+                  />
+                )}
               </div>
               <div className="font-mono tabular-nums text-xs font-semibold text-[var(--text-primary)]">
                 {equity}%

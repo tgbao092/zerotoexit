@@ -96,6 +96,7 @@ export default function App() {
               burnRate={game.lastQuarterBurn}
               valuation={game.valuation}
               equity={game.equity}
+              fundingRounds={game.fundingRounds}
               companyName={c.runProfile?.companyName ?? 'NovaFlow AI'}
               industryName={c.industryName}
               activeView={c.activeView}
@@ -373,6 +374,11 @@ export default function App() {
           report={game.endgame}
           equity={game.equity}
           difficulty={game.difficulty}
+          cash={game.cash}
+          morale={game.morale}
+          burnRate={game.lastQuarterBurn}
+          fundingRounds={game.fundingRounds}
+          playtestSummary={c.playtestSummary}
           syncStatus={c.syncStatus}
           syncError={c.syncError}
           onRetrySync={c.handleRetrySync}

@@ -11,7 +11,16 @@ import {
   Trophy,
 } from 'lucide-react';
 import { formatCurrency } from '../engine/simulation';
-import type { DifficultyLevel, EndgameReport } from '../engine/types';
+import type {
+  DifficultyLevel,
+  EndgameReport,
+  FundingRoundRecord,
+} from '../engine/types';
+import {
+  formatPlaytestSummaryJson,
+  getFundingObligations,
+  type PlaytestRunSummary,
+} from '../services/playtestLog';
 
 export type SyncStatus =
   | 'idle'
@@ -24,6 +33,11 @@ interface EndgameModalProps {
   report: EndgameReport;
   equity: number;
   difficulty?: DifficultyLevel;
+  cash?: number;
+  morale?: number;
+  burnRate?: number;
+  fundingRounds?: FundingRoundRecord[];
+  playtestSummary?: PlaytestRunSummary | null;
   syncStatus: SyncStatus;
   syncError: string | null;
   onRetrySync: () => void;
@@ -31,10 +45,70 @@ interface EndgameModalProps {
   onRestart: () => void;
 }
 
+interface OutcomeDetails {
+  stageLabel: string;
+  headline: string;
+  causeExplanation: string;
+}
+
+function getOutcomeDetails(report: EndgameReport): OutcomeDetails {
+  if (report.victory) {
+    if (report.exitTier === 'ipo') {
+      return {
+        stageLabel: `Niêm yết thành công tại Quý ${report.quartersSurvived}`,
+        headline: report.exitTitle ?? 'IPO — Niêm yết đại chúng thành công',
+        causeExplanation:
+          'Startup đạt chuẩn niêm yết (ARR, định giá và chất lượng SP) để IPO thành công và phân bổ giá trị qua Exit Waterfall.',
+      };
+    }
+    if (report.exitTier === 'acquisition') {
+      return {
+        stageLabel: `Thoái vốn M&A tại Quý ${report.quartersSurvived}`,
+        headline: report.exitTitle ?? 'M&A — Thương vụ bán lại giá trị cao',
+        causeExplanation:
+          'Công ty đạt thỏa thuận bán lại cho tập đoàn hoặc vượt mốc định giá M&A khi hoàn thành 16 quý.',
+      };
+    }
+    return {
+      stageLabel: `Hoàn thành ${report.quartersSurvived} Quý — Phá đảo`,
+      headline: report.exitTitle ?? 'SME — Công ty vừa và nhỏ bền vững',
+      causeExplanation:
+        'Bạn giữ công ty sống sót hết 16 quý với dòng tiền dương/ổn định, nhưng định giá chưa đạt ngưỡng M&A hoặc IPO.',
+    };
+  }
+
+  if (report.failureReason === 'bankruptcy') {
+    return {
+      stageLabel: `Thất bại tại Quý ${report.quartersSurvived}`,
+      headline: 'Phá sản — Cạn kiệt tiền mặt',
+      causeExplanation:
+        'Tiền mặt cuối quý về ≤ $0 do Burn Rate vượt quá Doanh thu + Tiền dự trữ (Runway cạn kiệt).',
+    };
+  }
+  if (report.failureReason === 'waterfall_wipeout') {
+    return {
+      stageLabel: `Thất bại tại Quý ${report.quartersSurvived}`,
+      headline: 'Thoái vốn trắng tay — Bẫy Liquidation Preference / Nợ',
+      causeExplanation:
+        'Công ty vẫn có giá trị Exit, nhưng toàn bộ tiền bán bị ưu tiên trả Nợ Convertible Note và Liquidation Preference cho nhà đầu tư nên Founder nhận $0.',
+    };
+  }
+  return {
+    stageLabel: `Thất bại tại Quý ${report.quartersSurvived}`,
+    headline: 'Tan rã — Đội ngũ kiệt sức',
+    causeExplanation:
+      'Chỉ số Tinh thần (Morale) tụt về 0/100 do làm quá sức, cắt giảm nhân sự hoặc xử lý khủng hoảng thiếu hỗ trợ đội ngũ.',
+  };
+}
+
 export function EndgameModal({
   report,
   equity,
   difficulty = 'standard',
+  cash,
+  morale,
+  fundingRounds = [],
+  playtestSummary = null,
   syncStatus,
   syncError,
   onRetrySync,
@@ -43,31 +117,39 @@ export function EndgameModal({
 }: EndgameModalProps) {
   const restartRef = useRef<HTMLButtonElement>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedPlaytest, setCopiedPlaytest] = useState(false);
 
   useEffect(() => {
     restartRef.current?.focus();
   }, []);
 
   const isVictory = report.victory;
-
-  const failureHeadline =
-    report.failureReason === 'bankruptcy'
-      ? 'Phá sản — Cạn kiệt tiền mặt'
-      : report.failureReason === 'waterfall_wipeout'
-        ? 'Thoái vốn trắng tay — Bẫy Liquidation Preference / Nợ'
-        : 'Tan rã — Đội ngũ kiệt sức';
+  const outcome = getOutcomeDetails(report);
+  const { convertibleDebt, liquidationPrefClaim } =
+    getFundingObligations(fundingRounds);
+  const totalExitObligations = convertibleDebt + liquidationPrefClaim;
 
   const handleCopySummary = async () => {
-    const headline = isVictory
-      ? report.exitTitle ?? 'Hoàn thành Zero-to-Exit'
-      : failureHeadline;
     const text = isVictory
-      ? `Zero-to-Exit | ${headline} | Trụ vững ${report.quartersSurvived} quý | Định giá: ${formatCurrency(report.valuation)} | Cổ phần: ${equity}% (${formatCurrency(report.founderPayout)})`
-      : `Zero-to-Exit | ${headline} tại Quý ${report.quartersSurvived} | Doanh thu cuối: ${formatCurrency(report.finalRevenue)}`;
+      ? `Zero-to-Exit | ${outcome.headline} | Trụ vững ${report.quartersSurvived} quý | Định giá: ${formatCurrency(report.valuation)} | Cổ phần: ${equity}% (${formatCurrency(report.founderPayout)})`
+      : `Zero-to-Exit | ${outcome.headline} tại Quý ${report.quartersSurvived} | Doanh thu cuối: ${formatCurrency(report.finalRevenue)}`;
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Clipboard unavailable
+    }
+  };
+
+  const handleCopyPlaytest = async () => {
+    if (!playtestSummary) return;
+    try {
+      await navigator.clipboard.writeText(
+        formatPlaytestSummaryJson(playtestSummary),
+      );
+      setCopiedPlaytest(true);
+      setTimeout(() => setCopiedPlaytest(false), 1800);
     } catch {
       // Clipboard unavailable
     }
@@ -92,23 +174,44 @@ export function EndgameModal({
             Zero-to-Exit · Chứng nhận kết quả
             {difficulty === 'hard' ? ' · Hard' : ''}
           </span>
-          <button
-            type="button"
-            onClick={() => void handleCopySummary()}
-            className="inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)]"
-          >
-            {copied ? (
-              <>
-                <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
-                <span>Đã sao chép</span>
-              </>
-            ) : (
-              <>
-                <Copy className="h-3 w-3" />
-                <span>Sao chép tóm tắt thành tích</span>
-              </>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {playtestSummary && (
+              <button
+                type="button"
+                onClick={() => void handleCopyPlaytest()}
+                className="inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+              >
+                {copiedPlaytest ? (
+                  <>
+                    <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                    <span>Đã chép log</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3 w-3" />
+                    <span>Sao chép log playtest</span>
+                  </>
+                )}
+              </button>
             )}
-          </button>
+            <button
+              type="button"
+              onClick={() => void handleCopySummary()}
+              className="inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)]"
+            >
+              {copied ? (
+                <>
+                  <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                  <span>Đã sao chép</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3 w-3" />
+                  <span>Sao chép tóm tắt thành tích</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
         <div className="flex items-center gap-3">
           <div
@@ -126,19 +229,13 @@ export function EndgameModal({
           </div>
           <div>
             <div className="text-xs font-medium uppercase tracking-wider text-[var(--text-secondary)]">
-              {isVictory
-                ? report.exitTier === 'ipo'
-                  ? `Niêm yết thành công tại Quý ${report.quartersSurvived}`
-                  : report.exitTier === 'acquisition'
-                    ? `Thoái vốn M&A tại Quý ${report.quartersSurvived}`
-                    : `Hoàn thành ${report.quartersSurvived} Quý — Phá đảo`
-                : `Thất bại tại Quý ${report.quartersSurvived}`}
+              {outcome.stageLabel}
             </div>
             <h2
               id="endgame-modal-title"
               className="text-lg font-semibold text-[var(--text-primary)]"
             >
-              {isVictory ? report.exitTitle : failureHeadline}
+              {outcome.headline}
             </h2>
           </div>
         </div>
@@ -146,6 +243,17 @@ export function EndgameModal({
         <p className="mt-3 text-sm leading-relaxed text-[var(--text-secondary)]">
           {isVictory ? report.exitSummary : report.failureSummary}
         </p>
+
+        <div
+          className={`mt-2.5 rounded-lg border px-3 py-2 text-xs leading-relaxed ${
+            isVictory
+              ? 'border-emerald-200/80 bg-emerald-50/60 text-emerald-900 dark:border-emerald-500/25 dark:bg-emerald-500/5 dark:text-emerald-200'
+              : 'border-rose-200/80 bg-rose-50/70 text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200'
+          }`}
+        >
+          <span className="font-semibold">Nguyên nhân kết cục: </span>
+          <span>{outcome.causeExplanation}</span>
+        </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4">
           {isVictory ? (
@@ -201,15 +309,48 @@ export function EndgameModal({
                   {formatCurrency(report.finalRevenue)}
                 </div>
               </div>
+              {cash !== undefined && (
+                <div>
+                  <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                    Tiền mặt cuối quý
+                  </div>
+                  <div className="mt-1 font-mono tabular-nums text-sm font-semibold text-[var(--text-primary)]">
+                    {formatCurrency(cash)}
+                  </div>
+                </div>
+              )}
+              {morale !== undefined && (
+                <div>
+                  <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                    Tinh thần cuối quý
+                  </div>
+                  <div className="mt-1 font-mono tabular-nums text-sm font-semibold text-[var(--text-primary)]">
+                    {morale}/100
+                  </div>
+                </div>
+              )}
+              {totalExitObligations > 0 && (
+                <div className="col-span-2 border-t border-[var(--border-subtle)] pt-2">
+                  <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                    Cổ phần &amp; Nghĩa vụ Exit tích lũy
+                  </div>
+                  <div className="mt-0.5 font-mono tabular-nums text-xs font-medium text-amber-700 dark:text-amber-300">
+                    Cổ phần Founder {equity}% · Nợ/Liq. Pref: {formatCurrency(totalExitObligations)}
+                  </div>
+                </div>
+              )}
             </>
           )}
         </div>
 
-        {isVictory && report.waterfall && (
+        {report.waterfall && (
           <div className="mt-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3.5 text-xs">
-            <div className="mb-2 font-semibold text-[var(--text-primary)]">
+            <div className="font-semibold text-[var(--text-primary)]">
               Bảng phân bổ tiền Exit (Exit Waterfall)
             </div>
+            <p className="mb-2 mt-0.5 text-[11px] text-[var(--text-muted)]">
+              Thứ tự chi trả: Trả nợ Convertible Note → Ưu tiên NĐT (Liq. Pref) → Chia cổ đông thường.
+            </p>
             <div className="space-y-1 font-mono tabular-nums text-[11px]">
               <div className="flex justify-between text-[var(--text-secondary)]">
                 <span>Tổng giá trị Exit</span>
@@ -229,7 +370,22 @@ export function EndgameModal({
                   </span>
                 </div>
               )}
-              <div className="flex justify-between border-t border-[var(--border-subtle)] pt-1 font-semibold text-emerald-700 dark:text-emerald-300">
+              {(report.waterfall.debtRepayment > 0 ||
+                report.waterfall.investorPreferencePayout > 0) && (
+                <div className="flex justify-between text-[var(--text-secondary)]">
+                  <span>Phần còn lại chia cổ đông thường</span>
+                  <span>
+                    {formatCurrency(report.waterfall.remainingCommonPool)}
+                  </span>
+                </div>
+              )}
+              <div
+                className={`flex justify-between border-t border-[var(--border-subtle)] pt-1 font-semibold ${
+                  report.waterfall.founderPayout > 0
+                    ? 'text-emerald-700 dark:text-emerald-300'
+                    : 'text-rose-600 dark:text-rose-300'
+                }`}
+              >
                 <span>Founder thực nhận ({report.waterfall.founderEquityPct}%)</span>
                 <span>{formatCurrency(report.waterfall.founderPayout)}</span>
               </div>
