@@ -51,13 +51,14 @@ Tạo file `.env` (local) hoặc cấu hình trên Vercel Environment Variables:
 
 ## Khởi tạo cơ sở dữ liệu (Supabase Migrations)
 
-`supabase/migrations/` là nguồn SQL chính thức duy nhất. Chạy lần lượt 5 file theo thứ tự trong Supabase SQL Editor hoặc `supabase db push`:
+`supabase/migrations/` là nguồn SQL chính thức duy nhất. Chạy lần lượt 6 file theo thứ tự trong Supabase SQL Editor hoặc `supabase db push`:
 
 1. `supabase/migrations/001_core_schema.sql` — Bảng `startup_runs`, `quarterly_logs`, `multiplayer_rooms`, `multiplayer_players`, `saved_runs`, indexes & Realtime.
 2. `supabase/migrations/002_security_rls_and_leaderboard.sql` — Khóa ghi trực tiếp trên `startup_runs`/`quarterly_logs`, gỡ RPC cũ `submit_completed_run`, bật RLS theo chủ sở hữu cho `saved_runs`.
 3. `supabase/migrations/003_seed_tokens_and_multiplayer_hardening.sql` — Tạo `run_seed_tokens`, `multiplayer_auctions`, khóa ghi trực tiếp `multiplayer_players` & `multiplayer_auctions`.
 4. `supabase/migrations/004_lock_multiplayer_rooms.sql` — Khóa toàn bộ quyền ghi trực tiếp từ client trên `multiplayer_rooms` (mọi thao tác tạo/vào/cập nhật/rời phòng đi qua `api/multiplayer.ts`).
-5. `supabase/migrations/005_run_seed_tokens_service_role_grant.sql` — Cấp quyền tường minh cho `service_role` trên `public.run_seed_tokens` (giữ nguyên RLS và khóa hoàn toàn `anon`/`authenticated`); cần chạy trong Supabase SQL Editor để tránh lỗi `permission denied for table run_seed_tokens`.
+5. `supabase/migrations/005_run_seed_tokens_service_role_grant.sql` — Cấp quyền tường minh cho `service_role` trên `public.run_seed_tokens` (giữ nguyên RLS và khóa hoàn toàn `anon`/`authenticated`).
+6. `supabase/migrations/006_grant_all_tables_to_service_role.sql` — Cấp đầy đủ quyền `SELECT/INSERT/UPDATE/DELETE` cho `service_role` trên toàn bộ bảng & sequence hiện tại lẫn tương lai trong `public` (ngăn lỗi `permission denied for table startup_runs` / các bảng khác khi chạy qua `SUPABASE_SERVICE_ROLE_KEY`), đồng thời khẳng định lại RLS và khóa ghi từ client.
 
 ## Triển khai
 
@@ -65,7 +66,7 @@ Dự án cấu hình sẵn rewrite SPA và serverless endpoints cho **Vercel** t
 
 ## Checklist kiểm chứng thực tế (Supabase / Vercel / UI)
 
-1. **Supabase RLS:** Chạy đủ 5 migrations `001..005`, kiểm tra `anon` và `authenticated` bị từ chối `INSERT/UPDATE/DELETE` trực tiếp vào `startup_runs`, `quarterly_logs`, `run_seed_tokens`, `multiplayer_rooms`, `multiplayer_players`, `multiplayer_auctions`; `saved_runs` chỉ cho phép chính chủ (`auth.uid() = user_id`).
+1. **Supabase RLS:** Chạy đủ 6 migrations `001..006`, kiểm tra `anon` và `authenticated` bị từ chối `INSERT/UPDATE/DELETE` trực tiếp vào `startup_runs`, `quarterly_logs`, `run_seed_tokens`, `multiplayer_rooms`, `multiplayer_players`, `multiplayer_auctions`; `saved_runs` chỉ cho phép chính chủ (`auth.uid() = user_id`).
 2. **Vercel Serverless API:** Kiểm tra biến môi trường `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `RUN_SEED_SECRET` đã cấu hình trên Production/Preview; test thực tế `POST /api/start-run` (trả `200` + `seedToken`, vượt ngưỡng trả `429`), `POST /api/submit-run` (chặn `401` nếu Daily Challenge chưa đăng nhập, chặn `400/409` nếu tái sử dụng `seedToken`).
 3. **Multiplayer Realtime:** Mở 2 trình duyệt (1 host, 1 guest/user), tạo phòng → vào phòng → bắt đầu → đồng bộ tiến độ quý & đấu giá `multiplayer_auctions` qua Supabase Realtime.
 4. **UI & Responsive:** Kiểm tra nhanh trên desktop & mobile ở cả Light/Dark mode: `HowToPlayModal`, `FundraisingModal`, `EndgameModal` (Exit Waterfall cho cả thắng và `waterfall_wipeout`) và nút `Sao chép log playtest`.
