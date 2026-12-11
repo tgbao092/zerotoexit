@@ -20,6 +20,26 @@ interface RateLimitRule {
   limit: number;
 }
 
+function formatSeedDbError(
+  err: { code?: string; message?: string } | null | undefined,
+  fallback: string,
+): string {
+  if (err?.code === '42P01' || err?.code === 'PGRST205') {
+    return 'Thiếu bảng run_seed_tokens trên Supabase (cần chạy migration 003_seed_tokens_and_multiplayer_hardening.sql).';
+  }
+  const msg = typeof err?.message === 'string' ? err.message.trim() : '';
+  if (msg) return msg;
+  return err?.code ? `${fallback} (${err.code})` : fallback;
+}
+
+class SeedDbError extends Error {
+  code?: string;
+  constructor(message: string, code?: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
 async function isRateLimited(
   admin: SupabaseClient,
   rules: RateLimitRule[],
@@ -29,12 +49,20 @@ async function isRateLimited(
     const sinceIso = new Date(nowMs - rule.windowMs).toISOString();
     const { count, error } = await admin
       .from('run_seed_tokens')
-      .select('id', { count: 'exact', head: true })
+      .select('id', { count: 'exact' })
       .eq(rule.column, rule.value)
-      .gte('created_at', sinceIso);
+      .gte('created_at', sinceIso)
+      .limit(0);
 
     if (error) {
-      throw new Error(error.message);
+      const errCode = (error as { code?: string }).code;
+      throw new SeedDbError(
+        formatSeedDbError(
+          { code: errCode, message: error.message },
+          'Failed to check rate limit.',
+        ),
+        errCode,
+      );
     }
     if ((count ?? 0) >= rule.limit) {
       return true;
@@ -93,14 +121,22 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
         return;
       }
     } catch (err) {
+      const errCode = err instanceof SeedDbError ? err.code : undefined;
+      const errMsg = formatSeedDbError(
+        {
+          code: errCode,
+          message: err instanceof Error ? err.message : String(err),
+        },
+        'Failed to check rate limit.',
+      );
       console.error('[api/start-run] rate_limit_db_error', {
-        message: err instanceof Error ? err.message : String(err),
+        code: errCode ?? null,
+        message: errMsg,
       });
       res.status(500).json({
         ok: false,
         reason: 'seed_token_db_error',
-        error:
-          err instanceof Error ? err.message : 'Failed to check rate limit.',
+        error: errMsg,
       });
       return;
     }
@@ -118,14 +154,19 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
     });
 
     if (insertErr) {
+      const errCode = (insertErr as { code?: string }).code;
+      const errMsg = formatSeedDbError(
+        { code: errCode, message: insertErr.message },
+        'Failed to issue run seed.',
+      );
       console.error('[api/start-run] seed_token_insert_error', {
-        code: (insertErr as { code?: string }).code ?? null,
-        message: insertErr.message ?? 'Failed to issue run seed.',
+        code: errCode ?? null,
+        message: errMsg,
       });
       res.status(500).json({
         ok: false,
         reason: 'seed_token_db_error',
-        error: insertErr.message ?? 'Failed to issue run seed.',
+        error: errMsg,
       });
       return;
     }

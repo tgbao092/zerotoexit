@@ -240,6 +240,42 @@ describe('Supabase telemetry service (Server-Verified Only)', () => {
       seedToken: 'guest.sig',
       expiresAt: undefined,
     });
+
+    // Empty error string from 500 JSON (e.g., old HEAD rate-limit error) must not be swallowed
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        json: async () => ({
+          ok: false,
+          reason: 'seed_token_db_error',
+          error: '',
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        json: async () => ({
+          ok: false,
+          reason: 'seed_token_db_error',
+          error: '',
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        json: async () => ({
+          ok: false,
+          reason: 'seed_token_db_error',
+          error: '',
+        }),
+      });
+    const emptyErrRes = await requestServerRunSeed();
+    expect(emptyErrRes.ok).toBe(false);
+    if (!emptyErrRes.ok) {
+      expect(emptyErrRes.message).toContain('HTTP 500');
+      expect(emptyErrRes.message).toContain('seed_token_db_error');
+    }
   });
 
   it('saveCompletedRun returns missing_seed_token without fetching for unsigned normal runs, but still submits Daily Challenge', async () => {

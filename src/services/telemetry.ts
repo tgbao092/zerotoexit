@@ -178,13 +178,18 @@ export async function requestServerRunSeed(): Promise<StartServerRunResult> {
         };
       }
 
+      const apiError =
+        typeof json.error === 'string' && json.error.trim()
+          ? json.error.trim()
+          : undefined;
+
       if (res.status === 429 || json.reason === 'rate_limited') {
         console.warn('[start-run]', { status: res.status, reason: json.reason });
         return {
           ok: false,
           reason: 'rate_limited',
           message:
-            json.error ??
+            apiError ??
             'Bạn đang tạo ván mới quá nhanh. Vui lòng thử lại sau vài phút.',
         };
       }
@@ -194,7 +199,7 @@ export async function requestServerRunSeed(): Promise<StartServerRunResult> {
         return {
           ok: false,
           reason: 'not_configured',
-          message: json.error ?? `Server chưa cấu hình biến môi trường (HTTP ${res.status}).`,
+          message: apiError ?? `Server chưa cấu hình biến môi trường (HTTP ${res.status}).`,
         };
       }
 
@@ -207,7 +212,7 @@ export async function requestServerRunSeed(): Promise<StartServerRunResult> {
           ok: false,
           reason: 'error',
           message:
-            json.error ??
+            apiError ??
             `Phản hồi /api/start-run không hợp lệ hoặc bị định tuyến nhầm sang SPA (HTTP ${res.status}).`,
         };
       }
@@ -221,14 +226,16 @@ export async function requestServerRunSeed(): Promise<StartServerRunResult> {
       console.warn('[start-run]', {
         status: res.status,
         reason: json.reason,
-        error: json.error,
+        error: apiError,
       });
       return {
         ok: false,
         reason: 'error',
-        message:
-          json.error ??
-          `Không thể cấp seed từ server (HTTP ${res.status}${json.reason ? `: ${json.reason}` : ''}).`,
+        message: apiError
+          ? json.reason
+            ? `${apiError} (${json.reason})`
+            : apiError
+          : `Không thể cấp seed từ server (HTTP ${res.status}${json.reason ? `: ${json.reason}` : ''}).`,
       };
     } catch (err) {
       const retryDelay = START_RUN_RETRY_DELAYS_MS[attempt];
@@ -334,34 +341,39 @@ export async function saveCompletedRun(
       return { ok: true, runId: json.runId };
     }
 
+    const apiError =
+      typeof json.error === 'string' && json.error.trim()
+        ? json.error.trim()
+        : undefined;
+
     if (res.status === 503 && json.reason === 'server_not_configured') {
       console.warn('[submit-run]', { status: res.status, reason: json.reason });
       return {
         ok: false,
         reason: 'not_configured',
-        message: json.error,
+        message: apiError,
       };
     }
 
     console.error('[submit-run]', {
       status: res.status,
       reason: json.reason,
-      error: json.error,
+      error: apiError,
     });
 
     if (json.reason === 'missing_seed_token') {
       return {
         ok: false,
         reason: 'missing_seed_token',
-        message: json.error,
+        message: apiError,
       };
     }
 
-    const fallbackMsg = `Xác thực ván chơi trên server thất bại (HTTP ${res.status}). Ván chơi chưa được ghi lên Bảng xếp hạng.`;
-    const message = json.error
+    const fallbackMsg = `Xác thực ván chơi trên server thất bại (HTTP ${res.status}${json.reason ? `: ${json.reason}` : ''}). Ván chơi chưa được ghi lên Bảng xếp hạng.`;
+    const message = apiError
       ? json.reason
-        ? `${json.error} (${json.reason})`
-        : json.error
+        ? `${apiError} (${json.reason})`
+        : apiError
       : fallbackMsg;
 
     return {

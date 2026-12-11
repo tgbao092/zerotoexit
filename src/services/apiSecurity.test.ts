@@ -96,11 +96,11 @@ describe('Serverless API Security (start-run, submit-run, multiplayer)', () => {
 
     vi.stubEnv('RUN_SEED_SECRET', TEST_SECRET);
     const mockInsert = vi.fn().mockResolvedValue({ error: null });
-    const mockRateGte = vi.fn().mockResolvedValueOnce({ count: 30, error: null });
+    const mockRateLimit = vi.fn().mockResolvedValueOnce({ count: 30, error: null });
     mockCreateClient.mockReturnValue({
       auth: { getUser: vi.fn().mockResolvedValue({ data: { user: null } }) },
       from: () => ({
-        select: () => ({ eq: () => ({ gte: mockRateGte }) }),
+        select: () => ({ eq: () => ({ gte: () => ({ limit: mockRateLimit }) }) }),
         insert: mockInsert,
       }),
     });
@@ -116,7 +116,7 @@ describe('Serverless API Security (start-run, submit-run, multiplayer)', () => {
     mockCreateClient.mockReturnValue({
       auth: { getUser: vi.fn().mockResolvedValue({ data: { user: null } }) },
       from: () => ({
-        select: () => ({ eq: () => ({ gte: mockRateOk }) }),
+        select: () => ({ eq: () => ({ gte: () => ({ limit: mockRateOk }) }) }),
         insert: mockInsert,
       }),
     });
@@ -643,7 +643,9 @@ describe('Serverless API Security (start-run, submit-run, multiplayer)', () => {
       auth: { getUser: vi.fn().mockResolvedValue({ data: { user: null } }) },
       from: () => ({
         select: () => ({
-          eq: () => ({ gte: vi.fn().mockResolvedValue({ count: 0, error: null }) }),
+          eq: () => ({
+            gte: () => ({ limit: vi.fn().mockResolvedValue({ count: 0, error: null }) }),
+          }),
         }),
         insert: vi.fn().mockResolvedValue({
           error: { code: '42P01', message: 'relation "run_seed_tokens" does not exist' },
@@ -665,6 +667,49 @@ describe('Serverless API Security (start-run, submit-run, multiplayer)', () => {
     await startRunHandler({ method: 'POST', headers: throwingHeaders }, rCrash);
     expect(sCrash.status).toBe(500);
     expect((sCrash.body as { reason: string }).reason).toBe('unexpected_error');
+
+    // PGRST205 missing table on rate-limit check -> clear migration 003 message
+    mockCreateClient.mockReturnValue({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: null } }) },
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            gte: () => ({
+              limit: vi.fn().mockResolvedValue({
+                count: null,
+                error: { code: 'PGRST205', message: '' },
+              }),
+            }),
+          }),
+        }),
+      }),
+    });
+    const { res: rPgrst, state: sPgrst } = makeRes();
+    await startRunHandler({ method: 'POST', headers: {} }, rPgrst);
+    expect(sPgrst.status).toBe(500);
+    expect((sPgrst.body as { reason: string }).reason).toBe('seed_token_db_error');
+    expect((sPgrst.body as { error: string }).error).toContain('003_seed_tokens');
+
+    // Empty PostgREST error message without code -> never returns empty string ""
+    mockCreateClient.mockReturnValue({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: null } }) },
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            gte: () => ({
+              limit: vi.fn().mockResolvedValue({
+                count: null,
+                error: { message: '' },
+              }),
+            }),
+          }),
+        }),
+      }),
+    });
+    const { res: rEmptyErr, state: sEmptyErr } = makeRes();
+    await startRunHandler({ method: 'POST', headers: {} }, rEmptyErr);
+    expect(sEmptyErr.status).toBe(500);
+    expect((sEmptyErr.body as { error: string }).error.length).toBeGreaterThan(0);
   });
 
   it('submit-run distinguishes env, token expiry, user mismatch, DB errors, replay errors, and rolls back token on startup_runs failure', async () => {
@@ -1005,7 +1050,9 @@ describe('Serverless API Security (start-run, submit-run, multiplayer)', () => {
               if (cols === 'id') {
                 return {
                   eq: () => ({
-                    gte: vi.fn().mockResolvedValue({ count: 0, error: null }),
+                    gte: () => ({
+                      limit: vi.fn().mockResolvedValue({ count: 0, error: null }),
+                    }),
                   }),
                 };
               }
@@ -1142,7 +1189,9 @@ describe('Serverless API Security (start-run, submit-run, multiplayer)', () => {
               if (cols === 'id') {
                 return {
                   eq: () => ({
-                    gte: vi.fn().mockResolvedValue({ count: 0, error: null }),
+                    gte: () => ({
+                      limit: vi.fn().mockResolvedValue({ count: 0, error: null }),
+                    }),
                   }),
                 };
               }
