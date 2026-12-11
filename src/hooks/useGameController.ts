@@ -248,6 +248,7 @@ export function useGameController() {
     createInitialControllerState,
   );
   const [theme, setTheme] = useState<ThemeMode>(() => resolveInitialTheme());
+  const [isStartingRun, setIsStartingRun] = useState(false);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [guestPlayerId, setGuestPlayerId] = useState<string>(() =>
     getOrCreatePlayerId(null),
@@ -456,6 +457,12 @@ export function useGameController() {
         dispatch({ type: 'SET_SYNC_STATUS', status: 'saved' });
       } else if (res.reason === 'not_configured') {
         dispatch({ type: 'SET_SYNC_STATUS', status: 'not_configured' });
+      } else if (res.reason === 'missing_seed_token') {
+        dispatch({
+          type: 'SET_SYNC_STATUS',
+          status: 'unsigned',
+          error: seedStartErrorRef.current,
+        });
       } else {
         const baseMsg = res.message ?? 'Không thể lưu dữ liệu.';
         const detailedMsg =
@@ -534,6 +541,7 @@ export function useGameController() {
     async (profile: RunProfile) => {
       if (isStartingRunRef.current) return;
       isStartingRunRef.current = true;
+      setIsStartingRun(true);
       try {
         const seedRes = await requestServerRunSeed();
         if (seedRes.ok) {
@@ -552,6 +560,7 @@ export function useGameController() {
         startFreshGame(profile);
       } finally {
         isStartingRunRef.current = false;
+        setIsStartingRun(false);
       }
     },
     [startFreshGame],
@@ -888,6 +897,7 @@ export function useGameController() {
 
   const isEndgameModalOpen =
     state.screenMode === 'game' &&
+    !state.modals.setup &&
     !state.modals.auth &&
     !state.modals.multiplayer &&
     !state.modals.guide &&
@@ -922,6 +932,7 @@ export function useGameController() {
     isEventModalOpen,
     isEndgameModalOpen,
     hasBlockingModal,
+    isStartingRun,
     playtestSummary,
     mp,
     setModal,

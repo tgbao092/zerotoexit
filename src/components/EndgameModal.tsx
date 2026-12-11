@@ -27,6 +27,7 @@ export type SyncStatus =
   | 'saving'
   | 'saved'
   | 'not_configured'
+  | 'unsigned'
   | 'error';
 
 interface EndgameModalProps {
@@ -425,6 +426,24 @@ export function EndgameModal({
               <span>
                 Chưa cấu hình Supabase (.env) — kết quả chỉ hiển thị cục bộ.
               </span>
+            </div>
+          )}
+          {syncStatus === 'unsigned' && (
+            <div className="flex items-start gap-2 text-amber-800 dark:text-amber-300">
+              <CloudOff className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <div className="space-y-0.5 leading-relaxed">
+                <div>
+                  Ván chơi chưa có chữ ký seed từ server — kết quả chỉ lưu cục bộ và không thể ghi lên Bảng xếp hạng toàn cục.
+                </div>
+                {syncError ? (
+                  <div className="text-[11px] opacity-90">
+                    Chi tiết: {syncError}
+                  </div>
+                ) : null}
+                <div className="text-[11px] opacity-90">
+                  Hãy bấm Khởi nghiệp lại để tạo ván mới có chữ ký seed hợp lệ.
+                </div>
+              </div>
             </div>
           )}
           {syncStatus === 'error' && (

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDailyChallengeConfig, getUtcDateString } from '../engine/daily';
 import {
   createInitialState,
+  normalizeGameState,
   resolveQuarterEvent,
   submitQuarterActions,
 } from '../engine/simulation';
@@ -978,5 +979,146 @@ describe('Serverless API Security (start-run, submit-run, multiplayer)', () => {
     expect((sInsertFail.body as { reason: string }).reason).toBe('db_insert_failed');
     expect(updateMock).toHaveBeenCalledWith({ consumed_at: null });
     expect(rollbackEqMock).toHaveBeenCalledWith('id', 'tok-diag-1');
+  });
+
+  it('completes full seedToken lifecycle: start-run -> createInitialState -> saved_runs resume -> submit-run', async () => {
+    const tokenStore: {
+      row: {
+        id: string;
+        seed: string;
+        user_id: string | null;
+        consumed_at: string | null;
+        expires_at: string;
+      } | null;
+    } = { row: null };
+
+    mockCreateClient.mockReturnValue({
+      auth: {
+        getUser: vi
+          .fn()
+          .mockResolvedValue({ data: { user: { id: 'user-life-1' } } }),
+      },
+      from: (table: string) => {
+        if (table === 'run_seed_tokens') {
+          return {
+            select: (cols: string) => {
+              if (cols === 'id') {
+                return {
+                  eq: () => ({
+                    gte: vi.fn().mockResolvedValue({ count: 0, error: null }),
+                  }),
+                };
+              }
+              return {
+                eq: () => ({
+                  eq: () => ({
+                    maybeSingle: vi.fn().mockImplementation(async () => ({
+                      data: tokenStore.row,
+                      error: null,
+                    })),
+                  }),
+                }),
+              };
+            },
+            insert: vi.fn(async (row: NonNullable<typeof tokenStore.row>) => {
+              tokenStore.row = { ...row, consumed_at: null };
+              return { error: null };
+            }),
+            update: (payload: { consumed_at: string | null }) => ({
+              eq: () => ({
+                eq: () => ({
+                  is: () => ({
+                    gt: () => ({
+                      select: () => ({
+                        maybeSingle: vi.fn().mockImplementation(async () => {
+                          if (tokenStore.row) {
+                            tokenStore.row.consumed_at = payload.consumed_at;
+                            return { data: { id: tokenStore.row.id }, error: null };
+                          }
+                          return { data: null, error: null };
+                        }),
+                      }),
+                    }),
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'startup_runs') {
+          return {
+            insert: () => ({
+              select: () => ({
+                single: vi.fn().mockResolvedValue({
+                  data: { id: 'lifecycle-run-1' },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        return {
+          insert: vi.fn().mockResolvedValue({ error: null }),
+        };
+      },
+    });
+
+    const { res: rStart, state: sStart } = makeRes();
+    await startRunHandler(
+      { method: 'POST', headers: { authorization: 'Bearer user-jwt' } },
+      rStart,
+    );
+    expect(sStart.status).toBe(200);
+    const { seed, seedToken } = sStart.body as {
+      ok: boolean;
+      seed: string;
+      seedToken: string;
+    };
+    expect(seedToken).toBeTruthy();
+
+    let game = createInitialState('saas_ai', 'standard', {
+      seed,
+      seedToken,
+      marketSentiment: 'tech_wave',
+    });
+    expect(game.seedToken).toBe(seedToken);
+
+    // Simulate playing 2 quarters, saving/resuming via JSON (saved_runs), then finishing
+    for (let q = 0; q < 2 && game.phase !== 'gameover'; q += 1) {
+      game = submitQuarterActions(game, ['product_sprint', 'growth_campaign']);
+      game = resolveQuarterEvent(game, game.activeEvent!.choices[0].id);
+    }
+    const serialized = JSON.parse(JSON.stringify(game)) as GameState;
+    game = normalizeGameState(serialized);
+    expect(game.seedToken).toBe(seedToken);
+
+    let guard = 0;
+    while (game.phase !== 'gameover' && guard < 20) {
+      guard += 1;
+      game = submitQuarterActions(game, ['product_sprint', 'growth_campaign']);
+      game = resolveQuarterEvent(game, game.activeEvent!.choices[0].id);
+    }
+    expect(game.phase).toBe('gameover');
+
+    const { res: rSubmit, state: sSubmit } = makeRes();
+    await submitRunHandler(
+      {
+        method: 'POST',
+        headers: { authorization: 'Bearer user-jwt' },
+        body: {
+          profile: { founderName: 'Minh', companyName: 'ZTE', industry: 'saas_ai' },
+          seed: game.seed,
+          seedToken: game.seedToken,
+          initialGameMode: game.initialGameMode,
+          difficulty: game.difficulty,
+          initialMarketSentiment: game.initialMarketSentiment,
+          commands: game.replayLog,
+        },
+      },
+      rSubmit,
+    );
+    expect(sSubmit.status).toBe(200);
+    expect((sSubmit.body as { runId: string }).runId).toBe('lifecycle-run-1');
+    expect(tokenStore.row?.consumed_at).toBeTruthy();
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Check, LogIn, LogOut, Rocket, User, Users, X } from 'lucide-react';
+import { Check, Loader2, LogIn, LogOut, Rocket, User, Users, X } from 'lucide-react';
 import { INDUSTRY_LIST } from '../engine/constants';
 import { DIFFICULTY_CONFIG } from '../engine/difficulty';
 import { formatCurrency } from '../engine/simulation';
@@ -11,6 +11,7 @@ interface RunSetupModalProps {
   initialProfile: RunProfile | null;
   authUser: AuthUser | null;
   isInert?: boolean;
+  isStarting?: boolean;
   onOpenAuth: () => void;
   onOpenMultiplayer: () => void;
   onSignOut: () => void;
@@ -22,6 +23,7 @@ export function RunSetupModal({
   initialProfile,
   authUser,
   isInert = false,
+  isStarting = false,
   onOpenAuth,
   onOpenMultiplayer,
   onSignOut,
@@ -375,9 +377,17 @@ export function RunSetupModal({
           </button>
           <button
             type="submit"
-            className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400"
+            disabled={isStarting}
+            className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400"
           >
-            Bắt đầu Quý 1
+            {isStarting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <span>Đang khởi tạo ván...</span>
+              </>
+            ) : (
+              <span>Bắt đầu Quý 1</span>
+            )}
           </button>
         </div>
       </form>

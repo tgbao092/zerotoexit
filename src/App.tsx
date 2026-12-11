@@ -280,6 +280,7 @@ export default function App() {
           initialProfile={c.runProfile}
           authUser={c.authUser}
           isInert={modals.auth || modals.multiplayer}
+          isStarting={c.isStartingRun}
           onOpenAuth={() => c.setModal('auth', true)}
           onOpenMultiplayer={() => c.setModal('multiplayer', true)}
           onSignOut={c.handleSignOut}

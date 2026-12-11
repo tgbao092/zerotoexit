@@ -156,6 +156,81 @@ describe('Supabase telemetry service (Server-Verified Only)', () => {
     });
   });
 
+  it('requestServerRunSeed retries once on transient 500 and does not retry on 503 server_not_configured', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        json: async () => ({ ok: false, error: 'Cold start error' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          seed: 'ZTE-RETRY1',
+          seedToken: 'retry.sig',
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        json: async () => ({
+          ok: false,
+          reason: 'server_not_configured',
+          error: 'Missing env',
+        }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const retried = await requestServerRunSeed();
+    expect(retried).toEqual({
+      ok: true,
+      seed: 'ZTE-RETRY1',
+      seedToken: 'retry.sig',
+      expiresAt: undefined,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    const notConfigured = await requestServerRunSeed();
+    expect(notConfigured).toEqual({
+      ok: false,
+      reason: 'not_configured',
+      message: 'Missing env',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('saveCompletedRun returns missing_seed_token without fetching for unsigned normal runs, but still submits Daily Challenge', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true, runId: 'daily-run-uuid' }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const unsignedNormal = makeCompletedGame({ seedToken: null });
+    const unsignedRes = await saveCompletedRun(sampleProfile, unsignedNormal, {});
+    expect(unsignedRes.ok).toBe(false);
+    if (!unsignedRes.ok) {
+      expect(unsignedRes.reason).toBe('missing_seed_token');
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const dailyRun = makeCompletedGame({
+      seedToken: null,
+      challengeDate: '2026-12-11',
+    });
+    const dailyRes = await saveCompletedRun(
+      { ...sampleProfile, challengeDate: '2026-12-11' },
+      dailyRun,
+      {},
+    );
+    expect(dailyRes).toEqual({ ok: true, runId: 'daily-run-uuid' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('saveCompletedRun posts to /api/submit-run with seedToken and NEVER calls client RPC fallback', async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce({
       ok: true,
