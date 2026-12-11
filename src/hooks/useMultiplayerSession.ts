@@ -32,6 +32,7 @@ interface UseMultiplayerSessionParams {
   runProfile: RunProfile | null;
   startFreshGame: (profile: RunProfile, options?: StartFreshGameOptions) => void;
   setRunProfile: (profile: RunProfile) => void;
+  onSyncGuestPlayerId?: (playerId: string) => void;
   closeSetupAndMpModals: () => void;
   setShowMultiplayerModal: (open: boolean) => void;
   updateGame: (updater: (prev: GameState) => GameState) => void;
@@ -75,6 +76,7 @@ export function useMultiplayerSession({
   runProfile,
   startFreshGame,
   setRunProfile,
+  onSyncGuestPlayerId,
   closeSetupAndMpModals,
   setShowMultiplayerModal,
   updateGame,
@@ -164,13 +166,17 @@ export function useMultiplayerSession({
       room: MultiplayerRoom,
       players: MultiplayerPlayer[],
       profile: RunProfile,
+      assignedPlayerId?: string,
     ) => {
+      if (assignedPlayerId) {
+        onSyncGuestPlayerId?.(assignedPlayerId);
+      }
       mpStartedRef.current = room.status === 'playing';
       setRunProfile(profile);
       setMpRoom(room);
       setMpPlayers(players);
     },
-    [setRunProfile],
+    [onSyncGuestPlayerId, setRunProfile],
   );
 
   const handleLeaveRoom = useCallback(() => {

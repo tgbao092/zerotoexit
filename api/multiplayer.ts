@@ -243,12 +243,7 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
     case 'create_room': {
       const verifiedUserId = await verifyBearerUserId(req, admin);
       const effectivePlayerId =
-        verifiedUserId ??
-        sanitizeText(
-          body.playerId,
-          80,
-          `guest_${randomBytes(6).toString('hex')}`,
-        );
+        verifiedUserId ?? `guest_${randomBytes(6).toString('hex')}`;
       const hostName = sanitizeText(body.profile?.founderName, 80, 'Founder');
       const companyName = sanitizeText(
         body.profile?.companyName,
@@ -381,12 +376,7 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
 
       const verifiedUserId = await verifyBearerUserId(req, admin);
       const effectivePlayerId =
-        verifiedUserId ??
-        sanitizeText(
-          body.playerId,
-          80,
-          `guest_${randomBytes(6).toString('hex')}`,
-        );
+        verifiedUserId ?? `guest_${randomBytes(6).toString('hex')}`;
 
       const { data: existingRows, error: listErr } = await admin
         .from('multiplayer_players')

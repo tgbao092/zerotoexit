@@ -249,6 +249,9 @@ export function useGameController() {
   );
   const [theme, setTheme] = useState<ThemeMode>(() => resolveInitialTheme());
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [guestPlayerId, setGuestPlayerId] = useState<string>(() =>
+    getOrCreatePlayerId(null),
+  );
   const [playtestSummary, setPlaytestSummary] =
     useState<PlaytestRunSummary | null>(null);
   const [liveSentiment, setLiveSentiment] = useState<MarketSentimentId>(() =>
@@ -279,9 +282,15 @@ export function useGameController() {
   }, [liveNewsSnapshot]);
 
   const localPlayerId = useMemo(
-    () => getOrCreatePlayerId(authUser),
-    [authUser],
+    () => authUser?.id ?? guestPlayerId,
+    [authUser?.id, guestPlayerId],
   );
+
+  const handleSyncGuestPlayerId = useCallback((playerId: string) => {
+    if (playerId.startsWith('guest_')) {
+      setGuestPlayerId(playerId);
+    }
+  }, []);
 
   const startFreshGame = useCallback(
     (profile: RunProfile, options?: StartFreshGameOptions) => {
@@ -341,6 +350,7 @@ export function useGameController() {
     runProfile: state.runProfile,
     startFreshGame,
     setRunProfile,
+    onSyncGuestPlayerId: handleSyncGuestPlayerId,
     closeSetupAndMpModals,
     setShowMultiplayerModal,
     updateGame,

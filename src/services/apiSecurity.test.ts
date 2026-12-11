@@ -280,7 +280,7 @@ describe('Serverless API Security (start-run, submit-run, multiplayer)', () => {
     expect(sOk.status).toBe(200);
     expect((sOk.body as { runId: string }).runId).toBe('run-id-1');
 
-    // 4. Daily Challenge succeeds without seedToken
+    // 4. Daily Challenge requires auth (401 for guest) and succeeds when authenticated without seedToken
     const today = getUtcDateString();
     const dailyCfg = getDailyChallengeConfig(today);
     let dailyState = createInitialState(dailyCfg.industry, 'standard', {
@@ -300,11 +300,65 @@ describe('Serverless API Security (start-run, submit-run, multiplayer)', () => {
         dailyState.activeEvent?.choices[0]?.id ?? 'default',
       );
     }
-    const { res: rDaily, state: sDaily } = makeRes();
+
+    const { res: rDailyAnon, state: sDailyAnon } = makeRes();
     await submitRunHandler(
       {
         method: 'POST',
         headers: {},
+        body: {
+          profile: {
+            founderName: 'A',
+            companyName: 'B',
+            industry: dailyCfg.industry,
+          },
+          challengeDate: today,
+          commands: dailyState.replayLog,
+        },
+      },
+      rDailyAnon,
+    );
+    expect(sDailyAnon.status).toBe(401);
+
+    mockCreateClient.mockReturnValue({
+      auth: {
+        getUser: vi
+          .fn()
+          .mockResolvedValue({ data: { user: { id: 'user-daily-1' } } }),
+      },
+      from: (table: string) => {
+        if (table === 'startup_runs') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  maybeSingle: vi
+                    .fn()
+                    .mockResolvedValue({ data: null, error: null }),
+                }),
+              }),
+            }),
+            insert: () => ({
+              select: () => ({
+                single: vi.fn().mockResolvedValue({
+                  data: { id: 'daily-run-1' },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        return {
+          insert: vi.fn().mockResolvedValue({ error: null }),
+        };
+      },
+    });
+
+    const { res: rDaily, state: sDaily } = makeRes();
+    await submitRunHandler(
+      {
+        method: 'POST',
+        headers: { authorization: 'Bearer valid-jwt' },
         body: {
           profile: {
             founderName: 'A',
@@ -421,5 +475,158 @@ describe('Serverless API Security (start-run, submit-run, multiplayer)', () => {
       rSettle,
     );
     expect(sSettle.status).toBe(403);
+  });
+
+  it('multiplayer API ignores spoofed guest playerId on create/join and rejects duplicate mp_auction_outcome replay', async () => {
+    mockCreateClient.mockReturnValue({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: null } }) },
+      from: (table: string) => {
+        if (table === 'multiplayer_rooms') {
+          return {
+            insert: () => ({
+              select: () => ({
+                single: vi.fn().mockResolvedValue({
+                  data: {
+                    id: 'room-new',
+                    room_code: 'XY78ZT',
+                    host_player_id: 'server-issued',
+                    status: 'lobby',
+                    max_quarters: 16,
+                    seed: 'ZTE-ROOM',
+                    market_sentiment: null,
+                    created_at: '2026-12-11T00:00:00Z',
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+            select: () => ({
+              eq: () => ({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: {
+                    id: 'room-1',
+                    room_code: 'AB12CD',
+                    host_player_id: 'guest_realhost',
+                    status: 'playing',
+                    seed: 'ROOM-AB12CD',
+                    market_sentiment: null,
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'multiplayer_players') {
+          return {
+            insert: (row: { player_id: string }) => ({
+              select: () => ({
+                single: vi.fn().mockResolvedValue({
+                  data: { ...row, id: 'p-row-1', updated_at: '2026-12-11T00:00:00Z' },
+                  error: null,
+                }),
+              }),
+            }),
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  maybeSingle: vi.fn().mockResolvedValue({
+                    data: {
+                      id: 'p-row-2',
+                      room_id: 'room-1',
+                      player_id: 'guest_p2',
+                      industry: 'SaaS / AI',
+                      industry_id: 'saas_ai',
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'multiplayer_auctions') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: vi.fn().mockResolvedValue({
+                  data: [
+                    {
+                      id: 'auc-dup',
+                      room_id: 'room-1',
+                      type: 'strategic_contract',
+                      title: 'Gói thầu',
+                      description: 'Desc',
+                      target_player_id: null,
+                      target_company_name: 'Enterprise',
+                      target_valuation: 300_000,
+                      initiator_player_id: 'guest_p2',
+                      initiator_name: 'P2 Co',
+                      starting_price: 50_000,
+                      current_bid: 50_000,
+                      leader_player_id: 'guest_p2',
+                      leader_name: 'P2 Co',
+                      status: 'settled',
+                      reward_summary: '+120 Users',
+                      bids: [],
+                      created_at: '2026-12-11T00:00:00Z',
+                    },
+                  ],
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        return {};
+      },
+    });
+
+    const { res: rCreate, state: sCreate } = makeRes();
+    await multiplayerHandler(
+      {
+        method: 'POST',
+        headers: {},
+        body: {
+          action: 'create_room',
+          playerId: 'spoofed_host_id',
+          profile: { founderName: 'Host', companyName: 'HostCo', industry: 'saas_ai' },
+        },
+      },
+      rCreate,
+    );
+    expect(sCreate.status).toBe(200);
+    const createdPlayerId = (sCreate.body as { playerId: string }).playerId;
+    expect(createdPlayerId).toMatch(/^guest_[a-f0-9]{12}$/);
+    expect(createdPlayerId).not.toBe('spoofed_host_id');
+
+    const p2Token = signHmacToken(
+      {
+        typ: 'mp_session',
+        rid: 'room-1',
+        pid: 'guest_p2',
+        uid: null,
+        exp: Date.now() + 60_000,
+      },
+      TEST_SECRET,
+    );
+
+    const { res: rDup, state: sDup } = makeRes();
+    await multiplayerHandler(
+      {
+        method: 'POST',
+        headers: { 'x-mp-token': p2Token },
+        body: {
+          action: 'sync_progress',
+          roomId: 'room-1',
+          commands: [
+            { type: 'mp_auction_outcome', auctionId: 'auc-dup' },
+            { type: 'mp_auction_outcome', auctionId: 'auc-dup' },
+          ],
+        },
+      },
+      rDup,
+    );
+    expect(sDup.status).toBe(400);
   });
 });

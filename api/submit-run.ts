@@ -164,6 +164,15 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
   const verifiedUserId = await verifyBearerUserId(req, admin);
   let verifiedTokenId: string | null = null;
 
+  // Daily Challenge requires authenticated account (1 official attempt per UTC day)
+  if (validatedChallengeDate && !verifiedUserId) {
+    res.status(401).json({
+      ok: false,
+      error: 'Cần đăng nhập để ghi điểm Daily Challenge lên Bảng xếp hạng.',
+    });
+    return;
+  }
+
   // Normal runs (non-Daily Challenge) require a valid, unconsumed one-time seedToken
   if (!validatedChallengeDate) {
     const secret = getSigningSecret();

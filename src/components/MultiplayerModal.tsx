@@ -38,6 +38,7 @@ interface MultiplayerModalProps {
     room: MultiplayerRoom,
     players: MultiplayerPlayer[],
     profile: RunProfile,
+    assignedPlayerId?: string,
   ) => void;
   onLeaveRoom: () => void;
   onClose: () => void;
@@ -111,7 +112,7 @@ export function MultiplayerModal({
       return;
     }
 
-    onRoomJoined(res.data.room, res.data.players, profile);
+    onRoomJoined(res.data.room, res.data.players, profile, res.data.playerId);
   };
 
   const handleStart = async () => {

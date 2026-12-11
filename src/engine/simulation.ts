@@ -2050,6 +2050,7 @@ export function replayGameRun(params: {
     challengeDate: params.challengeDate ?? null,
     difficulty: params.difficulty,
   });
+  const appliedMpAuctionIds = new Set<string>();
 
   for (const cmd of params.commands) {
     if (state.phase === 'gameover') {
@@ -2093,12 +2094,21 @@ export function replayGameRun(params: {
             'Lệnh đấu giá Multiplayer không hợp lệ trong chế độ chơi đơn.',
           );
         }
+        if (!cmd.auctionId || typeof cmd.auctionId !== 'string') {
+          throw new Error('Thiếu mã phiên đấu giá Multiplayer hợp lệ.');
+        }
+        if (appliedMpAuctionIds.has(cmd.auctionId)) {
+          throw new Error(
+            'Phiên đấu giá Multiplayer không thể áp dụng lặp lại.',
+          );
+        }
         const resolved = params.resolveMpAuction(cmd.auctionId);
         if (!resolved) {
           throw new Error(
             'Không tìm thấy giao dịch đấu giá hợp lệ trên server.',
           );
         }
+        appliedMpAuctionIds.add(cmd.auctionId);
         state = applyMultiplayerAuctionOutcome(state, resolved);
         break;
       }

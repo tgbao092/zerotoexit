@@ -27,6 +27,7 @@ import {
 } from './rng';
 import {
   acquireCompetitor,
+  applyMultiplayerAuctionOutcome,
   buildAuctionEvent,
   calculateRunwayMonths,
   computeAiAuctionBids,
@@ -2001,5 +2002,77 @@ describe('Industry-Specific Events, Anti-Repeat & 1000-Quarter Endless Replay', 
     expect(replayed.valuation).toBe(live.valuation);
     expect(replayed.cash).toBe(live.cash);
     expect(elapsedMs).toBeLessThan(1500);
+  });
+
+  it('replays AI auction events and multiplayer auction outcomes deterministically and rejects duplicate mp_auction_outcome', () => {
+    let live = createInitialState('fintech', 'standard', {
+      seed: 'AUCTION-REPLAY-CHECK',
+      marketSentiment: 'capital_boom',
+    });
+
+    for (let q = 0; q < 6 && live.phase !== 'gameover'; q += 1) {
+      live = submitQuarterActions(live, ['b2b_sales', 'product_sprint']);
+      const evt = live.activeEvent!;
+      const bidChoice = evt.choices.find(
+        (c) => c.effect.auctionAction?.mode === 'bid',
+      );
+      const safeChoice =
+        bidChoice ??
+        evt.choices.find((c) => !c.effect.immediateExitTier) ??
+        evt.choices[0];
+      live = resolveQuarterEvent(live, safeChoice.id);
+    }
+
+    const mpOutcome = {
+      role: 'winner' as const,
+      amount: 45_000,
+      title: 'Gói thầu Enterprise',
+      type: 'strategic_contract' as const,
+    };
+    const withMpLive = applyMultiplayerAuctionOutcome(
+      { ...live, cash: 500_000 },
+      mpOutcome,
+    );
+
+    const replayedBase = replayGameRun({
+      industry: live.industry,
+      gameMode: live.gameMode,
+      difficulty: live.difficulty,
+      seed: live.seed,
+      marketSentiment: live.initialMarketSentiment,
+      commands: live.replayLog,
+    });
+    expect(replayedBase.history).toEqual(live.history);
+    expect(replayedBase.seenEventIds).toEqual(live.seenEventIds);
+    expect(replayedBase.cash).toBe(live.cash);
+
+    const replayedMp = replayGameRun({
+      industry: 'fintech',
+      gameMode: 'standard',
+      seed: 'AUCTION-REPLAY-CHECK',
+      marketSentiment: 'capital_boom',
+      commands: [
+        ...live.replayLog,
+        { type: 'mp_auction_outcome', auctionId: 'auc-1' },
+      ],
+      resolveMpAuction: (id) => (id === 'auc-1' ? mpOutcome : null),
+    });
+    expect(replayedMp.hasMultiplayerInteraction).toBe(true);
+    expect(replayedMp.users).toBe(withMpLive.users);
+    expect(replayedMp.productScore).toBe(withMpLive.productScore);
+
+    expect(() =>
+      replayGameRun({
+        industry: 'fintech',
+        gameMode: 'standard',
+        seed: 'AUCTION-REPLAY-CHECK',
+        marketSentiment: 'capital_boom',
+        commands: [
+          { type: 'mp_auction_outcome', auctionId: 'auc-1' },
+          { type: 'mp_auction_outcome', auctionId: 'auc-1' },
+        ],
+        resolveMpAuction: (id) => (id === 'auc-1' ? mpOutcome : null),
+      }),
+    ).toThrow(/lặp lại/);
   });
 });
