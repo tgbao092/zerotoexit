@@ -260,10 +260,10 @@ export const INDUSTRIES: Record<IndustryId, IndustryConfig> = {
     initialMorale: 80,
     initialDepartments: { engineers: 2, sales: 2, ops: 1 },
     tam: 60_000,
-    grossMargin: 0.78,
+    grossMargin: 0.72,
     baseCac: 110,
-    revenueBias: 1.0,
-    burnBias: 1.0,
+    revenueBias: 1.02,
+    burnBias: 0.96,
     preferredEventCategories: ['Đối thủ', 'Nội bộ'],
   },
   fintech: {
@@ -280,10 +280,10 @@ export const INDUSTRIES: Record<IndustryId, IndustryConfig> = {
     initialMorale: 76,
     initialDepartments: { engineers: 2, sales: 2, ops: 2 },
     tam: 48_000,
-    grossMargin: 0.55,
+    grossMargin: 0.6,
     baseCac: 145,
-    revenueBias: 1.08,
-    burnBias: 1.1,
+    revenueBias: 1.06,
+    burnBias: 1.04,
     preferredEventCategories: ['Khách hàng', 'Thị trường'],
   },
   commerce: {
@@ -291,19 +291,19 @@ export const INDUSTRIES: Record<IndustryId, IndustryConfig> = {
     name: 'Commerce',
     badge: 'Tăng trưởng nhanh',
     description:
-      'Thương mại điện tử & D2C: tệp người dùng ban đầu lớn, dễ viral nhưng biên doanh thu mỏng hơn.',
-    initialCash: 220_000,
+      'Thương mại điện tử & D2C: tệp người dùng ban đầu lớn, CAC thấp, viral mạnh nhưng biên lợi nhuận thấp hơn SaaS.',
+    initialCash: 260_000,
     initialBaseBurnRate: 28_500,
     initialProductScore: 22,
     initialUsers: 220,
-    initialArpu: 95,
+    initialArpu: 126,
     initialMorale: 82,
     initialDepartments: { engineers: 1, sales: 3, ops: 2 },
     tam: 90_000,
-    grossMargin: 0.3,
-    baseCac: 65,
-    revenueBias: 0.96,
-    burnBias: 1.05,
+    grossMargin: 0.59,
+    baseCac: 50,
+    revenueBias: 1.06,
+    burnBias: 0.93,
     preferredEventCategories: ['Thị trường', 'Đối thủ'],
   },
   edtech_health: {
@@ -312,18 +312,18 @@ export const INDUSTRIES: Record<IndustryId, IndustryConfig> = {
     badge: 'Bền vững · Tinh thần cao',
     description:
       'Giáo dục & y tế số: đốt tiền tinh gọn, đội ngũ gắn kết cao, phù hợp chiến lược tăng trưởng dài hạn.',
-    initialCash: 240_000,
-    initialBaseBurnRate: 27_000,
+    initialCash: 250_000,
+    initialBaseBurnRate: 26_500,
     initialProductScore: 28,
     initialUsers: 145,
-    initialArpu: 135,
+    initialArpu: 146,
     initialMorale: 86,
-    initialDepartments: { engineers: 2, sales: 1, ops: 2 },
-    tam: 55_000,
-    grossMargin: 0.65,
-    baseCac: 95,
+    initialDepartments: { engineers: 2, sales: 2, ops: 1 },
+    tam: 60_000,
+    grossMargin: 0.67,
+    baseCac: 91,
     revenueBias: 1.02,
-    burnBias: 0.92,
+    burnBias: 0.94,
     preferredEventCategories: ['Nội bộ', 'Khách hàng'],
   },
 };
@@ -462,6 +462,50 @@ export function computeEffectiveCac(state: GameState): number {
 
 export const DOWN_ROUND_RUNWAY_MONTHS = 7;
 export const SEVERE_DISTRESS_RUNWAY_MONTHS = 5.5;
+export const LOW_RUNWAY_WARNING_MONTHS = 6;
+export const CRITICAL_RUNWAY_WARNING_MONTHS = 3;
+
+export type RunwayWarningState =
+  | {
+      status: 'bankrupt';
+      runwayMonths: 0;
+      isLowRunway: true;
+      isEarlyQuarter: boolean;
+      hasMoreFundingRounds: boolean;
+      recommendFundraise: boolean;
+      shouldShowEarlyFundraisingGuide: boolean;
+      message: string;
+    }
+  | {
+      status: 'critical';
+      runwayMonths: number;
+      isLowRunway: true;
+      isEarlyQuarter: boolean;
+      hasMoreFundingRounds: boolean;
+      recommendFundraise: boolean;
+      shouldShowEarlyFundraisingGuide: boolean;
+      message: string;
+    }
+  | {
+      status: 'caution';
+      runwayMonths: number;
+      isLowRunway: true;
+      isEarlyQuarter: boolean;
+      hasMoreFundingRounds: boolean;
+      recommendFundraise: boolean;
+      shouldShowEarlyFundraisingGuide: boolean;
+      message: string;
+    }
+  | {
+      status: 'healthy';
+      runwayMonths: number;
+      isLowRunway: false;
+      isEarlyQuarter: boolean;
+      hasMoreFundingRounds: boolean;
+      recommendFundraise: false;
+      shouldShowEarlyFundraisingGuide: false;
+      message: null;
+    };
 
 export function calculateRunwayMonths(
   cash: number,
@@ -473,6 +517,86 @@ export function calculateRunwayMonths(
   if (netBurnPerQuarter <= 0) return Infinity;
   const monthlyNetBurn = netBurnPerQuarter / 3;
   return Math.max(0, cash / monthlyNetBurn);
+}
+
+/**
+ * Pure derived Runway warning state for onboarding (Q1-Q3) and low-runway alerts (< 6 months).
+ */
+export function getRunwayWarningState(
+  state: Pick<
+    GameState,
+    'cash' | 'revenue' | 'lastQuarterBurn' | 'quarter' | 'fundingRound'
+  >,
+): RunwayWarningState {
+  const runwayMonths = calculateRunwayMonths(
+    state.cash,
+    state.revenue,
+    state.lastQuarterBurn,
+  );
+  const isEarlyQuarter = state.quarter >= 1 && state.quarter <= 3;
+  const hasMoreFundingRounds = state.fundingRound < FUNDING_ROUNDS.length;
+
+  if (state.cash <= 0) {
+    return {
+      status: 'bankrupt',
+      runwayMonths: 0,
+      isLowRunway: true,
+      isEarlyQuarter,
+      hasMoreFundingRounds,
+      recommendFundraise: hasMoreFundingRounds,
+      shouldShowEarlyFundraisingGuide: isEarlyQuarter && hasMoreFundingRounds,
+      message: 'Tiền mặt đã cạn: cần gọi vốn hoặc cắt burn khẩn cấp ngay.',
+    };
+  }
+
+  if (runwayMonths < CRITICAL_RUNWAY_WARNING_MONTHS) {
+    return {
+      status: 'critical',
+      runwayMonths,
+      isLowRunway: true,
+      isEarlyQuarter,
+      hasMoreFundingRounds,
+      recommendFundraise: hasMoreFundingRounds,
+      shouldShowEarlyFundraisingGuide: isEarlyQuarter && hasMoreFundingRounds,
+      message: `Runway nguy cấp (${runwayMonths.toFixed(1)} tháng < 3 tháng): nguy cơ phá sản cao nếu không gọi vốn hoặc tối ưu chi phí.`,
+    };
+  }
+
+  if (runwayMonths < LOW_RUNWAY_WARNING_MONTHS) {
+    return {
+      status: 'caution',
+      runwayMonths,
+      isLowRunway: true,
+      isEarlyQuarter,
+      hasMoreFundingRounds,
+      recommendFundraise: hasMoreFundingRounds,
+      shouldShowEarlyFundraisingGuide: isEarlyQuarter && hasMoreFundingRounds,
+      message: `Runway thấp (${runwayMonths.toFixed(1)} tháng < 6 tháng): cân nhắc gọi vốn sớm hoặc siết burn.`,
+    };
+  }
+
+  return {
+    status: 'healthy',
+    runwayMonths,
+    isLowRunway: false,
+    isEarlyQuarter,
+    hasMoreFundingRounds,
+    recommendFundraise: false,
+    shouldShowEarlyFundraisingGuide: false,
+    message: null,
+  };
+}
+
+/**
+ * In Hard mode, investors scrutinize startups whose quarterly burn exceeds 2.2x revenue.
+ */
+export function hasHardModeBurnScrutiny(
+  state: Pick<GameState, 'difficulty' | 'lastQuarterBurn' | 'revenue'>,
+): boolean {
+  return (
+    state.difficulty === 'hard' &&
+    state.lastQuarterBurn > Math.max(45_000, state.revenue * 2.2)
+  );
 }
 
 export function computeFundingDilution(
@@ -488,15 +612,21 @@ export function computeFundingDilution(
   );
   const isSevereDistress = runway < SEVERE_DISTRESS_RUNWAY_MONTHS;
   const isDownRound = runway < DOWN_ROUND_RUNWAY_MONTHS;
-  const downRoundValFactor = isSevereDistress ? 0.45 : isDownRound ? 0.65 : 1;
-  const preMoney = Math.max(300_000, Math.round(state.valuation * downRoundValFactor));
+  const burnScrutiny = hasHardModeBurnScrutiny(state);
+  const downRoundValFactor = isSevereDistress ? 0.38 : isDownRound ? 0.55 : 1;
+  const scrutinyValFactor = burnScrutiny ? 0.78 : 1;
+  const preMoney = Math.max(
+    300_000,
+    Math.round(state.valuation * downRoundValFactor * scrutinyValFactor),
+  );
   const rawPct = (round.cashGain / (preMoney + round.cashGain)) * 100;
   const cfo = (state.executives ?? []).find((e) => e.role === 'CFO');
   const cfoSavings = cfo ? cfo.power * 1.5 : 0;
   const sentimentSavings = state.marketSentiment === 'capital_boom' ? 2 : 0;
-  const maxDilution = isDownRound ? 38 : 28;
+  const scrutinyPenalty = burnScrutiny ? 4 : 0;
+  const maxDilution = isDownRound || burnScrutiny ? 44 : 28;
   return clampNumber(
-    Number((rawPct - cfoSavings - sentimentSavings).toFixed(1)),
+    Number((rawPct + scrutinyPenalty - cfoSavings - sentimentSavings).toFixed(1)),
     6,
     maxDilution,
   );
@@ -530,64 +660,103 @@ export function getTermSheetOffers(
   );
   const isSevereDistress = runway < SEVERE_DISTRESS_RUNWAY_MONTHS;
   const isDownRound = runway < DOWN_ROUND_RUNWAY_MONTHS;
+  const burnScrutiny = hasHardModeBurnScrutiny(state);
   const standardDilution = computeFundingDilution(state, roundIndex);
   const cleanCash = isSevereDistress
-    ? Math.round(round.cashGain * 0.85)
-    : round.cashGain;
+    ? Math.round(round.cashGain * 0.8)
+    : isDownRound
+      ? Math.round(round.cashGain * 0.92)
+      : round.cashGain;
   const cleanPrefMultiple = isSevereDistress
     ? state.difficulty === 'hard'
       ? 2
       : 1.5
-    : 1;
-  const cleanValBonus = isDownRound
-    ? Number((round.valuationMultiplierBonus * 0.35 - 0.15).toFixed(2))
-    : round.valuationMultiplierBonus;
-  const aggressiveCash = Math.round(round.cashGain * (isSevereDistress ? 1.15 : 1.35));
-  const aggressiveDilution = clampNumber(
-    Number((standardDilution * 0.76).toFixed(1)),
-    4,
-    32,
+    : isDownRound
+      ? state.difficulty === 'hard'
+        ? 1.5
+        : 1.25
+      : burnScrutiny
+        ? 1.5
+        : 1;
+  const cleanValBonus = isSevereDistress
+    ? Number((round.valuationMultiplierBonus * 0.2 - 0.25).toFixed(2))
+    : isDownRound
+      ? Number((round.valuationMultiplierBonus * 0.45 - 0.1).toFixed(2))
+      : burnScrutiny
+        ? Number((round.valuationMultiplierBonus * 0.7).toFixed(2))
+        : round.valuationMultiplierBonus;
+  const aggressiveCash = Math.round(
+    round.cashGain * (isSevereDistress ? 1.1 : isDownRound ? 1.2 : 1.35),
   );
-  const noteCash = Math.round(round.cashGain * 0.65);
-  const noteDebt = Math.round(noteCash * (isDownRound ? 1.3 : 1.15));
+  const aggressiveDilution = clampNumber(
+    Number((standardDilution * (isDownRound ? 0.84 : 0.76)).toFixed(1)),
+    4,
+    36,
+  );
+  const aggressivePrefMultiple = isSevereDistress ? 2.5 : 2;
+  const noteCash = Math.round(round.cashGain * (isDownRound ? 0.58 : 0.65));
+  const noteDebt = Math.round(
+    noteCash * (isDownRound ? 1.45 : burnScrutiny ? 1.3 : 1.15),
+  );
 
   return [
     {
       type: 'clean_standard',
       title: isSevereDistress
         ? 'Gói Down-round Khẩn cấp (Ép định giá)'
-        : 'Gói Tiêu chuẩn Sạch (Clean 1x)',
-      badge: isSevereDistress ? 'Down-round · Cảnh báo' : 'An toàn · Khuyên dùng',
+        : isDownRound
+          ? 'Gói Down-round (Runway < 7 tháng)'
+          : burnScrutiny
+            ? 'Gói Tiêu chuẩn (Siết Burn-to-Revenue)'
+            : 'Gói Tiêu chuẩn Sạch (Clean 1x)',
+      badge: isDownRound
+        ? 'Down-round · Cảnh báo'
+        : burnScrutiny
+          ? 'Hard Scrutiny · 1.5x Pref'
+          : 'An toàn · Khuyên dùng',
       description: isSevereDistress
-        ? `Runway quá mỏng (< ${SEVERE_DISTRESS_RUNWAY_MONTHS} tháng) khiến nhà đầu tư ép định giá và áp đặt Liquidation Preference ${cleanPrefMultiple}x.`
-        : 'Định giá chuẩn thị trường, Liquidation Preference 1x (nhà đầu tư chỉ ưu tiên tối đa đúng số vốn đã rót hoặc chuyển đổi cổ phần).',
+        ? `Runway quá mỏng (< ${SEVERE_DISTRESS_RUNWAY_MONTHS} tháng) khiến nhà đầu tư cắt 20% vốn giải ngân, ép định giá và áp đặt Liquidation Preference ${cleanPrefMultiple}x.`
+        : isDownRound
+          ? `Runway dưới ${DOWN_ROUND_RUNWAY_MONTHS} tháng khiến định giá bị chiết khấu và áp Liquidation Preference ${cleanPrefMultiple}x.`
+          : burnScrutiny
+            ? 'Hard Mode: Burn vượt 2.2x doanh thu khiến quỹ đầu tư siết định giá và áp 1.5x Liquidation Preference.'
+            : 'Định giá chuẩn thị trường, Liquidation Preference 1x (nhà đầu tư chỉ ưu tiên tối đa đúng số vốn đã rót hoặc chuyển đổi cổ phần).',
       cashGain: cleanCash,
       equityDilution: standardDilution,
       baseBurnIncrease: round.baseBurnIncrease,
-      moraleBonus: isSevereDistress ? Math.max(1, round.moraleBonus - 3) : round.moraleBonus,
+      moraleBonus: isSevereDistress
+        ? Math.max(1, round.moraleBonus - 4)
+        : isDownRound
+          ? Math.max(2, round.moraleBonus - 2)
+          : round.moraleBonus,
       valuationMultiplierBonus: cleanValBonus,
       liquidationPreferenceMultiple: cleanPrefMultiple,
       convertibleDebt: 0,
-      ...(isSevereDistress
+      ...(isDownRound || burnScrutiny
         ? {
-            riskWarning: `Down-round kiệt quệ: Liquidation Preference ${cleanPrefMultiple}x & pha loãng nặng!`,
+            riskWarning: isDownRound
+              ? `Down-round: Liquidation Preference ${cleanPrefMultiple}x & pha loãng nặng!`
+              : 'Hard Scrutiny: Burn > 2.2x doanh thu làm tăng pha loãng & áp 1.5x Pref!',
           }
         : {}),
     },
     {
       type: 'aggressive_2x',
-      title: 'Gói Tăng trưởng Mạnh (2x Pref)',
-      badge: 'Tiền nhiều · Bẫy 2x',
+      title:
+        aggressivePrefMultiple > 2
+          ? `Gói Tăng trưởng Mạnh (${aggressivePrefMultiple}x Pref)`
+          : 'Gói Tăng trưởng Mạnh (2x Pref)',
+      badge: `Tiền nhiều · Bẫy ${aggressivePrefMultiple}x`,
       description:
-        'Nhận thêm +35% tiền mặt và ít pha loãng hơn, nhưng kèm điều khoản Liquidation Preference 2x: nhà đầu tư thu hồi gấp đôi vốn trước khi chia cho Founder nếu Exit thấp!',
+        `Nhận thêm vốn và ít pha loãng hơn, nhưng kèm điều khoản Liquidation Preference ${aggressivePrefMultiple}x: nhà đầu tư thu hồi gấp ${aggressivePrefMultiple}x vốn trước khi chia cho Founder nếu Exit thấp!`,
       cashGain: aggressiveCash,
       equityDilution: aggressiveDilution,
       baseBurnIncrease: Math.round(round.baseBurnIncrease * 1.2),
       moraleBonus: round.moraleBonus + 2,
       valuationMultiplierBonus: Number(
-        (round.valuationMultiplierBonus + 0.3).toFixed(2),
+        (round.valuationMultiplierBonus + (isDownRound ? 0.1 : 0.3)).toFixed(2),
       ),
-      liquidationPreferenceMultiple: 2,
+      liquidationPreferenceMultiple: aggressivePrefMultiple,
       convertibleDebt: 0,
       riskWarning: 'Nếu bán công ty giá thấp, Founder có thể nhận $0!',
     },
@@ -596,7 +765,7 @@ export function getTermSheetOffers(
       title: 'Trái phiếu Chuyển đổi (Convertible Note)',
       badge: '0% Pha loãng ngay',
       description:
-        'Giải ngân nhanh tiền mặt cỡ vừa mà không mất % cổ phần ngay lập tức, nhưng ghi nhận khoản nợ ưu tiên (+15% lãi) phải trả trước khi chia tiền lúc Exit.',
+        'Giải ngân nhanh tiền mặt cỡ vừa mà không mất % cổ phần ngay lập tức, nhưng ghi nhận khoản nợ ưu tiên phải trả trước khi chia tiền lúc Exit.',
       cashGain: noteCash,
       equityDilution: 0,
       baseBurnIncrease: Math.round(round.baseBurnIncrease * 0.6),

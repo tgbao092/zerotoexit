@@ -3,6 +3,7 @@ import {
   getActionDiminishingMultiplier,
   getAvailableActions,
   getEffectiveGambleInfo,
+  getProductSprintProfile,
   hasDiminishingReturns,
   pickQuarterlyWildcards,
 } from './actions.js';
@@ -13,17 +14,22 @@ import {
   computeEffectiveCac,
   computeFundingDilution,
   computeMarketSaturation,
+  CRITICAL_RUNWAY_WARNING_MONTHS,
   DEPARTMENT_CONFIG,
   FUNDING_ROUNDS,
+  getRunwayWarningState,
   getTermSheetOffers,
+  hasHardModeBurnScrutiny,
   INDUSTRIES,
   INITIAL_COMPETITORS_BY_INDUSTRY,
   INITIAL_EXECUTIVE_POOL,
+  LOW_RUNWAY_WARNING_MONTHS,
   MACRO_CYCLE_CONFIG,
   MAX_ENDLESS_QUARTERS,
   MAX_QUARTERS,
   MAX_VALUATION,
   MIN_BASE_BURN_RATE,
+  type RunwayWarningState,
 } from './constants.js';
 
 import {
@@ -51,9 +57,14 @@ export {
   computeEffectiveCac,
   computeFundingDilution,
   computeMarketSaturation,
+  CRITICAL_RUNWAY_WARNING_MONTHS,
   DIFFICULTY_CONFIG,
   getIpoCriteria,
+  getRunwayWarningState,
+  hasHardModeBurnScrutiny,
+  LOW_RUNWAY_WARNING_MONTHS,
   resolveAuctionChoice,
+  type RunwayWarningState,
 };
 import { buildConsequenceEvent, pickMarketEvent } from './events.js';
 import { createSeededRng, generateRunSeed } from './rng.js';
@@ -1136,9 +1147,12 @@ export function resolveQuarterEvent(
   };
 
   const diminishingNotes: string[] = [];
+  const isLowRunwayForTurn = preQuarterRunwayMonths < LOW_RUNWAY_WARNING_MONTHS;
   for (const actionId of state.pendingActions) {
     const def = ACTION_DEFINITIONS[actionId];
-    oneTimeActionCost += def.oneTimeCost;
+    const sprintProfile =
+      actionId === 'product_sprint' ? getProductSprintProfile(state) : null;
+    oneTimeActionCost += sprintProfile ? sprintProfile.cost : def.oneTimeCost;
     const streak = state.actionStreaks?.[actionId] ?? 0;
     const applyDiminishing = hasDiminishingReturns(actionId);
     const dimMult = applyDiminishing ? getActionDiminishingMultiplier(streak) : 1;
@@ -1152,11 +1166,12 @@ export function resolveQuarterEvent(
       case 'product_sprint': {
         const rawGain =
           10 + (cto ? cto.power * 2 : 0) + Math.min(8, Math.floor(engCount * 0.8));
-        productScore += Math.max(3, Math.round(rawGain * dimMult));
+        const qualityMult = sprintProfile?.qualityMult ?? 1;
+        productScore += Math.max(2, Math.round(rawGain * dimMult * qualityMult));
         if (productScore >= 55) {
           users += Math.round(35 * growthSaturationFactor * dimMult);
         }
-        morale -= 4;
+        morale -= sprintProfile?.moralePenalty ?? 4;
         break;
       }
       case 'growth_campaign': {
@@ -1191,7 +1206,7 @@ export function resolveQuarterEvent(
           1,
         );
         const salesArpuLift =
-          (0.045 + Math.min(0.035, salesCount * 0.007)) * dimMult * arpuCapFactor;
+          (0.038 + Math.min(0.03, salesCount * 0.006)) * dimMult * arpuCapFactor;
         arpu = Math.round(arpu * (1 + salesArpuLift));
         users += Math.max(
           5,
@@ -1202,8 +1217,8 @@ export function resolveQuarterEvent(
       }
       case 'competitive_strike':
         hitLeader = true;
-        users += Math.round(users * 0.08 * growthSaturationFactor * dimMult);
-        morale -= 5;
+        users += Math.round(users * 0.06 * growthSaturationFactor * dimMult);
+        morale -= 7;
         break;
       case 'fundraise': {
         const round = FUNDING_ROUNDS[fundingRound];
@@ -1237,8 +1252,9 @@ export function resolveQuarterEvent(
         const { success, effectiveChance } = rollActionGamble(actionId);
         if (success) {
           users = Math.round(users * 1.45);
+          if (isLowRunwayForTurn) cash += 25_000;
         } else {
-          cash -= 35_000;
+          cash -= 22_000;
           morale -= 12;
         }
         gambleOutcomes.push({
@@ -1253,7 +1269,7 @@ export function resolveQuarterEvent(
         break;
       }
       case 'all_in_ai_pivot': {
-        baseBurnRate += 8_000;
+        baseBurnRate += 6_000;
         const { success, effectiveChance } = rollActionGamble(actionId);
         if (success) {
           productScore += 25;
@@ -1282,7 +1298,7 @@ export function resolveQuarterEvent(
       case 'enterprise_whale_bet': {
         const { success, effectiveChance } = rollActionGamble(actionId);
         if (success) {
-          cash += 180_000;
+          cash += 200_000;
           arpu = Math.round(arpu * 1.18);
         } else {
           morale -= 16;
@@ -1304,6 +1320,7 @@ export function resolveQuarterEvent(
         if (success) {
           users = Math.round(users * 1.35);
           valuationMultiplierBonus += 0.5;
+          if (isLowRunwayForTurn) cash += 30_000;
         } else {
           morale -= 14;
           cLevelLoyaltyDeltaFromActions.CMO =
@@ -1323,15 +1340,16 @@ export function resolveQuarterEvent(
         break;
       }
       case 'hardcore_layoffs':
-        baseBurnRate = Math.round(baseBurnRate * 0.7);
-        cash += 25_000;
-        morale -= 22;
-        productScore -= 6;
+        baseBurnRate = Math.round(baseBurnRate * (isLowRunwayForTurn ? 0.65 : 0.7));
+        cash += isLowRunwayForTurn ? 45_000 : 25_000;
+        morale -= isLowRunwayForTurn ? 20 : 22;
+        productScore -= isLowRunwayForTurn ? 5 : 6;
         break;
       case 'aggressive_data_monetization': {
         const { success, effectiveChance } = rollActionGamble(actionId);
         if (success) {
-          actionRevenueMultiplier *= 1.35;
+          actionRevenueMultiplier *= 1.4;
+          if (isLowRunwayForTurn) cash += 35_000;
         } else {
           users = Math.round(users * 0.78);
           morale -= 10;
@@ -1353,7 +1371,7 @@ export function resolveQuarterEvent(
           users = Math.round(users * 1.4);
           valuationMultiplierBonus += 0.6;
         } else {
-          cash -= 85_000;
+          cash -= 55_000;
           morale -= 10;
         }
         gambleOutcomes.push({
@@ -1373,6 +1391,12 @@ export function resolveQuarterEvent(
   // Competitive pressure: strong active rivals & reactive personalities dampen organic growth
   const playerGrowthRatio =
     (users - state.users) / Math.max(100, state.users);
+  const acquiredRivalsCount = (state.competitors ?? []).filter(
+    (c) => c.isAcquired,
+  ).length;
+  const b2bOrStrikeStacked =
+    (state.actionStreaks?.b2b_sales ?? 0) >= 2 ||
+    state.pendingActions.includes('competitive_strike');
   const rivalPressure = computeActiveRivalPressure({
     competitors: state.competitors ?? [],
     playerGrowthRatio,
@@ -1382,6 +1406,8 @@ export function resolveQuarterEvent(
     preQuarterRunwayMonths,
     cmoPower: cmo?.power ?? 0,
     difficulty: state.difficulty,
+    acquiredRivalsCount,
+    b2bOrStrikeStacked,
   });
 
   const activeRivals = (state.competitors ?? []).filter((c) => !c.isAcquired);
@@ -1395,7 +1421,7 @@ export function resolveQuarterEvent(
   const rivalDrag =
     rawRivalDrag * rivalDragMitigation + rivalPressure.extraRivalDrag;
 
-  const cmoOrganicBonus = cmo ? cmo.power * 0.02 : 0;
+  const cmoOrganicBonus = cmo ? cmo.power * 0.014 : 0;
   const organicRate = clamp(
     (productScore - 35) * 0.0014 +
       (morale - 50) * 0.0008 -
@@ -1528,8 +1554,11 @@ export function resolveQuarterEvent(
     churnFloor,
     0.16,
   );
-  if (productScore >= 45) {
-    const womUsers = Math.round((productScore - 42) * 1.8 * growthSaturationFactor);
+  if (productScore >= 45 || (state.industry === 'commerce' && productScore >= 40)) {
+    const commerceViralMult = state.industry === 'commerce' ? 1.25 : 1;
+    const womUsers = Math.round(
+      Math.max(1, productScore - 42) * 1.8 * growthSaturationFactor * commerceViralMult,
+    );
     users += womUsers;
   }
   users = Math.max(0, Math.round(users * (1 - churnRate)));
@@ -1625,7 +1654,7 @@ export function resolveQuarterEvent(
   }
 
   const activeCfo = nextExecutives.find((e) => e.role === 'CFO');
-  const cfoBurnFactor = activeCfo ? 1 - activeCfo.power * 0.04 : 1;
+  const cfoBurnFactor = activeCfo ? 1 - activeCfo.power * 0.03 : 1;
   const execSalaries = nextExecutives.reduce(
     (sum, e) => sum + e.quarterlySalary,
     0,
@@ -1643,6 +1672,7 @@ export function resolveQuarterEvent(
     departments: state.departments,
     executivesCount: nextExecutives.length,
     users,
+    tam: industryConfig.tam,
     fundingRound,
     quarter: state.quarter,
     burnBias: industryConfig.burnBias,

@@ -53,11 +53,11 @@ export const DIFFICULTY_CONFIG: Record<DifficultyLevel, DifficultyConfig> = {
     shortLabel: 'Standard',
     description:
       'Cân bằng chuẩn mực: các cơ chế áp lực quy mô, đối thủ AI và rủi ro tích lũy ở mức vừa phải.',
-    scalingTrapMult: 1.25,
-    burnEscalationMult: 1.9,
-    rivalPressureMult: 1.85,
-    compoundRiskMult: 1.35,
-    cacSaturationSlope: 3.1,
+    scalingTrapMult: 1.85,
+    burnEscalationMult: 3.42,
+    rivalPressureMult: 3.0,
+    compoundRiskMult: 1.9,
+    cacSaturationSlope: 3.35,
     strictExit: false,
   },
   hard: {
@@ -66,11 +66,11 @@ export const DIFFICULTY_CONFIG: Record<DifficultyLevel, DifficultyConfig> = {
     shortLabel: 'Hard',
     description:
       'Độ khó cao: bẫy tăng trưởng nóng, đốt tiền leo thang, đối thủ ép giá/M&A và điều kiện Exit khắt khe (cổ phần & dòng tiền).',
-    scalingTrapMult: 2.25,
-    burnEscalationMult: 3.15,
-    rivalPressureMult: 2.85,
-    compoundRiskMult: 2.2,
-    cacSaturationSlope: 4.0,
+    scalingTrapMult: 2.35,
+    burnEscalationMult: 3.6,
+    rivalPressureMult: 3.75,
+    compoundRiskMult: 2.35,
+    cacSaturationSlope: 4.05,
     strictExit: true,
   },
 };
@@ -150,6 +150,7 @@ export function computeBurnEscalation(params: {
   departments: DepartmentHeadcount;
   executivesCount: number;
   users: number;
+  tam?: number;
   fundingRound: number;
   quarter: number;
   burnBias: number;
@@ -160,6 +161,7 @@ export function computeBurnEscalation(params: {
     departments,
     executivesCount,
     users,
+    tam = 60_000,
     fundingRound,
     quarter,
     burnBias,
@@ -178,8 +180,12 @@ export function computeBurnEscalation(params: {
     Math.max(0, totalHeadcount - 6) * 1_800 +
     Math.max(0, totalHeadcount - 11) * 2_800;
   const stageIndex = Math.max(fundingRound, Math.floor((quarter - 1) / 4));
+  // Normalize user scale by industry TAM so high-volume/low-ARPU industries (e.g., Commerce) aren't over-penalized
+  const normalizedUsers = Math.round(users * (60_000 / Math.max(30_000, tam)));
   const scaleOverhead = Math.round(
-    Math.pow(Math.max(0, users - 650), 0.92) * 245 + stageIndex * 2_500,
+    Math.pow(Math.max(0, normalizedUsers - 650), 0.89) * 215 +
+      stageIndex * 2_600 +
+      executivesCount * 5_800,
   );
 
   const escalationCost = Math.round(
@@ -207,6 +213,8 @@ export function computeActiveRivalPressure(params: {
   preQuarterRunwayMonths: number;
   cmoPower: number;
   difficulty: DifficultyLevel;
+  acquiredRivalsCount?: number;
+  b2bOrStrikeStacked?: boolean;
 }): {
   extraRivalDrag: number;
   arpuPenaltyFactor: number;
@@ -225,6 +233,8 @@ export function computeActiveRivalPressure(params: {
     preQuarterRunwayMonths,
     cmoPower,
     difficulty,
+    acquiredRivalsCount = 0,
+    b2bOrStrikeStacked = false,
   } = params;
 
   const cfg = DIFFICULTY_CONFIG[difficulty] ?? DIFFICULTY_CONFIG.standard;
@@ -237,19 +247,20 @@ export function computeActiveRivalPressure(params: {
   const distressedDiscount = difficulty === 'hard' ? 0.68 : 0.78;
   const rivalReactions: Record<string, string> = {};
   const reactiveNames: string[] = [];
+  const rapidGrowthThreshold = difficulty === 'hard' ? 0.18 : 0.25;
 
   for (const rival of activeRivals) {
     if (
       rival.personality === 'aggressive' &&
-      (playerPriceWar || playerGrowthRatio > 0.25)
+      (playerPriceWar || playerGrowthRatio > rapidGrowthThreshold)
     ) {
       rawExtraDrag += 0.012 * cfg.rivalPressureMult;
       const candidatePenalty = playerPriceWar
         ? difficulty === 'hard'
-          ? 0.9
+          ? 0.88
           : 0.94
         : difficulty === 'hard'
-          ? 0.95
+          ? 0.93
           : 0.97;
       arpuPenaltyFactor = Math.min(arpuPenaltyFactor, candidatePenalty);
       rivalReactions[rival.id] =
@@ -257,21 +268,34 @@ export function computeActiveRivalPressure(params: {
       reactiveNames.push(rival.name);
     } else if (
       rival.personality === 'cautious' &&
-      (playerProductScore < rival.productScore || playerMorale < 50)
+      (playerProductScore < rival.productScore ||
+        playerMorale < 50 ||
+        (difficulty === 'hard' && b2bOrStrikeStacked))
     ) {
       extraChurn += 0.008 * cfg.rivalPressureMult;
+      if (difficulty === 'hard' && b2bOrStrikeStacked) {
+        arpuPenaltyFactor = Math.min(arpuPenaltyFactor, 0.95);
+      }
       rivalReactions[rival.id] =
-        'Lôi kéo khách hàng khi SP/tinh thần bạn suy yếu';
+        'Lôi kéo khách hàng khi SP/tinh thần suy yếu hoặc B2B bị ép';
       reactiveNames.push(rival.name);
     } else if (
       rival.personality === 'deep_pocket' &&
-      (preQuarterRunwayMonths < 4.5 || (difficulty === 'hard' && playerMorale < 40))
+      (preQuarterRunwayMonths < 4.5 ||
+        (difficulty === 'hard' && (playerMorale < 40 || acquiredRivalsCount >= 1)))
     ) {
-      if (!distressedRivalId) {
+      if (!distressedRivalId && preQuarterRunwayMonths < 4.5) {
         distressedRivalId = rival.id;
       }
-      rivalReactions[rival.id] =
-        'Chuẩn bị thâu tóm giá chiết khấu khi thanh khoản mỏng';
+      if (difficulty === 'hard' && acquiredRivalsCount >= 1) {
+        extraChurn += 0.018;
+        arpuPenaltyFactor = Math.min(arpuPenaltyFactor, 0.9);
+        rivalReactions[rival.id] =
+          'Liên minh phòng thủ chống thâu tóm: ép giá & giữ khách';
+      } else {
+        rivalReactions[rival.id] =
+          'Chuẩn bị thâu tóm giá chiết khấu khi thanh khoản mỏng';
+      }
       reactiveNames.push(rival.name);
     }
   }
@@ -560,6 +584,24 @@ export function evaluateEndgameExit(params: {
     exitTitle = 'M&A — Thương vụ bán lại giá trị cao';
     exitSummary =
       'Một tập đoàn công nghệ lớn đã thâu tóm startup của bạn, mang lại khoản thoái vốn hấp dẫn cho nhà sáng lập.';
+  } else if (
+    difficulty === 'hard' &&
+    !forcedTier &&
+    finalRevenue < lastQuarterBurn
+  ) {
+    return {
+      victory: false,
+      failureReason: 'bankruptcy',
+      failureSummary:
+        'Chế độ Hard: kết thúc 16 quý nhưng doanh thu chưa đạt ngưỡng tự chủ dòng tiền (>= 100% Burn) và chưa đủ chuẩn M&A/IPO.',
+      valuation,
+      founderPayout: 0,
+      finalRevenue,
+      annualizedRevenue,
+      revenueGrowthMultiple,
+      quartersSurvived,
+      waterfall,
+    };
   }
 
   return {
