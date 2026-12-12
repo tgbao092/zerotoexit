@@ -14,12 +14,12 @@ import { INDUSTRIES } from '../engine/constants';
 import { getDailyChallengeConfig } from '../engine/daily';
 import {
   acquireCompetitor,
-  calculateRunwayMonths,
   computeMarketSentiment,
   createInitialState,
   executeActiveIpo,
   fireDepartmentStaff,
   fireExecutive,
+  getRunwayWarningState,
   hireDepartmentStaff,
   hireExecutive,
   isEligibleForIpo,
@@ -81,6 +81,15 @@ export type ModalKey =
   | 'guide';
 
 const GUIDE_SEEN_KEY = 'zero_to_exit_seen_guide';
+const RUNWAY_ONBOARDING_SEEN_KEY = 'zero_to_exit_seen_runway_onboarding';
+
+function readStoredFlag(key: string): boolean {
+  try {
+    return window.localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
 
 interface ControllerState {
   screenMode: ScreenMode;
@@ -248,6 +257,9 @@ export function useGameController() {
     createInitialControllerState,
   );
   const [theme, setTheme] = useState<ThemeMode>(() => resolveInitialTheme());
+  const [runwayOnboardingDismissed, setRunwayOnboardingDismissed] = useState(
+    () => readStoredFlag(RUNWAY_ONBOARDING_SEEN_KEY),
+  );
   const [isStartingRun, setIsStartingRun] = useState(false);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [guestPlayerId, setGuestPlayerId] = useState<string>(() =>
@@ -821,6 +833,15 @@ export function useGameController() {
     dispatch({ type: 'SET_MODAL', modal: 'guide', open: false });
   }, []);
 
+  const handleDismissRunwayOnboarding = useCallback(() => {
+    try {
+      window.localStorage.setItem(RUNWAY_ONBOARDING_SEEN_KEY, '1');
+    } catch {
+      // Ignore storage errors in private mode
+    }
+    setRunwayOnboardingDismissed(true);
+  }, []);
+
   const handleToggleTheme = useCallback(() => {
     setTheme((prev) => {
       const next: ThemeMode = prev === 'dark' ? 'light' : 'dark';
@@ -847,18 +868,10 @@ export function useGameController() {
 
   const availableActions = getAvailableActions(state.game);
   const canIpo = isEligibleForIpo(state.game);
-  const runwayMonths = calculateRunwayMonths(
-    state.game.cash,
-    state.game.revenue,
-    state.game.lastQuarterBurn,
-  );
+  const runwayWarning = getRunwayWarningState(state.game);
+  const runwayMonths = runwayWarning.runwayMonths;
 
   const riskWarnings: string[] = [];
-  if (runwayMonths < 3) {
-    riskWarnings.push(`Runway nguy cấp (${runwayMonths.toFixed(1)} tháng)`);
-  } else if (runwayMonths < 6) {
-    riskWarnings.push(`Runway thấp (${runwayMonths.toFixed(1)} tháng)`);
-  }
   if (state.game.cash <= 50_000) {
     riskWarnings.push('Tiền mặt xuống ngưỡng báo động');
   }
@@ -926,6 +939,8 @@ export function useGameController() {
     localPlayerId,
     availableActions,
     canIpo,
+    runwayWarning,
+    runwayOnboardingDismissed,
     riskWarnings,
     moodClass,
     industryName,
@@ -958,6 +973,7 @@ export function useGameController() {
     handleRetrySync,
     handleSignOut,
     handleCloseGuide,
+    handleDismissRunwayOnboarding,
     handleToggleTheme,
   };
 }

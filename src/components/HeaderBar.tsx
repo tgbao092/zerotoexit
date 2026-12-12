@@ -297,7 +297,7 @@ export function HeaderBar({
 
           <div
             className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 ${runwayConfig.badgeClass}`}
-            title="Runway = Tiền mặt / (Tiền đốt ròng mỗi tháng). Dưới 6 tháng: Cảnh báo · Dưới 3 tháng: Nguy cấp · Doanh thu ≥ Burn Rate: Tự chủ dòng tiền."
+            title="Runway = Tiền mặt / (Tiền đốt ròng mỗi tháng). Dưới 6 tháng: Cảnh báo (cân nhắc gọi vốn sớm) · Dưới 3 tháng: Nguy cấp (Down-round bị ép định giá & 1.5x–2x Pref) · Doanh thu ≥ Burn Rate: Tự chủ dòng tiền."
             aria-label={`Runway: ${runwayConfig.label} (${runwayConfig.statusText})`}
           >
             <RunwayIcon className="h-4 w-4 shrink-0" aria-hidden="true" />

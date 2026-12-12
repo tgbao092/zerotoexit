@@ -15,6 +15,7 @@ import { MarketNewsTicker } from './components/MarketNewsTicker';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { MultiplayerModal } from './components/MultiplayerModal';
 import { RightInspectorPanel } from './components/RightInspectorPanel';
+import { RunwayOnboardingBanner } from './components/RunwayOnboardingBanner';
 import { RunHistoryView } from './components/RunHistoryView';
 import { RunSetupModal } from './components/RunSetupModal';
 import { StartHubScreen } from './components/StartHubScreen';
@@ -134,6 +135,26 @@ export default function App() {
                 <RunHistoryView userId={c.authUser.id} />
               ) : (
                 <>
+                  <RunwayOnboardingBanner
+                    runwayWarning={c.runwayWarning}
+                    quarter={game.quarter}
+                    phase={game.phase}
+                    onboardingDismissed={c.runwayOnboardingDismissed}
+                    canQuickFundraise={
+                      game.phase === 'planning' &&
+                      !modals.setup &&
+                      !c.selectedActions.includes('fundraise') &&
+                      c.selectedActions.length < 2 &&
+                      Boolean(
+                        c.availableActions.find(
+                          (a) => a.definition.id === 'fundraise' && a.available,
+                        ),
+                      )
+                    }
+                    onSelectFundraise={() => c.handleToggleAction('fundraise')}
+                    onDismissOnboarding={c.handleDismissRunwayOnboarding}
+                  />
+
                   {c.riskWarnings.length > 0 && game.phase !== 'gameover' && (
                     <div
                       role="status"
