@@ -5,6 +5,7 @@ import {
   calculateRunwayMonths,
   createInitialState,
   formatCurrency,
+  getRunwayWarningState,
   hireExecutive,
   resolveQuarterEvent,
   submitQuarterActions,
@@ -26,7 +27,8 @@ type StrategyName =
   | 'high_risk_gambler'
   | 'ev_optimizer'
   | 'c_level_ma_hunter'
-  | 'balanced_heuristic';
+  | 'balanced_heuristic'
+  | 'dominant_4rule';
 
 const WILDCARD_PRIORITY: ActionId[] = [
   'gray_hat_viral',
@@ -72,7 +74,8 @@ function maybeHireExecutive(
   if (
     strategy !== 'ev_optimizer' &&
     strategy !== 'c_level_ma_hunter' &&
-    strategy !== 'balanced_heuristic'
+    strategy !== 'balanced_heuristic' &&
+    strategy !== 'dominant_4rule'
   ) {
     return state;
   }
@@ -145,6 +148,47 @@ function pickTwoActions(
       'product_sprint',
       'team_culture',
     ];
+  } else if (strategy === 'dominant_4rule') {
+    const rw = getRunwayWarningState(state);
+    if (rw.isLowRunway) {
+      priority = [
+        'fundraise',
+        'ops_optimization',
+        'hardcore_layoffs',
+        'b2b_sales',
+        'team_culture',
+        'growth_campaign',
+        'product_sprint',
+      ];
+    } else if (state.morale < 50) {
+      priority = [
+        'team_culture',
+        'b2b_sales',
+        'product_sprint',
+        'growth_campaign',
+        'ops_optimization',
+        'fundraise',
+      ];
+    } else if (state.productScore < 65) {
+      priority = [
+        'product_sprint',
+        'b2b_sales',
+        'growth_campaign',
+        'team_culture',
+        'fundraise',
+        'ops_optimization',
+      ];
+    } else {
+      priority = [
+        'b2b_sales',
+        'growth_campaign',
+        'competitive_strike',
+        'product_sprint',
+        'team_culture',
+        'fundraise',
+        'ops_optimization',
+      ];
+    }
   } else {
     const runway = calculateRunwayMonths(
       state.cash,
@@ -223,7 +267,7 @@ function pickEventChoiceIndex(
   const choices = evt.choices;
   if (evt.id === 'midgame_acquisition_offer') return 1;
 
-  if (strategy === 'ev_optimizer') {
+  if (strategy === 'ev_optimizer' || strategy === 'dominant_4rule') {
     let bestIdx = 0;
     let bestScore = -Infinity;
     for (let i = 0; i < choices.length; i += 1) {
@@ -255,6 +299,11 @@ function median(values: number[]): number {
     : sorted[mid];
 }
 
+interface IndustryAccumulator {
+  runs: number;
+  wins: number;
+}
+
 function simulateRuns(
   strategy: StrategyName,
   difficulty: DifficultyLevel,
@@ -262,6 +311,12 @@ function simulateRuns(
   runsPerStrategy = 300,
 ) {
   const industries: IndustryId[] = INDUSTRY_LIST.map((i) => i.id);
+  const industryStats: Record<IndustryId, IndustryAccumulator> = {
+    saas_ai: { runs: 0, wins: 0 },
+    fintech: { runs: 0, wins: 0 },
+    commerce: { runs: 0, wins: 0 },
+    edtech_health: { runs: 0, wins: 0 },
+  };
   let wins = 0;
   let ipo = 0;
   let acq = 0;
@@ -270,6 +325,8 @@ function simulateRuns(
   let burnout = 0;
   let wipeout = 0;
   let totalTurns = 0;
+  let lowRunwayRuns = 0;
+  let earlyLowRunwayRuns = 0;
   const payouts: number[] = [];
   const q16Revenues: number[] = [];
   const q16Burns: number[] = [];
@@ -278,8 +335,15 @@ function simulateRuns(
     const rng = mulberry32(10_000 + idx * 97 + strategy.length * 13);
     const industry = industries[idx % industries.length];
     let state = createInitialState(industry, 'standard', { difficulty });
+    let hitLowRunway = false;
+    let hitEarlyLowRunway = false;
 
     while (state.phase !== 'gameover') {
+      const rw = getRunwayWarningState(state);
+      if (rw.isLowRunway) {
+        hitLowRunway = true;
+        if (rw.isEarlyQuarter) hitEarlyLowRunway = true;
+      }
       state = maybeHireExecutive(state, strategy);
       const { pair, termSheet } = pickTwoActions(state, strategy, rng);
       for (const id of pair) {
@@ -295,9 +359,14 @@ function simulateRuns(
       );
     }
 
+    if (hitLowRunway) lowRunwayRuns += 1;
+    if (hitEarlyLowRunway) earlyLowRunwayRuns += 1;
+
+    industryStats[industry].runs += 1;
     const end = state.endgame!;
     if (end.victory) {
       wins += 1;
+      industryStats[industry].wins += 1;
       payouts.push(end.founderPayout);
       if (end.exitTier === 'ipo') ipo += 1;
       else if (end.exitTier === 'acquisition') acq += 1;
@@ -312,6 +381,25 @@ function simulateRuns(
     q16Burns.push(state.lastQuarterBurn);
   }
 
+  const industryWinRates = {
+    saas_ai: Number(
+      ((industryStats.saas_ai.wins / Math.max(1, industryStats.saas_ai.runs)) * 100).toFixed(1),
+    ),
+    fintech: Number(
+      ((industryStats.fintech.wins / Math.max(1, industryStats.fintech.runs)) * 100).toFixed(1),
+    ),
+    commerce: Number(
+      ((industryStats.commerce.wins / Math.max(1, industryStats.commerce.runs)) * 100).toFixed(1),
+    ),
+    edtech_health: Number(
+      ((industryStats.edtech_health.wins / Math.max(1, industryStats.edtech_health.runs)) * 100).toFixed(1),
+    ),
+  };
+  const rateVals = Object.values(industryWinRates);
+  const industryGapPts = Number(
+    (Math.max(...rateVals) - Math.min(...rateVals)).toFixed(1),
+  );
+
   return {
     difficulty,
     strategy,
@@ -323,6 +411,12 @@ function simulateRuns(
     bankruptPct: Number(((bankrupt / runsPerStrategy) * 100).toFixed(1)),
     burnoutPct: Number(((burnout / runsPerStrategy) * 100).toFixed(1)),
     wipeoutPct: Number(((wipeout / runsPerStrategy) * 100).toFixed(1)),
+    lowRunwayPct: Number(((lowRunwayRuns / runsPerStrategy) * 100).toFixed(1)),
+    earlyLowRunwayPct: Number(
+      ((earlyLowRunwayRuns / runsPerStrategy) * 100).toFixed(1),
+    ),
+    industryWinRates,
+    industryGapPts,
     medianPayout: median(payouts),
     medianRevenue: median(q16Revenues),
     medianBurn: median(q16Burns),
@@ -338,6 +432,7 @@ const strategies: StrategyName[] = [
   'ev_optimizer',
   'c_level_ma_hunter',
   'balanced_heuristic',
+  'dominant_4rule',
 ];
 
 const difficulties: DifficultyLevel[] = ['standard', 'hard'];
@@ -350,30 +445,47 @@ const totalActionSlotsByDiff: Record<DifficultyLevel, number> = {
   hard: 0,
 };
 
+const simResults = difficulties.flatMap((difficulty) =>
+  strategies.map((s) => {
+    const r = simulateRuns(s, difficulty, actionCountsByDiff[difficulty], 300);
+    totalActionSlotsByDiff[difficulty] += r.totalTurns * 2;
+    return r;
+  }),
+);
+
 console.log(
   'Zero-to-Exit Economy Balance Simulation (300 runs / strategy / difficulty):',
 );
 console.table(
-  difficulties.flatMap((difficulty) =>
-    strategies.map((s) => {
-      const r = simulateRuns(s, difficulty, actionCountsByDiff[difficulty], 300);
-      totalActionSlotsByDiff[difficulty] += r.totalTurns * 2;
-      return {
-        Difficulty: r.difficulty,
-        Strategy: r.strategy,
-        'Win%': r.winRate,
-        'IPO%': r.ipoPct,
-        'M&A%': r.acqPct,
-        'SME%': r.smePct,
-        'Bankrupt%': r.bankruptPct,
-        'Burnout%': r.burnoutPct,
-        'Wipeout%': r.wipeoutPct,
-        'Med Payout': formatCurrency(r.medianPayout),
-        'Med Rev': formatCurrency(r.medianRevenue),
-        'Med Burn': formatCurrency(r.medianBurn),
-      };
-    }),
-  ),
+  simResults.map((r) => ({
+    Difficulty: r.difficulty,
+    Strategy: r.strategy,
+    'Win%': r.winRate,
+    'IPO%': r.ipoPct,
+    'M&A%': r.acqPct,
+    'SME%': r.smePct,
+    'Bankrupt%': r.bankruptPct,
+    'Burnout%': r.burnoutPct,
+    'Wipeout%': r.wipeoutPct,
+    'LowRW%': r.lowRunwayPct,
+    'Q1-3 RW%': r.earlyLowRunwayPct,
+    'Med Payout': formatCurrency(r.medianPayout),
+    'Med Rev': formatCurrency(r.medianRevenue),
+    'Med Burn': formatCurrency(r.medianBurn),
+  })),
+);
+
+console.log('\nPer-Industry Win Rate (%) & Gap (pts):');
+console.table(
+  simResults.map((r) => ({
+    Difficulty: r.difficulty,
+    Strategy: r.strategy,
+    'SaaS/AI%': r.industryWinRates.saas_ai,
+    'FinTech%': r.industryWinRates.fintech,
+    'Commerce%': r.industryWinRates.commerce,
+    'EdTech%': r.industryWinRates.edtech_health,
+    'Gap(pts)': r.industryGapPts,
+  })),
 );
 
 console.log('\nAction Usage Frequency (% of all action slots):');
