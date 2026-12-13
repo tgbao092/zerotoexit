@@ -57,14 +57,21 @@ function scoreEventChoice(choice: EventChoice, state: GameState): number {
     if (eff.auctionAction.mode === 'accept_takeover') return -1_000;
     if (eff.auctionAction.mode === 'pass') return 0;
     const bid = eff.auctionAction.bidAmount ?? 0;
-    return state.cash >= bid * 1.4 ? 80 : -50;
+    return state.cash >= bid * 1.45 ? 80 : -50;
   }
+  const runway = calculateRunwayMonths(
+    state.cash,
+    state.revenue,
+    state.lastQuarterBurn,
+  );
+  const cashWeight = runway < 6 ? 3 : 1;
+  const moraleWeight = state.morale < 50 ? 3 : 1.5;
   let score = 0;
-  if (eff.cashDelta) score += eff.cashDelta / 2_000;
-  if (eff.burnDelta) score -= eff.burnDelta / 2_000;
-  if (eff.baseBurnDelta) score -= eff.baseBurnDelta / 800;
+  if (eff.cashDelta) score += (eff.cashDelta / 2_000) * cashWeight;
+  if (eff.burnDelta) score -= (eff.burnDelta / 2_000) * cashWeight;
+  if (eff.baseBurnDelta) score -= (eff.baseBurnDelta / 800) * cashWeight;
   if (eff.productDelta) score += eff.productDelta * 3;
-  if (eff.moraleDelta) score += eff.moraleDelta * 2;
+  if (eff.moraleDelta) score += eff.moraleDelta * moraleWeight;
   if (eff.usersMultiplier) score += (eff.usersMultiplier - 1) * 120;
   if (eff.revenueMultiplier) score += (eff.revenueMultiplier - 1) * 100;
   if (eff.arpuMultiplier) score += (eff.arpuMultiplier - 1) * 110;
@@ -88,7 +95,15 @@ function maybeHireExecutive(
     return state;
   }
   if (state.phase !== 'planning' || state.executives.length >= 2) return state;
-  const minCashBuffer = strategy === 'c_level_ma_hunter' ? 120_000 : 180_000;
+  if (strategy === 'ev_optimizer' || strategy === 'balanced_heuristic') {
+    const runway = calculateRunwayMonths(
+      state.cash,
+      state.revenue,
+      state.lastQuarterBurn,
+    );
+    if (runway < 7) return state;
+  }
+  const minCashBuffer = strategy === 'c_level_ma_hunter' ? 120_000 : 350_000;
   const candidate = state.executivePool.find(
     (e) =>
       !state.executives.some((h) => h.role === e.role) &&
@@ -259,6 +274,54 @@ function pickTwoActions(
         }),
       };
     }
+  } else if (strategy === 'ev_optimizer' || strategy === 'balanced_heuristic') {
+    const runway = calculateRunwayMonths(
+      state.cash,
+      state.revenue,
+      state.lastQuarterBurn,
+    );
+    const streaks = state.actionStreaks ?? {};
+    const freshCore = (
+      [
+        'product_sprint',
+        'b2b_sales',
+        'growth_campaign',
+        'ops_optimization',
+        'competitive_strike',
+      ] as ActionId[]
+    )
+      .filter((id) => available.includes(id))
+      .sort((a, b) => (streaks[a] ?? 0) - (streaks[b] ?? 0));
+
+    const urgent: ActionId[] = [];
+    if (runway < 6 && available.includes('fundraise')) {
+      urgent.push('fundraise');
+    }
+    if (state.morale < 48 && available.includes('team_culture')) {
+      urgent.push('team_culture');
+    }
+    if (
+      (state.techDebt >= 30 || runway < 5) &&
+      available.includes('ops_optimization') &&
+      (streaks.ops_optimization ?? 0) < 2
+    ) {
+      urgent.push('ops_optimization');
+    }
+    if (
+      state.productScore < 65 &&
+      available.includes('product_sprint') &&
+      (streaks.product_sprint ?? 0) < 2
+    ) {
+      urgent.push('product_sprint');
+    }
+
+    priority = [
+      ...urgent,
+      ...freshCore.filter((id) => (streaks[id] ?? 0) < 2),
+      ...freshCore,
+      'team_culture',
+      'fundraise',
+    ];
   } else {
     const runway = calculateRunwayMonths(
       state.cash,
@@ -274,13 +337,23 @@ function pickTwoActions(
         'growth_campaign',
         'product_sprint',
       ];
-    } else if (state.morale < 45) {
-      priority = [
-        'team_culture',
+    } else if (state.morale < 50) {
+      const moralePartners: ActionId[] = [
         'product_sprint',
         'b2b_sales',
         'growth_campaign',
         'ops_optimization',
+      ];
+      const freshPartners = moralePartners.filter(
+        (id) => (state.actionStreaks?.[id] ?? 0) < 2,
+      );
+      const stalePartners = moralePartners.filter(
+        (id) => (state.actionStreaks?.[id] ?? 0) >= 2,
+      );
+      priority = [
+        'team_culture',
+        ...freshPartners,
+        ...stalePartners,
         'fundraise',
       ];
     } else if (state.productScore < 58) {
@@ -303,14 +376,19 @@ function pickTwoActions(
         'ops_optimization',
       ];
     } else {
-      priority = [
+      const coreRotation: ActionId[] = [
         'growth_campaign',
         'b2b_sales',
         'product_sprint',
-        'team_culture',
-        'fundraise',
         'ops_optimization',
       ];
+      const freshCore = coreRotation.filter(
+        (id) => (state.actionStreaks?.[id] ?? 0) < 2,
+      );
+      const staleCore = coreRotation.filter(
+        (id) => (state.actionStreaks?.[id] ?? 0) >= 2,
+      );
+      priority = [...freshCore, ...staleCore, 'team_culture', 'fundraise'];
     }
   }
 
@@ -334,6 +412,47 @@ function pickEventChoiceIndex(
       const s = scoreEventChoice(choices[i], state);
       if (s > bestScore) {
         bestScore = s;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }
+
+  if (strategy === 'balanced_heuristic') {
+    const runway = calculateRunwayMonths(
+      state.cash,
+      state.revenue,
+      state.lastQuarterBurn,
+    );
+    let bestIdx = 0;
+    let bestVal = -Infinity;
+    for (let i = 0; i < choices.length; i += 1) {
+      const eff = choices[i].effect;
+      if (
+        eff.immediateExitTier === 'acquisition' ||
+        eff.auctionAction?.mode === 'accept_takeover'
+      ) {
+        continue;
+      }
+      if (eff.auctionAction?.mode === 'bid') {
+        const bid = eff.auctionAction.bidAmount ?? 0;
+        if (state.cash >= bid * 1.6) return i;
+        continue;
+      }
+      const val =
+        runway < 6
+          ? (eff.cashDelta ?? 0) - (eff.burnDelta ?? 0) * 2
+          : state.morale < 50
+            ? (eff.moraleDelta ?? 0) * 10 +
+              (eff.productDelta ?? 0) -
+              (eff.burnDelta ?? 0) / 2_000
+            : (eff.productDelta ?? 0) * 3 +
+              ((eff.usersMultiplier ?? 1) - 1) * 100 +
+              ((eff.revenueMultiplier ?? 1) - 1) * 120 +
+              (eff.cashDelta ?? 0) / 5_000 -
+              (eff.burnDelta ?? 0) / 1_500;
+      if (val > bestVal) {
+        bestVal = val;
         bestIdx = i;
       }
     }
@@ -711,5 +830,110 @@ console.table(
     'Best Pair': g.bestPair,
     'Runway<': g.runwayThreshold,
     'Morale<': g.moraleThreshold,
+  })),
+);
+
+function simulateSaasSprintGrowth(
+  difficulty: DifficultyLevel,
+  runs = 300,
+): number {
+  let wins = 0;
+  const spec: FixedPolicySpec = {
+    pair: ['product_sprint', 'growth_campaign'],
+    runwayThreshold: 5,
+    moraleThreshold: 45,
+  };
+  for (let idx = 0; idx < runs; idx += 1) {
+    const rng = mulberry32(70_000 + idx * 97);
+    let state = createInitialState('saas_ai', 'standard', { difficulty });
+    while (state.phase !== 'gameover') {
+      const available = getAvailableActions(state)
+        .filter((a) => a.available)
+        .map((a) => a.definition.id);
+      const pair = pickFixedPolicyActions(state, available, spec);
+      state = submitQuarterActions(state, pair, rng);
+      const evt = state.activeEvent!;
+      const choiceIdx = evt.id === 'midgame_acquisition_offer' ? 1 : 0;
+      state = resolveQuarterEvent(state, evt.choices[choiceIdx].id, rng);
+    }
+    if (state.endgame?.victory) wins += 1;
+  }
+  return toPct(wins, runs);
+}
+
+console.log('\nSaaS/AI sprint + growth Check (300 runs / difficulty):');
+console.table(
+  difficulties.map((difficulty) => ({
+    Difficulty: difficulty,
+    Policy: 'product_sprint + growth_campaign (RW<5, Morale<45)',
+    'SaaS/AI Win%': simulateSaasSprintGrowth(difficulty, 300),
+  })),
+);
+
+type EventBiasMode =
+  | 'always_option_1'
+  | 'random_choice'
+  | 'always_last'
+  | 'state_aware';
+
+function runEventBiasCheck(mode: EventBiasMode, runs = 300): number {
+  const industries: IndustryId[] = INDUSTRY_LIST.map((i) => i.id);
+  const spec: FixedPolicySpec = {
+    pair: ['product_sprint', 'b2b_sales'],
+    runwayThreshold: 5,
+    moraleThreshold: 45,
+  };
+  let wins = 0;
+  for (let idx = 0; idx < runs; idx += 1) {
+    const rng = mulberry32(90_000 + idx * 97);
+    const industry = industries[idx % industries.length];
+    let state = createInitialState(industry, 'standard', {
+      difficulty: 'standard',
+    });
+    while (state.phase !== 'gameover') {
+      const available = getAvailableActions(state)
+        .filter((a) => a.available)
+        .map((a) => a.definition.id);
+      const pair = pickFixedPolicyActions(state, available, spec);
+      state = submitQuarterActions(state, pair, rng);
+      const evt = state.activeEvent!;
+      let idxChoice = 0;
+      if (evt.id === 'midgame_acquisition_offer') {
+        idxChoice = 1;
+      } else if (mode === 'always_option_1') {
+        idxChoice = 0;
+      } else if (mode === 'always_last') {
+        idxChoice = evt.choices.length - 1;
+      } else if (mode === 'random_choice') {
+        idxChoice = Math.floor(rng() * evt.choices.length);
+      } else {
+        let bestScore = -Infinity;
+        for (let i = 0; i < evt.choices.length; i += 1) {
+          const s = scoreEventChoice(evt.choices[i], state);
+          if (s > bestScore) {
+            bestScore = s;
+            idxChoice = i;
+          }
+        }
+      }
+      state = resolveQuarterEvent(state, evt.choices[idxChoice].id, rng);
+    }
+    if (state.endgame?.victory) wins += 1;
+  }
+  return toPct(wins, runs);
+}
+
+console.log('\nEvent-Order Bias Check (Standard, 300 runs, dominant_4rule actions):');
+console.table(
+  (
+    [
+      'always_option_1',
+      'random_choice',
+      'always_last',
+      'state_aware',
+    ] as EventBiasMode[]
+  ).map((mode) => ({
+    EventPolicy: mode,
+    'Win%': runEventBiasCheck(mode, 300),
   })),
 );

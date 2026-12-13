@@ -1168,7 +1168,16 @@ export function resolveQuarterEvent(
     const def = ACTION_DEFINITIONS[actionId];
     const sprintProfile =
       actionId === 'product_sprint' ? getProductSprintProfile(state) : null;
-    oneTimeActionCost += sprintProfile ? sprintProfile.cost : def.oneTimeCost;
+    const isLowRunwayDiscounted =
+      isLowRunwayForTurn &&
+      (actionId === 'all_in_ai_pivot' || actionId === 'predatory_pricing');
+    oneTimeActionCost += sprintProfile
+      ? sprintProfile.cost
+      : isLowRunwayDiscounted
+        ? actionId === 'all_in_ai_pivot'
+          ? 30_000
+          : 12_000
+        : def.oneTimeCost;
     const streak = state.actionStreaks?.[actionId] ?? 0;
     const applyDiminishing = hasDiminishingReturns(actionId);
     const dimMult = applyDiminishing ? getActionDiminishingMultiplier(streak) : 1;
@@ -1195,7 +1204,7 @@ export function resolveQuarterEvent(
         const cacAcquired = Math.max(
           16,
           Math.round(
-            (36_000 / effectiveCac) *
+            (41_000 / effectiveCac) *
               growthSaturationFactor *
               cmoBoost *
               dimMult,
@@ -1206,9 +1215,12 @@ export function resolveQuarterEvent(
         break;
       }
       case 'ops_optimization': {
-        const cutPct = 0.15 * dimMult;
+        const cutPct = 0.065 * dimMult;
         baseBurnRate = Math.round(baseBurnRate * (1 - cutPct));
         morale -= 3;
+        if (streak >= 2) {
+          productScore -= 2;
+        }
         break;
       }
       case 'team_culture':
@@ -1217,12 +1229,12 @@ export function resolveQuarterEvent(
         break;
       case 'b2b_sales': {
         const arpuCapFactor = clamp(
-          1 - Math.max(0, arpu / Math.max(1, industryConfig.initialArpu) - 1.5) * 0.35,
-          0.15,
+          1 - Math.max(0, arpu / Math.max(1, industryConfig.initialArpu) - 1.2) * 0.9,
+          0.1,
           1,
         );
         const salesArpuLift =
-          (0.038 + Math.min(0.03, salesCount * 0.006)) * dimMult * arpuCapFactor;
+          (0.028 + Math.min(0.03, salesCount * 0.006)) * dimMult * arpuCapFactor;
         arpu = Math.round(arpu * (1 + salesArpuLift));
         users += Math.max(
           5,
@@ -1268,9 +1280,9 @@ export function resolveQuarterEvent(
         const { success, effectiveChance } = rollActionGamble(actionId);
         if (success) {
           users = Math.round(users * 1.45);
-          if (isLowRunwayForTurn) cash += 25_000;
+          if (isLowRunwayForTurn) cash += 10_000;
         } else {
-          cash -= 22_000;
+          cash -= isLowRunwayForTurn ? 18_000 : 22_000;
           morale -= 12;
         }
         gambleOutcomes.push({
@@ -1285,7 +1297,7 @@ export function resolveQuarterEvent(
         break;
       }
       case 'all_in_ai_pivot': {
-        baseBurnRate += 6_000;
+        baseBurnRate += isLowRunwayForTurn ? 4_000 : 6_000;
         const { success, effectiveChance } = rollActionGamble(actionId);
         if (success) {
           productScore += 25;
@@ -1317,7 +1329,7 @@ export function resolveQuarterEvent(
           cash += 200_000;
           arpu = Math.round(arpu * 1.18);
         } else {
-          morale -= 16;
+          morale -= isLowRunwayForTurn ? 12 : 16;
           productScore -= 4;
         }
         gambleOutcomes.push({
@@ -1336,9 +1348,9 @@ export function resolveQuarterEvent(
         if (success) {
           users = Math.round(users * 1.35);
           valuationMultiplierBonus += 0.5;
-          if (isLowRunwayForTurn) cash += 30_000;
+          if (isLowRunwayForTurn) cash += 10_000;
         } else {
-          morale -= 14;
+          morale -= isLowRunwayForTurn ? 12 : 14;
           cLevelLoyaltyDeltaFromActions.CMO =
             (cLevelLoyaltyDeltaFromActions.CMO ?? 0) - 18;
           cLevelLoyaltyDeltaFromActions.CFO =
@@ -1357,17 +1369,17 @@ export function resolveQuarterEvent(
       }
       case 'hardcore_layoffs':
         baseBurnRate = Math.round(baseBurnRate * (isLowRunwayForTurn ? 0.65 : 0.7));
-        cash += isLowRunwayForTurn ? 45_000 : 25_000;
-        morale -= isLowRunwayForTurn ? 20 : 22;
-        productScore -= isLowRunwayForTurn ? 5 : 6;
+        cash += isLowRunwayForTurn ? 35_000 : 25_000;
+        morale -= isLowRunwayForTurn ? 18 : 22;
+        productScore -= isLowRunwayForTurn ? 4 : 6;
         break;
       case 'aggressive_data_monetization': {
         const { success, effectiveChance } = rollActionGamble(actionId);
         if (success) {
           actionRevenueMultiplier *= 1.4;
-          if (isLowRunwayForTurn) cash += 35_000;
+          if (isLowRunwayForTurn) cash += 15_000;
         } else {
-          users = Math.round(users * 0.78);
+          users = Math.round(users * (isLowRunwayForTurn ? 0.84 : 0.78));
           morale -= 10;
         }
         gambleOutcomes.push({
@@ -1387,7 +1399,7 @@ export function resolveQuarterEvent(
           users = Math.round(users * 1.4);
           valuationMultiplierBonus += 0.6;
         } else {
-          cash -= 55_000;
+          cash -= isLowRunwayForTurn ? 45_000 : 55_000;
           morale -= 10;
         }
         gambleOutcomes.push({
@@ -1547,6 +1559,28 @@ export function resolveQuarterEvent(
     difficulty: state.difficulty,
   });
 
+  const coreSpamActions = new Set<ActionId>([
+    'product_sprint',
+    'b2b_sales',
+    'ops_optimization',
+    'growth_campaign',
+    'competitive_strike',
+  ]);
+  const coreStreaks = state.pendingActions
+    .filter((id) => coreSpamActions.has(id))
+    .map((id) => state.actionStreaks?.[id] ?? 0);
+  const maxCoreStreak = coreStreaks.length > 0 ? Math.max(...coreStreaks) : 0;
+  let spamRevPenalty = 0;
+  if (maxCoreStreak >= 2) {
+    const basePenalty = maxCoreStreak >= 3 ? 0.085 : 0.04;
+    const opsSpamExtra =
+      state.pendingActions.includes('ops_optimization') &&
+      (state.actionStreaks?.ops_optimization ?? 0) >= 2
+        ? 0.08
+        : 0;
+    spamRevPenalty = Math.min(0.42, basePenalty + opsSpamExtra);
+  }
+
   // Tech debt decay, ops morale stability & user churn
   const hasProductSprint = state.pendingActions.includes('product_sprint');
   const techDebtDecay = Math.max(
@@ -1564,7 +1598,7 @@ export function resolveQuarterEvent(
     0.03 -
       (productScore >= 75 ? 0.015 : productScore >= 60 ? 0.006 : 0) +
       ((100 - clamp(productScore, 0, 100)) / 100) * 0.045 +
-      ((100 - clamp(morale, 0, 100)) / 100) * 0.025 +
+      ((100 - clamp(morale, 0, 100)) / 100) * 0.008 +
       baseCompoundRisk.extraMoraleChurn +
       rivalPressure.extraChurn,
     churnFloor,
@@ -1646,7 +1680,11 @@ export function resolveQuarterEvent(
   users = Math.max(0, users);
 
   const isPredatoryActive = predatoryPricingQuarters > 0;
-  if (productScore >= 60 && hasProductSprint) {
+  if (
+    productScore >= 60 &&
+    hasProductSprint &&
+    (state.actionStreaks?.product_sprint ?? 0) < 2
+  ) {
     arpu = Math.round(arpu * 1.025);
   }
   const effectiveArpu = Math.round(
@@ -1668,10 +1706,12 @@ export function resolveQuarterEvent(
   if (combinedRevMult !== 1) {
     quarterRevenue = Math.round(quarterRevenue * combinedRevMult);
   }
-  const moraleEfficiencyFactor =
-    morale <= 10 ? 0.78 : morale < MORALE_CRITICAL_THRESHOLD ? 0.88 : 1;
+  const moraleEfficiencyFactor = morale <= 10 ? 0.99 : 1;
   if (moraleEfficiencyFactor < 1) {
     quarterRevenue = Math.round(quarterRevenue * moraleEfficiencyFactor);
+  }
+  if (spamRevPenalty > 0) {
+    quarterRevenue = Math.round(quarterRevenue * (1 - spamRevPenalty));
   }
 
   const activeCfo = nextExecutives.find((e) => e.role === 'CFO');
@@ -1683,9 +1723,12 @@ export function resolveQuarterEvent(
   const deptPayroll = computeDepartmentPayroll(state.departments);
   const productEfficiencyFactor =
     productScore >= 75 ? 0.82 : productScore >= 65 ? 0.9 : 1;
+  const tamNormalizedUsers = Math.round(
+    users * (60_000 / Math.max(30_000, industryConfig.tam)),
+  );
   const variableCost = Math.round(
     (Math.round(quarterRevenue * (1 - industryConfig.grossMargin)) +
-      Math.round(users * 7)) *
+      Math.round(tamNormalizedUsers * 7)) *
       opsCostFactor *
       productEfficiencyFactor,
   );
@@ -1823,10 +1866,17 @@ export function resolveQuarterEvent(
   const moralePressureNote = isBurnout
     ? null
     : morale <= 0
-      ? `Tinh thần chạm đáy (0/100 · quý ${nextLowMoraleQuarters}/${MORALE_BURNOUT_STREAK_LIMIT}): doanh thu giảm -22%, cần "Chăm sóc đội ngũ" trước khi kiệt sức toàn diện`
+      ? `Tinh thần chạm đáy (0/100 · quý ${nextLowMoraleQuarters}/${MORALE_BURNOUT_STREAK_LIMIT}): doanh thu giảm -${Math.round((1 - moraleEfficiencyFactor) * 100)}%, cần "Chăm sóc đội ngũ" trước khi kiệt sức toàn diện`
       : morale < MORALE_CRITICAL_THRESHOLD
-        ? `Tinh thần nguy cấp (${morale}/100): hiệu suất giảm -${Math.round((1 - moraleEfficiencyFactor) * 100)}% doanh thu — nên dùng "Chăm sóc đội ngũ"`
+        ? moraleEfficiencyFactor < 1
+          ? `Tinh thần nguy cấp (${morale}/100): hiệu suất giảm -${Math.round((1 - moraleEfficiencyFactor) * 100)}% doanh thu — nên dùng "Chăm sóc đội ngũ"`
+          : `Tinh thần nguy cấp (${morale}/100): tăng tỷ lệ rời bỏ (churn) — nên dùng "Chăm sóc đội ngũ"`
         : null;
+
+  const spamPressureNote =
+    spamRevPenalty > 0
+      ? `Đối thủ bắt bài chuỗi lặp (${maxCoreStreak + 1} quý): giảm -${Math.round(spamRevPenalty * 100)}% doanh thu — hãy xoay vòng chiến thuật`
+      : null;
 
   const pressureNotes = [
     ...diminishingNotes,
@@ -1834,6 +1884,7 @@ export function resolveQuarterEvent(
     scalingTrap.note,
     burnEscalation.note,
     rivalPressure.note,
+    spamPressureNote,
     moralePressureNote,
     ...baseCompoundRisk.notes,
   ].filter((note): note is string => Boolean(note));
