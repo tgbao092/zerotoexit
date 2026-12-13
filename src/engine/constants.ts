@@ -16,7 +16,7 @@ import type {
 
 export const MAX_QUARTERS = 16;
 export const MAX_ENDLESS_QUARTERS = 1000;
-export const MIN_BASE_BURN_RATE = 15_000;
+export const MIN_BASE_BURN_RATE = 22_000;
 export const MAX_VALUATION = 1_000_000_000_000;
 
 export const DEPARTMENT_CONFIG: Record<
@@ -261,7 +261,7 @@ export const INDUSTRIES: Record<IndustryId, IndustryConfig> = {
     initialDepartments: { engineers: 2, sales: 2, ops: 1 },
     tam: 60_000,
     grossMargin: 0.72,
-    baseCac: 110,
+    baseCac: 128,
     revenueBias: 1.02,
     burnBias: 0.96,
     preferredEventCategories: ['Đối thủ', 'Nội bộ'],
@@ -272,17 +272,17 @@ export const INDUSTRIES: Record<IndustryId, IndustryConfig> = {
     badge: 'Vốn lớn · Tuân thủ cao',
     description:
       'Thanh toán & tài chính số: vốn khởi đầu dồi dào, ARPU cao nhưng đốt tiền nền và rủi ro pháp lý lớn.',
-    initialCash: 340_000,
-    initialBaseBurnRate: 38_000,
+    initialCash: 290_000,
+    initialBaseBurnRate: 36_500,
     initialProductScore: 30,
     initialUsers: 95,
     initialArpu: 225,
     initialMorale: 76,
     initialDepartments: { engineers: 2, sales: 2, ops: 2 },
-    tam: 48_000,
+    tam: 52_000,
     grossMargin: 0.6,
     baseCac: 145,
-    revenueBias: 1.06,
+    revenueBias: 0.99,
     burnBias: 1.04,
     preferredEventCategories: ['Khách hàng', 'Thị trường'],
   },
@@ -292,18 +292,18 @@ export const INDUSTRIES: Record<IndustryId, IndustryConfig> = {
     badge: 'Tăng trưởng nhanh',
     description:
       'Thương mại điện tử & D2C: tệp người dùng ban đầu lớn, CAC thấp, viral mạnh nhưng biên lợi nhuận thấp hơn SaaS.',
-    initialCash: 260_000,
+    initialCash: 280_000,
     initialBaseBurnRate: 28_500,
-    initialProductScore: 22,
+    initialProductScore: 25,
     initialUsers: 220,
-    initialArpu: 126,
+    initialArpu: 140,
     initialMorale: 82,
     initialDepartments: { engineers: 1, sales: 3, ops: 2 },
     tam: 90_000,
-    grossMargin: 0.59,
+    grossMargin: 0.66,
     baseCac: 50,
     revenueBias: 1.06,
-    burnBias: 0.93,
+    burnBias: 0.99,
     preferredEventCategories: ['Thị trường', 'Đối thủ'],
   },
   edtech_health: {
@@ -315,15 +315,15 @@ export const INDUSTRIES: Record<IndustryId, IndustryConfig> = {
     initialCash: 250_000,
     initialBaseBurnRate: 26_500,
     initialProductScore: 28,
-    initialUsers: 145,
-    initialArpu: 146,
+    initialUsers: 165,
+    initialArpu: 152,
     initialMorale: 86,
     initialDepartments: { engineers: 2, sales: 2, ops: 1 },
     tam: 60_000,
     grossMargin: 0.67,
     baseCac: 91,
-    revenueBias: 1.02,
-    burnBias: 0.94,
+    revenueBias: 1.06,
+    burnBias: 0.85,
     preferredEventCategories: ['Nội bộ', 'Khách hàng'],
   },
 };
@@ -439,10 +439,10 @@ export function computeEffectiveCac(state: GameState): number {
     DIFFICULTY_CONFIG[state.difficulty ?? 'standard'].cacSaturationSlope;
   const saturationCacMult = 1 + (1 - saturation) * cacSlope;
   const growthStreak = Math.max(0, state.actionStreaks?.growth_campaign ?? 0);
-  const qualityGap = Math.max(0, 55 - state.productScore);
+  const qualityGap = Math.max(0, 45 - state.productScore);
   const qualityCacMult =
     qualityGap > 0 && (growthStreak >= 1 || state.users > 350)
-      ? Math.min(1.75, 1 + (qualityGap / 55) * (0.2 + growthStreak * 0.1))
+      ? Math.min(1.35, 1 + (qualityGap / 45) * (0.15 + growthStreak * 0.08))
       : 1;
   const cmoCacFactor = cmo ? Math.max(0.64, 1 - cmo.power * 0.12) : 1;
   const salesCacFactor = Math.max(0.7, 1 - salesCount * 0.03);

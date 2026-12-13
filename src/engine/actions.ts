@@ -30,7 +30,7 @@ export const ACTION_DEFINITIONS: Record<ActionId, ActionDefinition> = {
     title: 'Chiến dịch tăng trưởng',
     subtitle: 'Performance Marketing',
     description: 'Đẩy mạnh quảng cáo đa kênh và phễu giới thiệu để mở rộng tập người dùng.',
-    oneTimeCost: 16_000,
+    oneTimeCost: 12_000,
     tags: ['+25% Người dùng', '+45 Người dùng mới', '-2 Tinh thần'],
   },
   ops_optimization: {
@@ -39,7 +39,7 @@ export const ACTION_DEFINITIONS: Record<ActionId, ActionDefinition> = {
     subtitle: 'Lean Cost Restructuring',
     description: 'Cắt giảm chi phí hạ tầng, tinh gọn quy trình để kéo dài Runway.',
     oneTimeCost: 5_000,
-    tags: ['-15% Burn nền', '-3 Tinh thần'],
+    tags: ['-6.5% Burn nền', '-3 Tinh thần'],
   },
   team_culture: {
     id: 'team_culture',
@@ -55,7 +55,7 @@ export const ACTION_DEFINITIONS: Record<ActionId, ActionDefinition> = {
     subtitle: 'Enterprise GTM Push',
     description: 'Chốt hợp đồng doanh nghiệp giá trị cao, nâng doanh thu bình quân mỗi khách.',
     oneTimeCost: 18_000,
-    tags: ['+5.5% ARPU', '+22 Khách B2B', '-3 Tinh thần'],
+    tags: ['+3.4% ARPU', '+22 Khách B2B', '-3 Tinh thần'],
   },
   competitive_strike: {
     id: 'competitive_strike',
@@ -63,7 +63,7 @@ export const ACTION_DEFINITIONS: Record<ActionId, ActionDefinition> = {
     subtitle: 'Competitive Counter-Move',
     description: 'Giảm giá chiến lược & săn nhân sự chủ chốt để kìm hãm đối thủ dẫn đầu.',
     oneTimeCost: 22_000,
-    tags: ['Giảm 15% DT đối thủ đầu', '+8% Người dùng', '-5 Tinh thần'],
+    tags: ['Giảm 15% DT đối thủ đầu', '+6% Người dùng', '-7 Tinh thần'],
   },
   fundraise: {
     id: 'fundraise',
@@ -84,8 +84,8 @@ export const ACTION_DEFINITIONS: Record<ActionId, ActionDefinition> = {
     tags: ['Chi phí thấp', 'Biến động Users lớn'],
     gamble: {
       successChance: 0.6,
-      successLabel: '+45% Người dùng mới ngay (+$25K nếu Runway < 6T)',
-      failureLabel: 'Khóa kênh: -$22K Tiền mặt, -12 Tinh thần',
+      successLabel: '+45% Người dùng mới ngay (+$10K nếu Runway < 6T)',
+      failureLabel: 'Khóa kênh: -$22K Tiền mặt (-$18K nếu RW < 6T), -12 Tinh thần',
     },
   },
   all_in_ai_pivot: {
@@ -122,10 +122,10 @@ export const ACTION_DEFINITIONS: Record<ActionId, ActionDefinition> = {
     title: 'Ký Hợp đồng Độc quyền Tập đoàn',
     subtitle: 'Enterprise Whale Bet',
     description:
-      'Đấu thầu gói độc quyền giá trị lớn (cần SP ≥ 50). Thắng sẽ bội thu; trượt sẽ vắt kiệt đội ngũ.',
+      'Đấu thầu gói độc quyền giá trị lớn (cần SP ≥ 40). Thắng sẽ bội thu; trượt sẽ vắt kiệt đội ngũ.',
     oneTimeCost: 15_000,
     riskLevel: 'high',
-    tags: ['Yêu cầu SP ≥ 50', 'Thưởng tiền mặt & ARPU'],
+    tags: ['Yêu cầu SP ≥ 40', 'Thưởng tiền mặt & ARPU'],
     gamble: {
       successChance: 0.65,
       successLabel: '+$200K Tiền mặt ngay, +18% ARPU định kỳ',
@@ -143,8 +143,8 @@ export const ACTION_DEFINITIONS: Record<ActionId, ActionDefinition> = {
     tags: ['Siêu rẻ', 'Ảnh hưởng CMO/CFO nếu thua'],
     gamble: {
       successChance: 0.56,
-      successLabel: '+35% Người dùng, +0.5x Định giá (+$30K nếu Runway < 6T)',
-      failureLabel: 'Khủng hoảng PR: -14 Tinh thần, -18 Loyalty CMO/CFO',
+      successLabel: '+35% Người dùng, +0.5x Định giá (+$10K nếu Runway < 6T)',
+      failureLabel: 'Khủng hoảng PR: -14 Tinh thần (-12 nếu RW < 6T), -18 Loyalty CMO/CFO',
     },
   },
   hardcore_layoffs: {
@@ -155,7 +155,7 @@ export const ACTION_DEFINITIONS: Record<ActionId, ActionDefinition> = {
       'Cắt giảm mạnh nhân sự để cứu dòng tiền ngay lập tức; hiệu quả cứu nguy cao hơn khi Runway < 6 tháng.',
     oneTimeCost: 0,
     riskLevel: 'high',
-    tags: ['-30% Burn nền (-35% nếu Runway < 6T)', '+$25K-$45K Tiết kiệm', '-22 Tinh thần'],
+    tags: ['-30% Burn nền (-35% nếu Runway < 6T)', '+$25K-$35K Tiết kiệm', '-18/-22 Tinh thần', '-4/-6 Chất lượng SP'],
   },
   aggressive_data_monetization: {
     id: 'aggressive_data_monetization',
@@ -169,8 +169,8 @@ export const ACTION_DEFINITIONS: Record<ActionId, ActionDefinition> = {
     tags: ['Đặc thù SaaS/AI & Commerce', 'Tăng doanh thu quý'],
     gamble: {
       successChance: 0.65,
-      successLabel: '+40% Doanh thu quý ngay (+$35K nếu Runway < 6T)',
-      failureLabel: 'Lùm xùm riêng tư: -22% Người dùng, -10 Tinh thần',
+      successLabel: '+40% Doanh thu quý ngay (+$15K nếu Runway < 6T)',
+      failureLabel: 'Lùm xùm riêng tư: -22% Người dùng (-16% nếu RW < 6T), -10 Tinh thần',
     },
   },
   regulatory_arbitrage: {
@@ -248,26 +248,46 @@ export function getEffectiveGambleInfo(
   let bonus = 0;
   let bonusLabel: string | undefined;
 
-  if (def.id === 'all_in_ai_pivot' && hasCto) {
-    bonus = 0.15;
-    bonusLabel = '+15% từ CTO';
-  } else if (def.id === 'regulatory_arbitrage' && hasCfo) {
-    bonus = 0.2;
-    bonusLabel = '+20% từ CFO';
-  } else if (
-    (def.id === 'gray_hat_viral' || def.id === 'founder_stunt_pr') &&
-    hasCmo
-  ) {
-    bonus = 0.08;
-    bonusLabel = '+8% từ CMO';
+  if (def.id === 'all_in_ai_pivot') {
+    if (hasCto) {
+      bonus += 0.15;
+      bonusLabel = '+15% từ CTO';
+    }
+    if (isLowRunway) {
+      bonus += 0.1;
+      bonusLabel = bonusLabel ? `${bonusLabel}, +10% cứu nguy` : '+10% tập trung cứu nguy';
+    }
+  } else if (def.id === 'regulatory_arbitrage') {
+    if (hasCfo) {
+      bonus += 0.2;
+      bonusLabel = '+20% từ CFO';
+    }
+    if (isLowRunway) {
+      bonus += 0.12;
+      bonusLabel = bonusLabel ? `${bonusLabel}, +12% cứu nguy` : '+12% tập trung cứu nguy';
+    }
+  } else if (def.id === 'gray_hat_viral' || def.id === 'founder_stunt_pr') {
+    if (hasCmo) {
+      bonus += 0.08;
+      bonusLabel = '+8% từ CMO';
+    }
+    if (isLowRunway) {
+      bonus += 0.1;
+      bonusLabel = bonusLabel ? `${bonusLabel}, +10% cứu nguy` : '+10% tập trung cứu nguy';
+    }
+  } else if (def.id === 'aggressive_data_monetization') {
+    if (isLowRunway) {
+      bonus += 0.12;
+      bonusLabel = '+12% tập trung cứu nguy';
+    }
   } else if (def.id === 'enterprise_whale_bet') {
     if (state.productScore >= 80) {
       bonus += 0.1;
       bonusLabel = '+10% từ SP ≥ 80';
     }
-    if (isLowRunway && state.productScore >= 65) {
-      bonus += 0.1;
-      bonusLabel = bonusLabel ? `${bonusLabel}, +10% cứu nguy` : '+10% tập trung cứu nguy';
+    if (isLowRunway && state.productScore >= 40) {
+      bonus += 0.12;
+      bonusLabel = bonusLabel ? `${bonusLabel}, +12% cứu nguy` : '+12% tập trung cứu nguy';
     }
   }
 
@@ -297,8 +317,8 @@ export function hasDiminishingReturns(id: ActionId): boolean {
 export function getActionDiminishingMultiplier(streak: number): number {
   if (streak <= 0) return 1;
   if (streak === 1) return 0.72;
-  if (streak === 2) return 0.52;
-  return 0.38;
+  if (streak === 2) return 0.38;
+  return 0.16;
 }
 
 /**
@@ -325,11 +345,14 @@ export function getProductSprintProfile(state: Pick<GameState, 'productScore' | 
     cost,
     qualityMult,
     streakMult: getActionDiminishingMultiplier(streak),
-    moralePenalty: 3 + Math.min(1, Math.floor(streak / 2)),
+    moralePenalty: 2 + Math.min(1, Math.floor(streak / 2)),
   };
 }
 
 export function getAvailableActions(state: GameState): ActionAvailability[] {
+  const isLowRunway =
+    calculateRunwayMonths(state.cash, state.revenue, state.lastQuarterBurn) <
+    LOW_RUNWAY_WARNING_MONTHS;
   const wildcardIds = (state.quarterlyWildcardActions ?? []).filter((id) => {
     const def = ACTION_DEFINITIONS[id];
     if (!def) return false;
@@ -347,10 +370,18 @@ export function getAvailableActions(state: GameState): ActionAvailability[] {
     const def = ACTION_DEFINITIONS[id];
     const effectiveGamble = getEffectiveGambleInfo(def, state);
     const streak = state.actionStreaks?.[id] ?? 0;
+    const isCoreSpamCard =
+      id === 'product_sprint' ||
+      id === 'b2b_sales' ||
+      id === 'ops_optimization' ||
+      id === 'growth_campaign' ||
+      id === 'competitive_strike';
     const diminishingTag =
-      streak >= 1 && hasDiminishingReturns(id)
-        ? `Lặp ${streak + 1} quý: hiệu quả ${Math.round(getActionDiminishingMultiplier(streak) * 100)}%`
-        : null;
+      streak >= 2 && isCoreSpamCard
+        ? `Cảnh báo lặp ${streak + 1} quý: hiệu quả ${Math.round(getActionDiminishingMultiplier(streak) * 100)}% & đối thủ bắt bài (-doanh thu)`
+        : streak >= 1 && hasDiminishingReturns(id)
+          ? `Lặp ${streak + 1} quý: hiệu quả ${Math.round(getActionDiminishingMultiplier(streak) * 100)}%`
+          : null;
     const withStreakTag = (tags: string[]) =>
       diminishingTag ? [...tags, diminishingTag] : tags;
 
@@ -358,28 +389,49 @@ export function getAvailableActions(state: GameState): ActionAvailability[] {
       const hasActiveCompetitor = (state.competitors ?? []).some(
         (c) => !c.isAcquired,
       );
+      const lowRunwayPredatoryCost =
+        id === 'predatory_pricing' && isLowRunway ? 12_000 : def.oneTimeCost;
+      const tags =
+        id === 'predatory_pricing' && isLowRunway
+          ? [...def.tags, 'Runway < 6T: chi phí giảm còn $12K']
+          : def.tags;
       return {
         definition: def,
         available: hasActiveCompetitor,
         reason: hasActiveCompetitor
           ? undefined
           : 'Bạn đã thâu tóm toàn bộ đối thủ trong ngành.',
+        dynamicCost: lowRunwayPredatoryCost,
+        dynamicTags: withStreakTag(tags),
+        effectiveGamble,
+      };
+    }
+
+    if (id === 'enterprise_whale_bet') {
+      const unlocked = state.productScore >= 40;
+      return {
+        definition: def,
+        available: unlocked,
+        reason: unlocked
+          ? undefined
+          : 'Cần Chất lượng SP ≥ 40 để ký hợp đồng tập đoàn.',
         dynamicCost: def.oneTimeCost,
         dynamicTags: withStreakTag(def.tags),
         effectiveGamble,
       };
     }
 
-    if (id === 'enterprise_whale_bet') {
-      const unlocked = state.productScore >= 50;
+    if (id === 'all_in_ai_pivot') {
+      const lowRunwayCost = 30_000;
       return {
         definition: def,
-        available: unlocked,
-        reason: unlocked
-          ? undefined
-          : 'Cần Chất lượng SP ≥ 50 để ký hợp đồng tập đoàn.',
-        dynamicCost: def.oneTimeCost,
-        dynamicTags: withStreakTag(def.tags),
+        available: true,
+        dynamicCost: isLowRunway ? lowRunwayCost : def.oneTimeCost,
+        dynamicTags: withStreakTag(
+          isLowRunway
+            ? [...def.tags, `Runway < 6T: chi phí giảm còn ${formatShortUsd(lowRunwayCost)}`]
+            : def.tags,
+        ),
         effectiveGamble,
       };
     }

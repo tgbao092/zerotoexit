@@ -53,11 +53,11 @@ export const DIFFICULTY_CONFIG: Record<DifficultyLevel, DifficultyConfig> = {
     shortLabel: 'Standard',
     description:
       'Cân bằng chuẩn mực: các cơ chế áp lực quy mô, đối thủ AI và rủi ro tích lũy ở mức vừa phải.',
-    scalingTrapMult: 1.85,
-    burnEscalationMult: 3.42,
+    scalingTrapMult: 1.4,
+    burnEscalationMult: 3.48,
     rivalPressureMult: 3.0,
     compoundRiskMult: 1.9,
-    cacSaturationSlope: 3.35,
+    cacSaturationSlope: 0.9,
     strictExit: false,
   },
   hard: {
@@ -66,11 +66,11 @@ export const DIFFICULTY_CONFIG: Record<DifficultyLevel, DifficultyConfig> = {
     shortLabel: 'Hard',
     description:
       'Độ khó cao: bẫy tăng trưởng nóng, đốt tiền leo thang, đối thủ ép giá/M&A và điều kiện Exit khắt khe (cổ phần & dòng tiền).',
-    scalingTrapMult: 2.35,
-    burnEscalationMult: 3.6,
+    scalingTrapMult: 1.65,
+    burnEscalationMult: 3.88,
     rivalPressureMult: 3.75,
     compoundRiskMult: 2.35,
-    cacSaturationSlope: 4.05,
+    cacSaturationSlope: 2.3,
     strictExit: true,
   },
 };
@@ -113,12 +113,12 @@ export function computeScalingTrap(params: {
   } = params;
 
   const growthRatio = (newUsers - prevUsers) / Math.max(100, prevUsers);
-  if (growthRatio <= 0.25) {
+  if (growthRatio <= 0.45) {
     return { scalingCost: 0, techDebtDelta: 0, note: null };
   }
 
   const cfg = DIFFICULTY_CONFIG[difficulty] ?? DIFFICULTY_CONFIG.standard;
-  const excessRatio = growthRatio - 0.25;
+  const excessRatio = growthRatio - 0.45;
   const satPressure = 1 + (1 - saturation) * 1.5;
   const marginFragility = 1 + Math.max(0, 0.7 - grossMargin);
   const runwayFragility = preQuarterRunwayMonths < 6 ? 1.25 : 1;
@@ -183,9 +183,10 @@ export function computeBurnEscalation(params: {
   // Normalize user scale by industry TAM so high-volume/low-ARPU industries (e.g., Commerce) aren't over-penalized
   const normalizedUsers = Math.round(users * (60_000 / Math.max(30_000, tam)));
   const scaleOverhead = Math.round(
-    Math.pow(Math.max(0, normalizedUsers - 650), 0.89) * 215 +
-      stageIndex * 2_600 +
-      executivesCount * 5_800,
+    Math.pow(Math.max(0, normalizedUsers - 940), 0.894) * 208 +
+      Math.pow(Math.max(0, normalizedUsers - 2_800), 1.02) * 44 +
+      stageIndex * 5_200 +
+      executivesCount * 7_200,
   );
 
   const escalationCost = Math.round(
@@ -247,7 +248,7 @@ export function computeActiveRivalPressure(params: {
   const distressedDiscount = difficulty === 'hard' ? 0.68 : 0.78;
   const rivalReactions: Record<string, string> = {};
   const reactiveNames: string[] = [];
-  const rapidGrowthThreshold = difficulty === 'hard' ? 0.18 : 0.25;
+  const rapidGrowthThreshold = difficulty === 'hard' ? 0.3 : 0.4;
 
   for (const rival of activeRivals) {
     if (
@@ -269,10 +270,10 @@ export function computeActiveRivalPressure(params: {
     } else if (
       rival.personality === 'cautious' &&
       (playerProductScore < rival.productScore ||
-        playerMorale < 50 ||
+        playerMorale < 5 ||
         (difficulty === 'hard' && b2bOrStrikeStacked))
     ) {
-      extraChurn += 0.008 * cfg.rivalPressureMult;
+      extraChurn += 0.005 * cfg.rivalPressureMult;
       if (difficulty === 'hard' && b2bOrStrikeStacked) {
         arpuPenaltyFactor = Math.min(arpuPenaltyFactor, 0.95);
       }
@@ -384,7 +385,7 @@ export function computeCompoundRisk(params: {
         )
       : 0;
   const extraMoraleChurn =
-    morale < 45 ? ((45 - morale) / 100) * 0.06 * cfg.compoundRiskMult : 0;
+    morale < 45 ? ((45 - morale) / 100) * 0.004 * cfg.compoundRiskMult : 0;
 
   const outageThreshold = difficulty === 'hard' ? 50 : 65;
   const shouldQueueTechDebtOutage = nextTechDebt >= outageThreshold;

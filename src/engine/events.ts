@@ -1145,6 +1145,21 @@ export function buildConsequenceEvent(
 
 const RECENT_EVENT_COOLDOWN = 5;
 
+function shuffleEventChoices(
+  event: MarketEvent,
+  rng: () => number,
+): MarketEvent {
+  if (event.id === 'midgame_acquisition_offer' || event.choices.length <= 1) {
+    return event;
+  }
+  const choices = [...event.choices];
+  for (let i = choices.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    [choices[i], choices[j]] = [choices[j], choices[i]];
+  }
+  return { ...event, choices };
+}
+
 export function pickMarketEvent(
   seenEventIds: string[],
   preferredCategories: EventCategory[] = [],
@@ -1197,7 +1212,7 @@ export function pickMarketEvent(
 
   if (urgentPoaching && poachingEvent && rng() < 0.65) {
     return {
-      event: poachingEvent,
+      event: shuffleEventChoices(poachingEvent, rng),
       nextSeenIds: seenEventIds.includes(poachingEvent.id)
         ? seenEventIds
         : [...seenEventIds, poachingEvent.id],
@@ -1266,5 +1281,5 @@ export function pickMarketEvent(
       ? [...seenEventIds, chosen.id]
       : Array.from(new Set([...recentIds, chosen.id]));
 
-  return { event: chosen, nextSeenIds };
+  return { event: shuffleEventChoices(chosen, rng), nextSeenIds };
 }
