@@ -2171,10 +2171,18 @@ describe('Industry-Specific Events, Anti-Repeat & 1000-Quarter Endless Replay', 
     });
 
     for (let q = 0; q < 6 && live.phase !== 'gameover'; q += 1) {
-      const pair: ['b2b_sales' | 'ops_optimization', 'product_sprint' | 'growth_campaign'] =
-        q % 2 === 0
-          ? ['b2b_sales', 'product_sprint']
-          : ['ops_optimization', 'growth_campaign'];
+      const canRaise = getAvailableActions(live).some(
+        (a) => a.available && a.definition.id === 'fundraise',
+      );
+      const pair: [
+        'b2b_sales' | 'ops_optimization' | 'fundraise',
+        'product_sprint' | 'growth_campaign',
+      ] =
+        canRaise && live.cash < 220_000
+          ? ['fundraise', 'product_sprint']
+          : q % 2 === 0
+            ? ['b2b_sales', 'product_sprint']
+            : ['ops_optimization', 'growth_campaign'];
       live = submitQuarterActions(live, pair);
       const evt = live.activeEvent!;
       const bidChoice = evt.choices.find(
@@ -2182,7 +2190,14 @@ describe('Industry-Specific Events, Anti-Repeat & 1000-Quarter Endless Replay', 
       );
       const safeChoice =
         bidChoice ??
-        evt.choices.find((c) => !c.effect.immediateExitTier) ??
+        evt.choices
+          .filter((c) => !c.effect.immediateExitTier)
+          .sort(
+            (a, b) =>
+              (b.effect.cashDelta ?? 0) -
+              (b.effect.burnDelta ?? 0) -
+              ((a.effect.cashDelta ?? 0) - (a.effect.burnDelta ?? 0)),
+          )[0] ??
         evt.choices[0];
       live = resolveQuarterEvent(live, safeChoice.id);
     }
@@ -2562,5 +2577,80 @@ describe('Core Economy Rebalance & Runway Hooks (balance/sim-regression-metrics)
     expect(
       sprintHigh?.dynamicTags.some((t) => t.includes('Cảnh báo lặp')),
     ).toBe(true);
+  });
+
+  it('expands non-buyout static events to 3-4 choices with >= 7 competitive rival events', () => {
+    expect(MARKET_EVENTS.length).toBeGreaterThanOrEqual(42);
+
+    const rivalEvents = MARKET_EVENTS.filter((e) => e.id.startsWith('rival_'));
+    expect(rivalEvents.length).toBeGreaterThanOrEqual(7);
+
+    const buyout = MARKET_EVENTS.find(
+      (e) => e.id === 'midgame_acquisition_offer',
+    );
+    expect(buyout?.choices).toHaveLength(2);
+
+    const nonBuyout = MARKET_EVENTS.filter(
+      (e) => e.id !== 'midgame_acquisition_offer',
+    );
+    for (const evt of nonBuyout) {
+      expect(evt.choices.length).toBeGreaterThanOrEqual(3);
+      expect(evt.choices.length).toBeLessThanOrEqual(4);
+    }
+  });
+
+  it('resolves 4-choice competitive event rivalEffect and replays deterministically', () => {
+    const priceWar = MARKET_EVENTS.find(
+      (e) => e.id === 'rival_price_war_blitz',
+    )!;
+    expect(priceWar.choices).toHaveLength(4);
+
+    const base = createInitialState('saas_ai', 'standard', {
+      seed: 'RIVAL-4CHOICE',
+    });
+    const leaderBefore = [...base.competitors].sort(
+      (a, b) => b.valuation - a.valuation,
+    )[0];
+
+    const eventState = {
+      ...base,
+      quarter: 4,
+      phase: 'event' as const,
+      activeEvent: priceWar,
+      pendingActions: ['product_sprint', 'b2b_sales'] as [
+        'product_sprint',
+        'b2b_sales',
+      ],
+    };
+
+    const resolved = resolveQuarterEvent(eventState, 'match_discount_blitz');
+    const leaderAfter = resolved.competitors.find(
+      (c) => c.id === leaderBefore.id,
+    )!;
+    expect(leaderAfter.revenue).toBeLessThan(
+      Math.round(leaderBefore.revenue * 1.15),
+    );
+    expect(leaderAfter.lastReaction).toContain('chiến tranh giá');
+
+    // Full quarter loop + deterministic replay with >=3-choice events
+    let live = createInitialState('fintech', 'standard', {
+      seed: 'REPLAY-34-TEST',
+    });
+    for (let q = 1; q <= 4 && live.phase !== 'gameover'; q++) {
+      live = submitQuarterActions(live, ['product_sprint', 'ops_optimization']);
+      const evt = live.activeEvent!;
+      const pick = evt.choices[evt.choices.length - 1];
+      live = resolveQuarterEvent(live, pick.id);
+    }
+    const replayed = replayGameRun({
+      industry: 'fintech',
+      gameMode: 'standard',
+      seed: 'REPLAY-34-TEST',
+      marketSentiment: live.marketSentiment ?? null,
+      commands: live.replayLog,
+    });
+    expect(replayed.cash).toBe(live.cash);
+    expect(replayed.revenue).toBe(live.revenue);
+    expect(replayed.competitors).toEqual(live.competitors);
   });
 });

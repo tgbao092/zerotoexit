@@ -18,6 +18,9 @@ const CRISIS_EVENT_IDS = new Set([
   'consequence_regulatory_crackdown',
   'consequence_viral_backlash',
   'consequence_distressed_buyout',
+  'rival_price_war_blitz',
+  'rival_pr_smear_campaign',
+  'rival_patent_fud_notice',
 ]);
 
 export function EventModal({
@@ -70,7 +73,7 @@ export function EventModal({
       aria-labelledby="event-modal-title"
     >
       <div
-        className={`my-auto w-full max-w-xl rounded-xl border bg-[var(--bg-surface)] p-5 shadow-xl dark:shadow-none sm:p-6 ${theme.border}`}
+        className={`my-auto w-full ${event.choices.length >= 3 ? 'max-w-3xl' : 'max-w-xl'} rounded-xl border bg-[var(--bg-surface)] p-5 shadow-xl dark:shadow-none sm:p-6 ${theme.border}`}
       >
         <div className="flex items-center justify-between gap-2">
           <span
@@ -102,24 +105,36 @@ export function EventModal({
           {event.description}
         </p>
 
-        <div className="mt-5 space-y-3">
+        <div
+          className={
+            event.choices.length >= 3
+              ? 'mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2'
+              : 'mt-5 space-y-3'
+          }
+        >
           {event.choices.map((choice, idx) => (
             <button
               key={choice.id}
               ref={idx === 0 ? firstChoiceRef : undefined}
               type="button"
               onClick={() => onSelectChoice(choice.id)}
-              className={`w-full rounded-lg border p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 ${
+              className={`flex w-full flex-col justify-between rounded-lg border text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 ${
+                event.choices.length >= 3 ? 'p-3.5' : 'p-4'
+              } ${
                 isAcquisitionOffer && idx === 0
                   ? 'border-amber-300 bg-amber-50/70 hover:border-amber-400 hover:bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10 dark:hover:border-amber-400 dark:hover:bg-amber-500/15'
                   : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-emerald-500/60 hover:bg-[var(--bg-elevated)]'
               }`}
             >
-              <div className="text-sm font-semibold text-[var(--text-primary)]">
-                {choice.label}
+              <div>
+                <div className="text-sm font-semibold text-[var(--text-primary)]">
+                  {choice.label}
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                  {choice.description}
+                </p>
               </div>
-              <p className="mt-1 text-xs text-[var(--text-secondary)]">{choice.description}</p>
-              <div className="mt-2 inline-block rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[11px] font-medium text-sky-700 dark:text-sky-300">
+              <div className="mt-2.5 inline-block self-start rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[11px] font-medium text-sky-700 dark:text-sky-300">
                 Tác động: {choice.impactHint}
               </div>
             </button>
