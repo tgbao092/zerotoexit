@@ -66,14 +66,25 @@ function localNewsApiPlugin(): Plugin {
 export default defineConfig({
   plugins: [react(), tailwindcss(), localNewsApiPlugin()],
   build: {
-    // shortcut: app chunk is ~576 kB single-screen game; code-split with React.lazy if it keeps growing
     chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
-        manualChunks: {
-          react: ['react', 'react-dom'],
-          supabase: ['@supabase/supabase-js'],
-          icons: ['lucide-react'],
+        manualChunks(id: string) {
+          const normalized = id.replace(/\\/g, '/');
+          if (
+            normalized.includes('/node_modules/react/') ||
+            normalized.includes('/node_modules/react-dom/') ||
+            normalized.includes('/node_modules/scheduler/')
+          ) {
+            return 'react';
+          }
+          if (normalized.includes('/node_modules/lucide-react/')) {
+            return 'icons';
+          }
+          if (normalized.includes('/node_modules/@supabase/')) {
+            return 'supabase';
+          }
+          return undefined;
         },
       },
     },
