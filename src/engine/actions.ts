@@ -23,7 +23,7 @@ export const ACTION_DEFINITIONS: Record<ActionId, ActionDefinition> = {
     subtitle: 'Product & Engineering Sprint',
     description: 'Tập trung R&D nâng cấp lõi sản phẩm, giảm lỗi và tăng độ hài lòng.',
     oneTimeCost: 14_000,
-    tags: ['+10 Chất lượng SP', 'PLG khi SP ≥ 55', '-4 Tinh thần'],
+    tags: ['+10 Chất lượng SP', 'PLG khi SP ≥ 55', '-3 Tinh thần'],
   },
   growth_campaign: {
     id: 'growth_campaign',
@@ -325,7 +325,7 @@ export function getProductSprintProfile(state: Pick<GameState, 'productScore' | 
     cost,
     qualityMult,
     streakMult: getActionDiminishingMultiplier(streak),
-    moralePenalty: 4 + Math.min(3, streak),
+    moralePenalty: 3 + Math.min(1, Math.floor(streak / 2)),
   };
 }
 
@@ -386,7 +386,11 @@ export function getAvailableActions(state: GameState): ActionAvailability[] {
 
     if (id === 'product_sprint') {
       const profile = getProductSprintProfile(state);
-      const sprintTags = [...def.tags];
+      const sprintTags = [
+        '+10 Chất lượng SP',
+        'PLG khi SP ≥ 55',
+        `-${profile.moralePenalty} Tinh thần`,
+      ];
       if (profile.qualityMult < 1) {
         sprintTags.push(
           `SP > 60: hiệu quả R&D ${Math.round(profile.qualityMult * 100)}%`,

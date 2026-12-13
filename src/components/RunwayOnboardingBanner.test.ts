@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { createInitialState, getRunwayWarningState } from '../engine/simulation';
-import { resolveRunwayBannerState } from './RunwayOnboardingBanner';
+import {
+  createInitialState,
+  getMoraleWarningState,
+  getRunwayWarningState,
+} from '../engine/simulation';
+import {
+  resolveMoraleBannerState,
+  resolveRunwayBannerState,
+} from './RunwayOnboardingBanner';
 
 describe('resolveRunwayBannerState (feat/runway-onboarding)', () => {
   it('shows quarter-tailored onboarding in Q1-Q3 when healthy and not dismissed', () => {
@@ -125,6 +132,38 @@ describe('resolveRunwayBannerState (feat/runway-onboarding)', () => {
         phase: 'gameover',
         onboardingDismissed: true,
       }),
+    ).toBeNull();
+  });
+});
+
+describe('resolveMoraleBannerState (balance/morale-cliff-and-onboarding)', () => {
+  it('stays hidden when morale >= 50 or on gameover, and guides to Chăm sóc đội ngũ below 50 and 25', () => {
+    const base = createInitialState('saas_ai');
+    const healthy = getMoraleWarningState({ ...base, morale: 50 });
+    expect(
+      resolveMoraleBannerState({ moraleWarning: healthy, phase: 'planning' }),
+    ).toBeNull();
+
+    const caution = getMoraleWarningState({ ...base, morale: 49 });
+    const cautionBanner = resolveMoraleBannerState({
+      moraleWarning: caution,
+      phase: 'planning',
+    });
+    expect(cautionBanner?.kind).toBe('caution');
+    expect(cautionBanner?.title).toContain('Tinh thần thấp');
+    expect(cautionBanner?.description).toContain('Chăm sóc đội ngũ');
+
+    const critical = getMoraleWarningState({ ...base, morale: 24 });
+    const criticalBanner = resolveMoraleBannerState({
+      moraleWarning: critical,
+      phase: 'planning',
+    });
+    expect(criticalBanner?.kind).toBe('critical');
+    expect(criticalBanner?.title).toContain('Tinh thần nguy cấp');
+    expect(criticalBanner?.description).toContain('Chăm sóc đội ngũ');
+
+    expect(
+      resolveMoraleBannerState({ moraleWarning: critical, phase: 'gameover' }),
     ).toBeNull();
   });
 });
