@@ -1,25 +1,65 @@
+import { Suspense, lazy } from 'react';
 import { AlertTriangle, ArrowLeft } from 'lucide-react';
 import { ActionDeck } from './components/ActionDeck';
-import { AuctionModal } from './components/AuctionModal';
-import { AuthModal } from './components/AuthModal';
-import { EndgameModal } from './components/EndgameModal';
 import { EventModal } from './components/EventModal';
 import { FinancialChart } from './components/FinancialChart';
 import { FundraisingModal } from './components/FundraisingModal';
 import { HeaderBar } from './components/HeaderBar';
-import { HowToPlayModal } from './components/HowToPlayModal';
-import { IpoModal } from './components/IpoModal';
 import { KpiGrid } from './components/KpiGrid';
-import { LeaderboardView } from './components/LeaderboardView';
 import { MarketNewsTicker } from './components/MarketNewsTicker';
 import { MobileBottomNav } from './components/MobileBottomNav';
-import { MultiplayerModal } from './components/MultiplayerModal';
 import { RightInspectorPanel } from './components/RightInspectorPanel';
 import { RunwayOnboardingBanner } from './components/RunwayOnboardingBanner';
-import { RunHistoryView } from './components/RunHistoryView';
-import { RunSetupModal } from './components/RunSetupModal';
 import { StartHubScreen } from './components/StartHubScreen';
 import { useGameController } from './hooks/useGameController';
+
+const AuctionModal = lazy(() =>
+  import('./components/AuctionModal').then((m) => ({ default: m.AuctionModal })),
+);
+const AuthModal = lazy(() =>
+  import('./components/AuthModal').then((m) => ({ default: m.AuthModal })),
+);
+const EndgameModal = lazy(() =>
+  import('./components/EndgameModal').then((m) => ({ default: m.EndgameModal })),
+);
+const HowToPlayModal = lazy(() =>
+  import('./components/HowToPlayModal').then((m) => ({ default: m.HowToPlayModal })),
+);
+const IpoModal = lazy(() =>
+  import('./components/IpoModal').then((m) => ({ default: m.IpoModal })),
+);
+const LeaderboardView = lazy(() =>
+  import('./components/LeaderboardView').then((m) => ({ default: m.LeaderboardView })),
+);
+const MultiplayerModal = lazy(() =>
+  import('./components/MultiplayerModal').then((m) => ({ default: m.MultiplayerModal })),
+);
+const RunHistoryView = lazy(() =>
+  import('./components/RunHistoryView').then((m) => ({ default: m.RunHistoryView })),
+);
+const RunSetupModal = lazy(() =>
+  import('./components/RunSetupModal').then((m) => ({ default: m.RunSetupModal })),
+);
+
+const viewFallback = (
+  <div
+    role="status"
+    className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-8 text-center text-sm text-[var(--text-primary)]"
+  >
+    Đang tải dữ liệu...
+  </div>
+);
+
+const modalFallback = (
+  <div
+    role="status"
+    className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+  >
+    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-3 text-sm font-medium text-[var(--text-primary)] shadow-lg">
+      Đang tải...
+    </div>
+  </div>
+);
 
 export default function App() {
   const c = useGameController();
@@ -46,7 +86,9 @@ export default function App() {
                   <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Quay lại Sảnh chính</span>
                 </button>
-                <LeaderboardView />
+                <Suspense fallback={viewFallback}>
+                  <LeaderboardView />
+                </Suspense>
               </main>
             ) : c.activeView === 'history' && c.authUser ? (
               <main className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6">
@@ -58,7 +100,9 @@ export default function App() {
                   <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Quay lại Sảnh chính</span>
                 </button>
-                <RunHistoryView userId={c.authUser.id} />
+                <Suspense fallback={viewFallback}>
+                  <RunHistoryView userId={c.authUser.id} />
+                </Suspense>
               </main>
             ) : (
               <StartHubScreen
@@ -130,9 +174,13 @@ export default function App() {
 
             <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-4 pb-20 sm:px-6 lg:pb-6">
               {c.activeView === 'leaderboard' ? (
-                <LeaderboardView />
+                <Suspense fallback={viewFallback}>
+                  <LeaderboardView />
+                </Suspense>
               ) : c.activeView === 'history' && c.authUser ? (
-                <RunHistoryView userId={c.authUser.id} />
+                <Suspense fallback={viewFallback}>
+                  <RunHistoryView userId={c.authUser.id} />
+                </Suspense>
               ) : (
                 <>
                   <RunwayOnboardingBanner
@@ -310,37 +358,49 @@ export default function App() {
         )}
       </div>
 
-      {modals.guide && <HowToPlayModal onClose={c.handleCloseGuide} />}
-
-      {modals.setup && (
-        <RunSetupModal
-          initialProfile={c.runProfile}
-          authUser={c.authUser}
-          isInert={modals.auth || modals.multiplayer}
-          isStarting={c.isStartingRun}
-          onOpenAuth={() => c.setModal('auth', true)}
-          onOpenMultiplayer={() => c.setModal('multiplayer', true)}
-          onSignOut={c.handleSignOut}
-          onClose={() => c.setModal('setup', false)}
-          onStart={(profile) => void c.handleStartNewRun(profile)}
-        />
+      {modals.guide && (
+        <Suspense fallback={modalFallback}>
+          <HowToPlayModal onClose={c.handleCloseGuide} />
+        </Suspense>
       )}
 
-      {modals.auth && <AuthModal onClose={() => c.setModal('auth', false)} />}
+      {modals.setup && (
+        <Suspense fallback={modalFallback}>
+          <RunSetupModal
+            initialProfile={c.runProfile}
+            authUser={c.authUser}
+            isInert={modals.auth || modals.multiplayer}
+            isStarting={c.isStartingRun}
+            onOpenAuth={() => c.setModal('auth', true)}
+            onOpenMultiplayer={() => c.setModal('multiplayer', true)}
+            onSignOut={c.handleSignOut}
+            onClose={() => c.setModal('setup', false)}
+            onStart={(profile) => void c.handleStartNewRun(profile)}
+          />
+        </Suspense>
+      )}
+
+      {modals.auth && (
+        <Suspense fallback={modalFallback}>
+          <AuthModal onClose={() => c.setModal('auth', false)} />
+        </Suspense>
+      )}
 
       {modals.multiplayer && (
-        <MultiplayerModal
-          playerId={c.localPlayerId}
-          userId={c.authUser?.id ?? null}
-          defaultFounderName={c.authUser?.displayName}
-          initialProfile={c.runProfile}
-          marketSentiment={c.liveSentiment}
-          room={mp.mpRoom}
-          players={mp.mpPlayers}
-          onRoomJoined={mp.handleRoomJoined}
-          onLeaveRoom={mp.handleLeaveRoom}
-          onClose={() => c.setModal('multiplayer', false)}
-        />
+        <Suspense fallback={modalFallback}>
+          <MultiplayerModal
+            playerId={c.localPlayerId}
+            userId={c.authUser?.id ?? null}
+            defaultFounderName={c.authUser?.displayName}
+            initialProfile={c.runProfile}
+            marketSentiment={c.liveSentiment}
+            room={mp.mpRoom}
+            players={mp.mpPlayers}
+            onRoomJoined={mp.handleRoomJoined}
+            onLeaveRoom={mp.handleLeaveRoom}
+            onClose={() => c.setModal('multiplayer', false)}
+          />
+        </Suspense>
       )}
 
       {modals.fundraising && (
@@ -356,34 +416,38 @@ export default function App() {
       )}
 
       {modals.ipo && !game.hasIpoed && (
-        <IpoModal
-          companyName={c.runProfile?.companyName ?? 'NovaFlow AI'}
-          valuation={game.valuation}
-          productScore={game.productScore}
-          equity={game.equity}
-          canIpo={c.canIpo}
-          quarter={game.quarter}
-          revenue={game.revenue}
-          lastQuarterBurn={game.lastQuarterBurn}
-          morale={game.morale}
-          techDebt={game.techDebt}
-          difficulty={game.difficulty}
-          phase={game.phase}
-          isMultiplayer={Boolean(mp.mpRoom && mp.mpRoom.status === 'playing')}
-          onExecuteIpo={c.handleExecuteIpo}
-          onClose={() => c.setModal('ipo', false)}
-        />
+        <Suspense fallback={modalFallback}>
+          <IpoModal
+            companyName={c.runProfile?.companyName ?? 'NovaFlow AI'}
+            valuation={game.valuation}
+            productScore={game.productScore}
+            equity={game.equity}
+            canIpo={c.canIpo}
+            quarter={game.quarter}
+            revenue={game.revenue}
+            lastQuarterBurn={game.lastQuarterBurn}
+            morale={game.morale}
+            techDebt={game.techDebt}
+            difficulty={game.difficulty}
+            phase={game.phase}
+            isMultiplayer={Boolean(mp.mpRoom && mp.mpRoom.status === 'playing')}
+            onExecuteIpo={c.handleExecuteIpo}
+            onClose={() => c.setModal('ipo', false)}
+          />
+        </Suspense>
       )}
 
       {c.isEventModalOpen && game.activeEvent && (
         game.activeEvent.auction ? (
-          <AuctionModal
-            mode="ai"
-            quarter={game.quarter}
-            event={game.activeEvent}
-            playerCash={game.cash}
-            onSelectChoice={c.handleSelectEventChoice}
-          />
+          <Suspense fallback={modalFallback}>
+            <AuctionModal
+              mode="ai"
+              quarter={game.quarter}
+              event={game.activeEvent}
+              playerCash={game.cash}
+              onSelectChoice={c.handleSelectEventChoice}
+            />
+          </Suspense>
         ) : (
           <EventModal
             quarter={game.quarter}
@@ -394,35 +458,39 @@ export default function App() {
       )}
 
       {mp.showMpAuctionModal && mp.activeMpAuction && (
-        <AuctionModal
-          mode="multiplayer"
-          mpAuction={mp.activeMpAuction}
-          localPlayerId={c.localPlayerId}
-          playerCash={game.cash}
-          onBid={(amount) => void mp.handleMpAuctionBid(amount)}
-          onAcceptTakeover={() => void mp.handleSettleMpAuction('settled')}
-          onRejectOrClose={() => void mp.handleSettleMpAuction('rejected')}
-          onSettle={() => void mp.handleSettleMpAuction('settled')}
-          onClose={() => mp.setShowMpAuctionModal(false)}
-        />
+        <Suspense fallback={modalFallback}>
+          <AuctionModal
+            mode="multiplayer"
+            mpAuction={mp.activeMpAuction}
+            localPlayerId={c.localPlayerId}
+            playerCash={game.cash}
+            onBid={(amount) => void mp.handleMpAuctionBid(amount)}
+            onAcceptTakeover={() => void mp.handleSettleMpAuction('settled')}
+            onRejectOrClose={() => void mp.handleSettleMpAuction('rejected')}
+            onSettle={() => void mp.handleSettleMpAuction('settled')}
+            onClose={() => mp.setShowMpAuctionModal(false)}
+          />
+        </Suspense>
       )}
 
       {c.isEndgameModalOpen && game.endgame && (
-        <EndgameModal
-          report={game.endgame}
-          equity={game.equity}
-          difficulty={game.difficulty}
-          cash={game.cash}
-          morale={game.morale}
-          burnRate={game.lastQuarterBurn}
-          fundingRounds={game.fundingRounds}
-          playtestSummary={c.playtestSummary}
-          syncStatus={c.syncStatus}
-          syncError={c.syncError}
-          onRetrySync={c.handleRetrySync}
-          onOpenLeaderboard={() => c.setActiveView('leaderboard')}
-          onRestart={c.handleReset}
-        />
+        <Suspense fallback={modalFallback}>
+          <EndgameModal
+            report={game.endgame}
+            equity={game.equity}
+            difficulty={game.difficulty}
+            cash={game.cash}
+            morale={game.morale}
+            burnRate={game.lastQuarterBurn}
+            fundingRounds={game.fundingRounds}
+            playtestSummary={c.playtestSummary}
+            syncStatus={c.syncStatus}
+            syncError={c.syncError}
+            onRetrySync={c.handleRetrySync}
+            onOpenLeaderboard={() => c.setActiveView('leaderboard')}
+            onRestart={c.handleReset}
+          />
+        </Suspense>
       )}
     </div>
   );
