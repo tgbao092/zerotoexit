@@ -137,6 +137,7 @@ export default function App() {
                 <>
                   <RunwayOnboardingBanner
                     runwayWarning={c.runwayWarning}
+                    moraleWarning={c.moraleWarning}
                     quarter={game.quarter}
                     phase={game.phase}
                     onboardingDismissed={c.runwayOnboardingDismissed}
@@ -151,7 +152,22 @@ export default function App() {
                         ),
                       )
                     }
+                    canQuickTeamCulture={
+                      game.phase === 'planning' &&
+                      !modals.setup &&
+                      !c.selectedActions.includes('team_culture') &&
+                      c.selectedActions.length < 2 &&
+                      Boolean(
+                        c.availableActions.find(
+                          (a) =>
+                            a.definition.id === 'team_culture' && a.available,
+                        ),
+                      )
+                    }
                     onSelectFundraise={() => c.handleToggleAction('fundraise')}
+                    onSelectTeamCulture={() =>
+                      c.handleToggleAction('team_culture')
+                    }
                     onDismissOnboarding={c.handleDismissRunwayOnboarding}
                   />
 

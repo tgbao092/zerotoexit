@@ -410,6 +410,7 @@ export interface GameState {
   users: number;
   arpu: number;
   morale: number;
+  lowMoraleQuarters?: number;
   equity: number;
   fundingRound: number;
   fundingRounds: FundingRoundRecord[];

@@ -19,6 +19,7 @@ import {
   executeActiveIpo,
   fireDepartmentStaff,
   fireExecutive,
+  getMoraleWarningState,
   getRunwayWarningState,
   hireDepartmentStaff,
   hireExecutive,
@@ -869,14 +870,12 @@ export function useGameController() {
   const availableActions = getAvailableActions(state.game);
   const canIpo = isEligibleForIpo(state.game);
   const runwayWarning = getRunwayWarningState(state.game);
+  const moraleWarning = getMoraleWarningState(state.game);
   const runwayMonths = runwayWarning.runwayMonths;
 
   const riskWarnings: string[] = [];
   if (state.game.cash <= 50_000) {
     riskWarnings.push('Tiền mặt xuống ngưỡng báo động');
-  }
-  if (state.game.morale <= 25) {
-    riskWarnings.push(`Tinh thần đội ngũ thấp (${state.game.morale}/100)`);
   }
   if (state.game.techDebt >= 45) {
     riskWarnings.push(`Nợ kỹ thuật cao (${state.game.techDebt}/100)`);
@@ -888,10 +887,10 @@ export function useGameController() {
       : state.game.hasIpoed
         ? 'terminal-mood-ipo'
         : state.game.cash <= 50_000 ||
-            state.game.morale <= 25 ||
+            moraleWarning.status === 'critical' ||
             runwayMonths < 3
           ? 'terminal-mood-crisis'
-          : runwayMonths < 6
+          : runwayMonths < 6 || moraleWarning.status === 'caution'
             ? 'terminal-mood-warning'
             : 'terminal-mood-healthy';
 
@@ -940,6 +939,7 @@ export function useGameController() {
     availableActions,
     canIpo,
     runwayWarning,
+    moraleWarning,
     runwayOnboardingDismissed,
     riskWarnings,
     moodClass,

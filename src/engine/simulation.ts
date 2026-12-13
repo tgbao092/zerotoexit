@@ -29,6 +29,11 @@ import {
   MAX_QUARTERS,
   MAX_VALUATION,
   MIN_BASE_BURN_RATE,
+  MORALE_BURNOUT_STREAK_LIMIT,
+  MORALE_CRITICAL_THRESHOLD,
+  MORALE_WARNING_THRESHOLD,
+  getMoraleWarningState,
+  type MoraleWarningState,
   type RunwayWarningState,
 } from './constants.js';
 
@@ -60,10 +65,15 @@ export {
   CRITICAL_RUNWAY_WARNING_MONTHS,
   DIFFICULTY_CONFIG,
   getIpoCriteria,
+  getMoraleWarningState,
   getRunwayWarningState,
   hasHardModeBurnScrutiny,
   LOW_RUNWAY_WARNING_MONTHS,
+  MORALE_BURNOUT_STREAK_LIMIT,
+  MORALE_CRITICAL_THRESHOLD,
+  MORALE_WARNING_THRESHOLD,
   resolveAuctionChoice,
+  type MoraleWarningState,
   type RunwayWarningState,
 };
 import { buildConsequenceEvent, pickMarketEvent } from './events.js';
@@ -236,6 +246,11 @@ export function normalizeGameState(state: GameState): GameState {
     predatoryPricingQuarters:
       typeof state.predatoryPricingQuarters === 'number'
         ? state.predatoryPricingQuarters
+        : 0,
+    lowMoraleQuarters:
+      typeof state.lowMoraleQuarters === 'number' &&
+      Number.isFinite(state.lowMoraleQuarters)
+        ? Math.max(0, Math.round(state.lowMoraleQuarters))
         : 0,
   };
 }
@@ -427,6 +442,7 @@ export function createInitialState(
     users: config.initialUsers,
     arpu: config.initialArpu,
     morale: config.initialMorale,
+    lowMoraleQuarters: 0,
     equity: 100,
     fundingRound: 0,
     fundingRounds: [],
@@ -1652,6 +1668,11 @@ export function resolveQuarterEvent(
   if (combinedRevMult !== 1) {
     quarterRevenue = Math.round(quarterRevenue * combinedRevMult);
   }
+  const moraleEfficiencyFactor =
+    morale <= 10 ? 0.78 : morale < MORALE_CRITICAL_THRESHOLD ? 0.88 : 1;
+  if (moraleEfficiencyFactor < 1) {
+    quarterRevenue = Math.round(quarterRevenue * moraleEfficiencyFactor);
+  }
 
   const activeCfo = nextExecutives.find((e) => e.role === 'CFO');
   const cfoBurnFactor = activeCfo ? 1 - activeCfo.power * 0.03 : 1;
@@ -1722,7 +1743,10 @@ export function resolveQuarterEvent(
 
   const initialRevenue = state.history[0]?.revenue || quarterRevenue || 1;
   const isBankrupt = newCash <= 0;
-  const isBurnout = !isBankrupt && morale <= 0;
+  const nextLowMoraleQuarters =
+    morale <= 0 ? (state.lowMoraleQuarters ?? 0) + 1 : 0;
+  const isBurnout =
+    !isBankrupt && nextLowMoraleQuarters >= MORALE_BURNOUT_STREAK_LIMIT;
 
   const { cfoValuationBonus, sentimentValMult } = getValuationModifiers(
     nextExecutives,
@@ -1796,12 +1820,21 @@ export function resolveQuarterEvent(
     nextCompetitors,
   );
 
+  const moralePressureNote = isBurnout
+    ? null
+    : morale <= 0
+      ? `Tinh thần chạm đáy (0/100 · quý ${nextLowMoraleQuarters}/${MORALE_BURNOUT_STREAK_LIMIT}): doanh thu giảm -22%, cần "Chăm sóc đội ngũ" trước khi kiệt sức toàn diện`
+      : morale < MORALE_CRITICAL_THRESHOLD
+        ? `Tinh thần nguy cấp (${morale}/100): hiệu suất giảm -${Math.round((1 - moraleEfficiencyFactor) * 100)}% doanh thu — nên dùng "Chăm sóc đội ngũ"`
+        : null;
+
   const pressureNotes = [
     ...diminishingNotes,
     auctionNote,
     scalingTrap.note,
     burnEscalation.note,
     rivalPressure.note,
+    moralePressureNote,
     ...baseCompoundRisk.notes,
   ].filter((note): note is string => Boolean(note));
 
@@ -1942,7 +1975,7 @@ export function resolveQuarterEvent(
     endgame = {
       victory: false,
       failureReason: 'burnout',
-      failureSummary: `Tinh thần đội ngũ chạm đáy (0/100) vào cuối Quý ${state.quarter}. Nhân sự nòng cốt đồng loạt nghỉ việc.`,
+      failureSummary: `Tinh thần đội ngũ chạm đáy (0/100) suốt ${MORALE_BURNOUT_STREAK_LIMIT} quý liên tiếp đến cuối Quý ${state.quarter}. Nhân sự nòng cốt đồng loạt nghỉ việc.`,
       valuation: 0,
       founderPayout: 0,
       finalRevenue: quarterRevenue,
@@ -2033,6 +2066,7 @@ export function resolveQuarterEvent(
     users,
     arpu,
     morale,
+    lowMoraleQuarters: nextLowMoraleQuarters,
     equity,
     fundingRound,
     fundingRounds: nextFundingRounds,

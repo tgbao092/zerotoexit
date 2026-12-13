@@ -587,6 +587,77 @@ export function getRunwayWarningState(
   };
 }
 
+export const MORALE_WARNING_THRESHOLD = 50;
+export const MORALE_CRITICAL_THRESHOLD = 25;
+export const MORALE_BURNOUT_STREAK_LIMIT = 4;
+
+export type MoraleWarningState =
+  | {
+      status: 'critical';
+      morale: number;
+      lowMoraleQuarters: number;
+      isLowMorale: true;
+      recommendTeamCulture: true;
+      message: string;
+    }
+  | {
+      status: 'caution';
+      morale: number;
+      lowMoraleQuarters: number;
+      isLowMorale: true;
+      recommendTeamCulture: true;
+      message: string;
+    }
+  | {
+      status: 'healthy';
+      morale: number;
+      lowMoraleQuarters: number;
+      isLowMorale: false;
+      recommendTeamCulture: false;
+      message: null;
+    };
+
+/**
+ * Pure derived Morale warning state when Morale < 50 (caution) or < 25 (critical).
+ */
+export function getMoraleWarningState(
+  state: Pick<GameState, 'morale' | 'lowMoraleQuarters'>,
+): MoraleWarningState {
+  const morale = Math.round(state.morale);
+  const lowMoraleQuarters = Math.max(0, state.lowMoraleQuarters ?? 0);
+
+  if (morale < MORALE_CRITICAL_THRESHOLD) {
+    return {
+      status: 'critical',
+      morale,
+      lowMoraleQuarters,
+      isLowMorale: true,
+      recommendTeamCulture: true,
+      message: `Tinh thần nguy cấp (${morale}/100 < 25): hiệu suất và doanh thu đang bị giảm mạnh. Hãy dùng thẻ "Chăm sóc đội ngũ" ngay để tránh kiệt sức toàn diện.`,
+    };
+  }
+
+  if (morale < MORALE_WARNING_THRESHOLD) {
+    return {
+      status: 'caution',
+      morale,
+      lowMoraleQuarters,
+      isLowMorale: true,
+      recommendTeamCulture: true,
+      message: `Tinh thần thấp (${morale}/100 < 50): đội ngũ bắt đầu quá tải. Hãy dùng thẻ "Chăm sóc đội ngũ" để phục hồi tinh thần và giữ hiệu suất ổn định.`,
+    };
+  }
+
+  return {
+    status: 'healthy',
+    morale,
+    lowMoraleQuarters,
+    isLowMorale: false,
+    recommendTeamCulture: false,
+    message: null,
+  };
+}
+
 /**
  * In Hard mode, investors scrutinize startups whose quarterly burn exceeds 2.2x revenue.
  */

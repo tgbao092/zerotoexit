@@ -46,11 +46,13 @@ import {
   fireExecutive,
   getAcquisitionCost,
   getMacroCycleForQuarter,
+  getMoraleWarningState,
   getRunwayWarningState,
   hasHardModeBurnScrutiny,
   hireDepartmentStaff,
   hireExecutive,
   isEligibleForIpo,
+  MORALE_BURNOUT_STREAK_LIMIT,
   normalizeGameState,
   replayGameRun,
   resolveQuarterEvent,
@@ -143,27 +145,103 @@ describe('Zero-to-Exit economic engine (Phase 1 upgrade)', () => {
     expect(next.history[next.history.length - 1].valuation).toBe(0);
   });
 
-  it('triggers burnout immediately when morale <= 0', () => {
-    const state = {
-      ...createInitialState('saas_ai'),
-      morale: 3,
-      cash: 500_000,
-    };
-    const afterActions = submitQuarterActions(
-      state,
-      ['product_sprint', 'ops_optimization'],
-      () => 0,
+  it('degrades revenue on low morale and triggers burnout only after sustained 0-morale neglect', () => {
+    const base = createInitialState('saas_ai');
+    const event = MARKET_EVENTS.find((e) => e.id === 'ai_productivity_boom')!;
+
+    // Single quarter at morale 0 degrades revenue but does NOT immediately end the game
+    const lowMoraleQ1 = resolveQuarterEvent(
+      {
+        ...base,
+        morale: 0,
+        cash: 500_000,
+        phase: 'event',
+        activeEvent: event,
+        pendingActions: ['product_sprint', 'ops_optimization'],
+      },
+      'cut_contractor_cost',
+      () => 0.99,
     );
-    const next = resolveQuarterEvent(
-      afterActions,
-      afterActions.activeEvent!.choices[0].id,
+    const healthyMoraleQ1 = resolveQuarterEvent(
+      {
+        ...base,
+        morale: 70,
+        cash: 500_000,
+        phase: 'event',
+        activeEvent: event,
+        pendingActions: ['product_sprint', 'ops_optimization'],
+      },
+      'cut_contractor_cost',
+      () => 0.99,
     );
 
-    expect(next.phase).toBe('gameover');
-    expect(next.endgame?.victory).toBe(false);
-    expect(next.endgame?.failureReason).toBe('burnout');
-    expect(next.valuation).toBe(0);
-    expect(next.history[next.history.length - 1].valuation).toBe(0);
+    expect(lowMoraleQ1.phase).toBe('planning');
+    expect(lowMoraleQ1.lowMoraleQuarters).toBe(1);
+    expect(lowMoraleQ1.revenue).toBeLessThan(healthyMoraleQ1.revenue);
+    expect(
+      lowMoraleQ1.history[lowMoraleQ1.history.length - 1].pressureNotes?.some(
+        (n) => n.includes('Chăm sóc đội ngũ'),
+      ),
+    ).toBe(true);
+
+    // Intermediate critical morale (10 < morale < 25) applies -12% revenue degradation
+    const midCriticalQ1 = resolveQuarterEvent(
+      {
+        ...base,
+        morale: 18,
+        cash: 500_000,
+        phase: 'event',
+        activeEvent: event,
+        pendingActions: ['product_sprint', 'ops_optimization'],
+      },
+      'cut_contractor_cost',
+      () => 0.99,
+    );
+    expect(midCriticalQ1.revenue).toBeLessThan(healthyMoraleQ1.revenue);
+    expect(lowMoraleQ1.revenue).toBeLessThan(midCriticalQ1.revenue);
+
+    // Recovering morale above 0 resets the burnout streak
+    const recovered = resolveQuarterEvent(
+      {
+        ...lowMoraleQ1,
+        morale: 15,
+        phase: 'event',
+        activeEvent: event,
+        pendingActions: ['team_culture', 'ops_optimization'],
+      },
+      'cut_contractor_cost',
+      () => 0.99,
+    );
+    expect(recovered.lowMoraleQuarters).toBe(0);
+    expect(recovered.phase).toBe('planning');
+
+    // Sustained 0 morale for MORALE_BURNOUT_STREAK_LIMIT consecutive quarters triggers burnout
+    const finalBurnout = resolveQuarterEvent(
+      {
+        ...base,
+        morale: 0,
+        lowMoraleQuarters: MORALE_BURNOUT_STREAK_LIMIT - 1,
+        cash: 500_000,
+        phase: 'event',
+        activeEvent: event,
+        pendingActions: ['product_sprint', 'ops_optimization'],
+      },
+      'cut_contractor_cost',
+      () => 0.99,
+    );
+
+    expect(finalBurnout.phase).toBe('gameover');
+    expect(finalBurnout.endgame?.victory).toBe(false);
+    expect(finalBurnout.endgame?.failureReason).toBe('burnout');
+    expect(finalBurnout.valuation).toBe(0);
+    expect(finalBurnout.history[finalBurnout.history.length - 1].valuation).toBe(
+      0,
+    );
+    expect(
+      finalBurnout.history[finalBurnout.history.length - 1].pressureNotes?.some(
+        (n) => n.includes('Chăm sóc đội ngũ'),
+      ),
+    ).toBeFalsy();
   });
 
   it('enforces Seed, Series A unlock thresholds and locks fundraising after round 3', () => {
@@ -2255,8 +2333,10 @@ describe('Core Economy Rebalance & Runway Hooks (balance/sim-regression-metrics)
 
     expect(lowProf.cost).toBe(14_000);
     expect(lowProf.qualityMult).toBe(1);
+    expect(lowProf.moralePenalty).toBe(3);
     expect(highProf.cost).toBe(23_000);
     expect(highProf.qualityMult).toBeLessThan(0.6);
+    expect(highProf.moralePenalty).toBe(4);
 
     const availHigh = getAvailableActions(highSp).find(
       (a) => a.definition.id === 'product_sprint',
@@ -2333,5 +2413,30 @@ describe('Core Economy Rebalance & Runway Hooks (balance/sim-regression-metrics)
     expect(distressedLayoff.baseBurnRate).toBeLessThan(
       healthyLayoff.baseBurnRate,
     );
+  });
+
+  it('exposes discriminated getMoraleWarningState across healthy, caution (<50), and critical (<25)', () => {
+    const base = createInitialState('saas_ai');
+    const healthy = getMoraleWarningState({ ...base, morale: 60 });
+    expect(healthy.status).toBe('healthy');
+    expect(healthy.isLowMorale).toBe(false);
+    expect(healthy.message).toBeNull();
+
+    const caution = getMoraleWarningState({ ...base, morale: 25 });
+    expect(caution.status).toBe('caution');
+    expect(caution.isLowMorale).toBe(true);
+    expect(caution.recommendTeamCulture).toBe(true);
+    expect(caution.message).toContain('Chăm sóc đội ngũ');
+    expect(normalizeGameState(base).lowMoraleQuarters).toBe(0);
+
+    const critical = getMoraleWarningState({
+      ...base,
+      morale: 12,
+      lowMoraleQuarters: 1,
+    });
+    expect(critical.status).toBe('critical');
+    expect(critical.isLowMorale).toBe(true);
+    expect(critical.lowMoraleQuarters).toBe(1);
+    expect(critical.message).toContain('Chăm sóc đội ngũ');
   });
 });
