@@ -1858,6 +1858,35 @@ export function resolveQuarterEvent(
       };
     });
   }
+  if (eff.rivalEffect) {
+    const {
+      target,
+      revenueMultiplier = 1,
+      productDelta = 0,
+      reactionLabel,
+    } = eff.rivalEffect;
+    const activeForEffect = nextCompetitors.filter((c) => !c.isAcquired);
+    const leaderId =
+      target === 'leader' && activeForEffect.length > 0
+        ? activeForEffect.reduce((max, cur) =>
+            cur.valuation > max.valuation ? cur : max,
+          ).id
+        : null;
+    nextCompetitors = nextCompetitors.map((c) => {
+      if (c.isAcquired) return c;
+      if (target === 'leader' && c.id !== leaderId) return c;
+      const nextRev = Math.max(1_000, Math.round(c.revenue * revenueMultiplier));
+      const nextProd = clamp(c.productScore + productDelta, 10, 99);
+      const nextVal = Math.round(nextRev * 4 * (3 + nextProd / 25));
+      return {
+        ...c,
+        revenue: nextRev,
+        productScore: nextProd,
+        valuation: nextVal,
+        lastReaction: reactionLabel ?? c.lastReaction,
+      };
+    });
+  }
   const advancedCompetitors = recalculateMarketShares(
     quarterRevenue,
     nextCompetitors,

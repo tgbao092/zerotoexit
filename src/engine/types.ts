@@ -297,6 +297,12 @@ export interface EventChoiceEffect {
     moraleDelta: number;
     productDelta?: number;
   };
+  rivalEffect?: {
+    target: 'leader' | 'all';
+    revenueMultiplier?: number;
+    productDelta?: number;
+    reactionLabel?: string;
+  };
 }
 
 export interface EventChoice {

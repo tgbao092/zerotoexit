@@ -23,19 +23,27 @@ export const INDUSTRY_EVENTS: MarketEvent[] = [
         id: 'apply_sandbox_license',
         label: 'Nộp hồ sơ Sandbox & chuẩn hóa hạ tầng KYC',
         description: 'Tốn chi phí tuân thủ nhưng mở khóa niềm tin từ đối tác tài chính lớn.',
-        impactHint: '+$15K Chi phí quý, +6 Chất lượng SP, +0.2x Định giá',
+        impactHint: '+$8K Chi phí quý, +7 Chất lượng SP, +5% ARPU, +0.3x Định giá',
         effect: {
-          burnDelta: 15_000,
-          productDelta: 6,
-          valuationMultiplierDelta: 0.2,
+          burnDelta: 8_000,
+          productDelta: 7,
+          arpuMultiplier: 1.05,
+          valuationMultiplierDelta: 0.3,
         },
       },
       {
         id: 'skip_sandbox_wait',
         label: 'Giữ mô hình hiện tại, quan sát thị trường',
         description: 'Tiết kiệm chi phí quý nhưng tăng trưởng khách hàng mới chậm lại nhẹ.',
-        impactHint: '+3 Tinh thần, -5% Người dùng',
-        effect: { moraleDelta: 3, usersMultiplier: 0.95 },
+        impactHint: '+3 Tinh thần, -2% Người dùng',
+        effect: { moraleDelta: 3, usersMultiplier: 0.98 },
+      },
+      {
+        id: 'sandbox_b2b_pilot',
+        label: 'Liên kết thí điểm với 1 ví đối tác có sẵn giấy phép',
+        description: 'Tốn nhẹ chi phí tích hợp để ra mắt nhanh không cần chờ hồ sơ riêng.',
+        impactHint: '+$4K Chi phí quý, +9% Người dùng, +5 Chất lượng SP',
+        effect: { burnDelta: 4_000, usersMultiplier: 1.09, productDelta: 5 },
       },
     ],
   },
@@ -51,15 +59,22 @@ export const INDUSTRY_EVENTS: MarketEvent[] = [
         id: 'freeze_and_compensate',
         label: 'Khóa luồng rủi ro & đền bù 100% khách bị ảnh hưởng',
         description: 'Chịu thiệt hại tiền mặt ngắn hạn để bảo vệ uy tín an toàn tài chính.',
-        impactHint: '-$20K Tiền mặt, -12% Doanh thu quý, +3 Chất lượng SP',
-        effect: { cashDelta: -20_000, revenueMultiplier: 0.88, productDelta: 3 },
+        impactHint: '-$8K Tiền mặt, +5 Chất lượng SP, +2 Tinh thần',
+        effect: { cashDelta: -8_000, productDelta: 5, moraleDelta: 2 },
       },
       {
         id: 'tighten_manual_review',
         label: 'Siết duyệt thủ công toàn bộ giao dịch lớn',
         description: 'Chặn thất thoát tiền mặt nhưng trải nghiệm chậm khiến một số người dùng rời bỏ.',
-        impactHint: '-12% Người dùng, -6 Tinh thần',
-        effect: { usersMultiplier: 0.88, moraleDelta: -6 },
+        impactHint: '-7% Người dùng, -4 Tinh thần',
+        effect: { usersMultiplier: 0.93, moraleDelta: -4 },
+      },
+      {
+        id: 'deploy_ai_fraud_shield',
+        label: 'Mua gấp bộ lọc AI chống gian lận theo thời gian thực',
+        description: 'Tốn chi phí quý vừa phải nhưng nâng cao độ an toàn và giá trị giao dịch.',
+        impactHint: '+$6K Chi phí quý, +5 Chất lượng SP, +3% ARPU',
+        effect: { burnDelta: 6_000, productDelta: 5, arpuMultiplier: 1.03 },
       },
     ],
   },
@@ -75,19 +90,30 @@ export const INDUSTRY_EVENTS: MarketEvent[] = [
         id: 'co_brand_integration',
         label: 'Ký tích hợp API đồng thương hiệu',
         description: 'Chi phí triển khai vừa phải nhưng tăng mạnh ARPU và tệp người dùng chất lượng.',
-        impactHint: '+$14K Chi phí quý, +5% ARPU, +6% Người dùng',
+        impactHint: '+$8K Chi phí quý, +8% ARPU, +10% Người dùng',
         effect: {
-          burnDelta: 14_000,
-          arpuMultiplier: 1.05,
-          usersMultiplier: 1.06,
+          burnDelta: 8_000,
+          arpuMultiplier: 1.08,
+          usersMultiplier: 1.1,
         },
       },
       {
         id: 'standard_gateway_only',
         label: 'Chỉ cung cấp kết nối chuẩn không tùy biến',
         description: 'Thu phí kết nối gọn nhẹ và giữ lộ trình sản phẩm độc lập.',
-        impactHint: '-10% Doanh thu quý, -2 Tinh thần',
-        effect: { revenueMultiplier: 0.9, moraleDelta: -2 },
+        impactHint: '+$12K Tiền mặt, +2 Tinh thần',
+        effect: { cashDelta: 12_000, moraleDelta: 2 },
+      },
+      {
+        id: 'revenue_share_white_label',
+        label: 'Đề xuất gói White-Label chia sẻ doanh thu',
+        description: 'Không tốn chi phí tích hợp trước, mở rộng nhanh tệp khách lớn và nâng định giá.',
+        impactHint: '+12% Người dùng, +3% ARPU, +0.2x Định giá',
+        effect: {
+          usersMultiplier: 1.12,
+          arpuMultiplier: 1.03,
+          valuationMultiplierDelta: 0.2,
+        },
       },
     ],
   },
@@ -103,15 +129,22 @@ export const INDUSTRY_EVENTS: MarketEvent[] = [
         id: 'reprice_merchant_tier',
         label: 'Điều chỉnh biểu phí bậc thang theo khối lượng',
         description: 'Cải thiện doanh thu trên mỗi khách nhưng một phần khách nhỏ giảm tần suất.',
-        impactHint: '-18% Doanh thu quý, +$4K Burn nền',
-        effect: { revenueMultiplier: 0.82, baseBurnDelta: 4_000 },
+        impactHint: '+6% ARPU, -3% Người dùng',
+        effect: { arpuMultiplier: 1.06, usersMultiplier: 0.97 },
       },
       {
         id: 'subsidize_merchant_fee',
         label: 'Trợ giá giữ nguyên phí cho đối tác SME',
-        description: 'Giữ chân tệp khách hàng trung thành nhưng biên doanh thu và tinh thần chịu áp lực.',
-        impactHint: '-14% Người dùng, -3 Tinh thần',
-        effect: { usersMultiplier: 0.86, moraleDelta: -3 },
+        description: 'Tốn nhẹ ngân sách hỗ trợ nhưng giữ chân và mở rộng tệp khách hàng trung thành.',
+        impactHint: '+$6K Chi phí quý, +4% Người dùng, +3 Tinh thần',
+        effect: { burnDelta: 6_000, usersMultiplier: 1.04, moraleDelta: 3 },
+      },
+      {
+        id: 'launch_float_yield_treasury',
+        label: 'Tối ưu dòng tiền nhàn rỗi & thu phí rút nhanh',
+        description: 'Tăng dòng tiền mặt và doanh thu trên mỗi khách ngay trong quý.',
+        impactHint: '+$12K Tiền mặt, +7% ARPU, -1 Tinh thần',
+        effect: { cashDelta: 12_000, arpuMultiplier: 1.07, moraleDelta: -1 },
       },
     ],
   },
@@ -128,16 +161,23 @@ export const INDUSTRY_EVENTS: MarketEvent[] = [
       {
         id: 'pass_savings_to_burn',
         label: 'Giữ nguyên giá bán, tối ưu chi phí nền',
-        description: 'Cải thiện biên lợi nhuận và hạ chi phí vận hành cố định.',
-        impactHint: '-$3K Burn nền, -1 Tinh thần',
-        effect: { baseBurnDelta: -3_000, moraleDelta: -1 },
+        description: 'Cải thiện nhẹ chi phí vận hành cố định.',
+        impactHint: '-$2K Burn nền, -2 Tinh thần',
+        effect: { baseBurnDelta: -2_000, moraleDelta: -2 },
       },
       {
         id: 'upgrade_model_quality',
         label: 'Nâng cấp lên mô hình cao cấp hơn để tăng chất lượng',
-        description: 'Chấp nhận chi phí API cao hơn để bứt phá trải nghiệm AI cho khách hàng.',
-        impactHint: '+8 Chất lượng SP, +$8K Chi phí quý',
-        effect: { productDelta: 8, burnDelta: 8_000 },
+        description: 'Chấp nhận chi phí API cao hơn để cải thiện trải nghiệm AI cho khách hàng.',
+        impactHint: '+5 Chất lượng SP, +$12K Chi phí quý',
+        effect: { productDelta: 5, burnDelta: 12_000 },
+      },
+      {
+        id: 'launch_freemium_ai_tier',
+        label: 'Mở rộng hạn mức dùng thử miễn phí để hút user mới',
+        description: 'Tận dụng giá API rẻ để kéo người dùng mới nhưng tăng tải hạ tầng và giảm ARPU.',
+        impactHint: '+7% Người dùng, +$14K Chi phí quý, -4% ARPU',
+        effect: { usersMultiplier: 1.07, burnDelta: 14_000, arpuMultiplier: 0.96 },
       },
     ],
   },
@@ -152,21 +192,28 @@ export const INDUSTRY_EVENTS: MarketEvent[] = [
       {
         id: 'build_enterprise_suite',
         label: 'Xây gói Enterprise Security chuyên biệt',
-        description: 'Đội kỹ thuật làm việc cường độ cao nhưng mở khóa ARPU vượt trội.',
-        impactHint: '+$14K Chi phí quý, +8% ARPU, +4 Chất lượng SP, -5 Tinh thần',
+        description: 'Đội kỹ thuật làm việc cường độ cao nhưng mở khóa ARPU cao hơn.',
+        impactHint: '+$18K Chi phí quý, +5% ARPU, +3 Chất lượng SP, -6 Tinh thần',
         effect: {
-          burnDelta: 14_000,
-          arpuMultiplier: 1.08,
-          productDelta: 4,
-          moraleDelta: -5,
+          burnDelta: 18_000,
+          arpuMultiplier: 1.05,
+          productDelta: 3,
+          moraleDelta: -6,
         },
       },
       {
         id: 'focus_self_serve',
         label: 'Từ chối On-Premise, dồn lực bản Cloud tự phục vụ',
-        description: 'Giữ sản phẩm tinh gọn và thu hút thêm khách hàng SMB.',
-        impactHint: '+6% Người dùng, +2 Tinh thần',
-        effect: { usersMultiplier: 1.06, moraleDelta: 2 },
+        description: 'Giữ sản phẩm tinh gọn và thu hút thêm khách hàng SMB nhưng mất doanh thu hợp đồng lớn.',
+        impactHint: '+3% Người dùng, -4% Doanh thu quý, +1 Tinh thần',
+        effect: { usersMultiplier: 1.03, revenueMultiplier: 0.96, moraleDelta: 1 },
+      },
+      {
+        id: 'hybrid_vpc_connector',
+        label: 'Ra mắt bộ kết nối VPC trung gian trong 1 quý',
+        description: 'Đáp ứng phần lớn yêu cầu bảo mật với chi phí kỹ thuật đáng kể.',
+        impactHint: '+$16K Chi phí quý, +3% ARPU, +1% Người dùng',
+        effect: { burnDelta: 16_000, arpuMultiplier: 1.03, usersMultiplier: 1.01 },
       },
     ],
   },
@@ -192,6 +239,22 @@ export const INDUSTRY_EVENTS: MarketEvent[] = [
         impactHint: '-14% Người dùng, -4 Tinh thần',
         effect: { usersMultiplier: 0.86, moraleDelta: -4 },
       },
+      {
+        id: 'acquire_contributor_plugins',
+        label: 'Tài trợ các tác giả plugin cộng đồng để hút về hệ sinh thái',
+        description: 'Biến cộng đồng đối thủ thành đối tác phân phối với chi phí marketing và chia sẻ doanh thu.',
+        impactHint: '+$20K Chi phí quý, -8% Doanh thu quý, -4 Tinh thần, -8% Doanh thu đối thủ đầu',
+        effect: {
+          burnDelta: 20_000,
+          revenueMultiplier: 0.92,
+          moraleDelta: -4,
+          rivalEffect: {
+            target: 'leader',
+            revenueMultiplier: 0.92,
+            reactionLabel: 'Bị lôi kéo hệ sinh thái cộng đồng',
+          },
+        },
+      },
     ],
   },
   {
@@ -205,13 +268,13 @@ export const INDUSTRY_EVENTS: MarketEvent[] = [
       {
         id: 'reserve_gpu_cluster',
         label: 'Đặt cọc thuê cụm GPU dài hạn',
-        description: 'Tốn tiền mặt trả trước nhưng đảm bảo tốc độ và chất lượng sản phẩm.',
-        impactHint: '+$6K Chi phí quý, +$5K Burn nền, +5 Chất lượng SP, -2 Tinh thần',
+        description: 'Tốn tiền mặt trả trước và tăng chi phí nền để đảm bảo tốc độ sản phẩm.',
+        impactHint: '+$12K Chi phí quý, +$6K Burn nền, +4 Chất lượng SP, -3 Tinh thần',
         effect: {
-          burnDelta: 6_000,
-          baseBurnDelta: 5_000,
-          productDelta: 5,
-          moraleDelta: -2,
+          burnDelta: 12_000,
+          baseBurnDelta: 6_000,
+          productDelta: 4,
+          moraleDelta: -3,
         },
       },
       {
@@ -220,6 +283,13 @@ export const INDUSTRY_EVENTS: MarketEvent[] = [
         description: 'Không tốn thêm ngân sách nhưng độ chính xác AI và trải nghiệm giảm nhẹ.',
         impactHint: '-5 Chất lượng SP, -6% Người dùng',
         effect: { productDelta: -5, usersMultiplier: 0.94 },
+      },
+      {
+        id: 'multi_cloud_spot_routing',
+        label: 'Điều phối tải sang các cụm Spot GPU đa vùng',
+        description: 'Tránh đầu tư dài hạn nhưng độ ổn định giảm nhẹ và đội ngũ kỹ thuật phải trực vận hành liên tục.',
+        impactHint: '+$14K Chi phí quý, -7 Tinh thần, -1 Chất lượng SP',
+        effect: { burnDelta: 14_000, moraleDelta: -7, productDelta: -1 },
       },
     ],
   },
@@ -251,6 +321,13 @@ export const INDUSTRY_EVENTS: MarketEvent[] = [
         impactHint: '+2% ARPU, +2 Tinh thần',
         effect: { arpuMultiplier: 1.02, moraleDelta: 2 },
       },
+      {
+        id: 'vip_early_access_club',
+        label: 'Mở bán sớm độc quyền cho thành viên VIP trả trước',
+        description: 'Thu tiền mặt vừa phải và giữ chân nhóm khách chi tiêu cao nhưng giảm tốc độ khách mới và tăng tải vận hành.',
+        impactHint: '+$6K Tiền mặt, +2% ARPU, -6% Người dùng mới, -2 Tinh thần',
+        effect: { cashDelta: 6_000, arpuMultiplier: 1.02, usersMultiplier: 0.94, moraleDelta: -2 },
+      },
     ],
   },
   {
@@ -274,6 +351,13 @@ export const INDUSTRY_EVENTS: MarketEvent[] = [
         description: 'Không tốn chi phí thuê ngoài nhưng mất một phần khách hàng thiếu kiên nhẫn.',
         impactHint: '-12% Người dùng, -6 Tinh thần',
         effect: { usersMultiplier: 0.88, moraleDelta: -6 },
+      },
+      {
+        id: 'regional_pickup_lockers',
+        label: 'Mở điểm nhận hàng liên kết để giảm tải giao tận nhà',
+        description: 'Cải thiện quy trình giao nhận dài hạn nhưng tốn chi phí thiết lập ban đầu.',
+        impactHint: '+$14K Chi phí quý, +3 Chất lượng SP, -4% Doanh thu quý',
+        effect: { burnDelta: 14_000, productDelta: 3, revenueMultiplier: 0.96 },
       },
     ],
   },
@@ -299,6 +383,13 @@ export const INDUSTRY_EVENTS: MarketEvent[] = [
         impactHint: '+8% Người dùng, +$14K Chi phí quý',
         effect: { usersMultiplier: 1.08, burnDelta: 14_000 },
       },
+      {
+        id: 'affiliate_micro_kol_network',
+        label: 'Chia hoa hồng qua mạng lưới hàng trăm Micro-KOL',
+        description: 'Không tốn phí booking cố định, chia sẻ một phần doanh thu theo đơn thành công.',
+        impactHint: '+10% Người dùng, -8% Doanh thu quý, +2 Tinh thần',
+        effect: { usersMultiplier: 1.1, revenueMultiplier: 0.92, moraleDelta: 2 },
+      },
     ],
   },
   {
@@ -322,6 +413,13 @@ export const INDUSTRY_EVENTS: MarketEvent[] = [
         description: 'Tốn thêm chi phí vận hành để hạn chế tỷ lệ hoàn đơn.',
         impactHint: '+$10K Chi phí quý, -8% Doanh thu quý, +5 Chất lượng SP',
         effect: { burnDelta: 10_000, revenueMultiplier: 0.92, productDelta: 5 },
+      },
+      {
+        id: 'ai_risk_scoring_cod',
+        label: 'Tích hợp chấm điểm rủi ro đơn COD theo lịch sử',
+        description: 'Lọc các đơn ảo ngay từ khâu đặt hàng nhưng tốn chi phí tích hợp và giảm nhẹ doanh thu.',
+        impactHint: '+$9K Chi phí quý, -4% Doanh thu quý, -3% Người dùng',
+        effect: { burnDelta: 9_000, revenueMultiplier: 0.96, usersMultiplier: 0.97 },
       },
     ],
   },
@@ -350,8 +448,20 @@ export const INDUSTRY_EVENTS: MarketEvent[] = [
         id: 'self_attestation',
         label: 'Tự rà soát nội bộ để tiết kiệm ngân sách',
         description: 'Giữ chi phí thấp nhưng tốc độ tăng trưởng và tinh thần giảm nhẹ.',
-        impactHint: '-8% Người dùng, -5 Tinh thần',
-        effect: { usersMultiplier: 0.92, moraleDelta: -5 },
+        impactHint: '-6% Người dùng, -3 Tinh thần',
+        effect: { usersMultiplier: 0.94, moraleDelta: -3 },
+      },
+      {
+        id: 'peer_hospital_university_pilot',
+        label: 'Mời 3 trường học / phòng khám đầu ngành đồng thẩm định',
+        description: 'Chi phí kiểm toán vừa phải, tăng tốc lan tỏa nhưng giảm nhẹ doanh thu thí điểm.',
+        impactHint: '+$10K Chi phí quý, -10% Doanh thu quý, +5% Người dùng, +2 Chất lượng SP',
+        effect: {
+          burnDelta: 10_000,
+          revenueMultiplier: 0.9,
+          usersMultiplier: 1.05,
+          productDelta: 2,
+        },
       },
     ],
   },
@@ -381,6 +491,18 @@ export const INDUSTRY_EVENTS: MarketEvent[] = [
           moraleDelta: -2,
         },
       },
+      {
+        id: 'pilot_10_flagship_sites',
+        label: 'Triển khai thí điểm 10 cơ sở trọng điểm trước',
+        description: 'Chi phí triển khai vừa phải, giữ nhịp độ sản phẩm ổn định để mở rộng sau.',
+        impactHint: '+$12K Chi phí quý, +4% Người dùng, +2 Chất lượng SP, -3 Tinh thần',
+        effect: {
+          burnDelta: 12_000,
+          usersMultiplier: 1.04,
+          productDelta: 2,
+          moraleDelta: -3,
+        },
+      },
     ],
   },
   {
@@ -405,6 +527,13 @@ export const INDUSTRY_EVENTS: MarketEvent[] = [
         impactHint: '-10% Người dùng, -4 Chất lượng SP, -4 Tinh thần',
         effect: { usersMultiplier: 0.9, productDelta: -4, moraleDelta: -4 },
       },
+      {
+        id: 'managed_hipaa_vault_saas',
+        label: 'Thuê kho lưu trữ mã hóa bên thứ ba để ra mắt nhanh',
+        description: 'Tránh quá tải kỹ thuật nội bộ nhưng tăng chi phí hạ tầng và định kỳ.',
+        impactHint: '+$8K Chi phí quý, +$7K Burn nền, +3 Chất lượng SP',
+        effect: { burnDelta: 8_000, baseBurnDelta: 7_000, productDelta: 3 },
+      },
     ],
   },
   {
@@ -428,6 +557,13 @@ export const INDUSTRY_EVENTS: MarketEvent[] = [
         description: 'Tăng doanh thu trên mỗi người dùng nhưng đội vận hành chịu thêm áp lực.',
         impactHint: '+4% ARPU, +$8K Chi phí quý, -3 Tinh thần',
         effect: { arpuMultiplier: 1.04, burnDelta: 8_000, moraleDelta: -3 },
+      },
+      {
+        id: 'referral_study_group_bundle',
+        label: 'Tặng gói nhóm bạn bè / gia đình để tăng lan tỏa tự nhiên',
+        description: 'Chấp nhận giảm ARPU và tăng chi phí hỗ trợ để mở rộng người dùng mới.',
+        impactHint: '+8% Người dùng, -6% ARPU, +$10K Chi phí quý',
+        effect: { usersMultiplier: 1.08, arpuMultiplier: 0.94, burnDelta: 10_000 },
       },
     ],
   },
@@ -455,6 +591,20 @@ export const MARKET_EVENTS: MarketEvent[] = [
         impactHint: '-12% Người dùng, +5% ARPU',
         effect: { usersMultiplier: 0.88, arpuMultiplier: 1.05 },
       },
+      {
+        id: 'annual_lockin_bonus',
+        label: 'Tặng thêm 2 tháng sử dụng nếu đóng trước cả năm',
+        description: 'Thu dòng tiền mặt ổn định nhưng giảm giá trị trung bình và tăng tải chăm sóc.',
+        impactHint: '+$10K Tiền mặt, -6% ARPU, -3 Tinh thần',
+        effect: { cashDelta: 10_000, arpuMultiplier: 0.94, moraleDelta: -3 },
+      },
+      {
+        id: 'downsell_lite_tier',
+        label: 'Mở gói rút gọn (Lite) cho khách hàng cắt giảm ngân sách',
+        description: 'Giữ chân khách hàng nhưng đội hỗ trợ phải chăm thêm nhiều tài khoản nhỏ.',
+        impactHint: '+6% Người dùng, -6% ARPU, -3 Tinh thần',
+        effect: { usersMultiplier: 1.06, arpuMultiplier: 0.94, moraleDelta: -3 },
+      },
     ],
   },
   {
@@ -477,6 +627,29 @@ export const MARKET_EVENTS: MarketEvent[] = [
         description: 'Giữ nhịp độ ổn định và chiều sâu phục vụ khách hàng hiện tại.',
         impactHint: '-8% Người dùng, +4 Tinh thần',
         effect: { usersMultiplier: 0.92, moraleDelta: 4 },
+      },
+      {
+        id: 'counter_benchmark_campaign',
+        label: 'Công bố bài kiểm thử so sánh hiệu năng thực tế với đối thủ',
+        description: 'Chi ngân sách truyền thông để kìm hãm đà tăng trưởng của đối thủ dẫn đầu.',
+        impactHint: '+$16K Chi phí quý, +4% Người dùng, -3 Tinh thần, -10% Doanh thu đối thủ đầu',
+        effect: {
+          burnDelta: 16_000,
+          usersMultiplier: 1.04,
+          moraleDelta: -3,
+          rivalEffect: {
+            target: 'leader',
+            revenueMultiplier: 0.9,
+            reactionLabel: 'Bị phản công truyền thông so sánh trực diện',
+          },
+        },
+      },
+      {
+        id: 'partner_ai_plugin_fast',
+        label: 'Tích hợp nhanh API bên thứ 3 để có tính năng tương tự',
+        description: 'Rút ngắn thời gian ra mắt nhưng tăng chi phí nền hàng quý và áp lực kỹ thuật.',
+        impactHint: '+$6K Burn nền, +3 Chất lượng SP, -2 Tinh thần',
+        effect: { baseBurnDelta: 6_000, productDelta: 3, moraleDelta: -2 },
       },
     ],
   },
@@ -501,6 +674,25 @@ export const MARKET_EVENTS: MarketEvent[] = [
         impactHint: '+4 Chất lượng SP, +3 Tinh thần',
         effect: { productDelta: 4, moraleDelta: 3 },
       },
+      {
+        id: 'co_funded_pilot_phase',
+        label: 'Đề nghị gói thí điểm 90 ngày có trả phí trước khi tùy chỉnh',
+        description: 'Giảm rủi ro cho đội kỹ thuật nhưng tốn chi phí triển khai ban đầu.',
+        impactHint: '+$10K Chi phí quý, +4% ARPU, +2 Chất lượng SP, -3 Tinh thần',
+        effect: {
+          burnDelta: 10_000,
+          arpuMultiplier: 1.04,
+          productDelta: 2,
+          moraleDelta: -3,
+        },
+      },
+      {
+        id: 'hire_security_contractor',
+        label: 'Thuê chuyên gia bảo mật ngoài làm phần tùy chỉnh riêng',
+        description: 'Bảo toàn sức đội ngũ nội bộ và giữ tiến độ sản phẩm nhưng tốn tiền thuê ngoài.',
+        impactHint: '+$26K Chi phí quý, +7% ARPU, +3 Tinh thần',
+        effect: { burnDelta: 26_000, arpuMultiplier: 1.07, moraleDelta: 3 },
+      },
     ],
   },
   {
@@ -523,6 +715,13 @@ export const MARKET_EVENTS: MarketEvent[] = [
         description: 'Giảm chi phí nền dài hạn nhưng tạm thời chậm tiến độ tính năng.',
         impactHint: '-$6K Burn nền, -3 Chất lượng SP, -4 Tinh thần',
         effect: { baseBurnDelta: -6_000, productDelta: -3, moraleDelta: -4 },
+      },
+      {
+        id: 'pass_through_infra_fee',
+        label: 'Phụ thu nhẹ hạ tầng cho các gói dùng tài nguyên cao',
+        description: 'Bù đắp một phần hóa đơn cloud bằng doanh thu trên mỗi khách nhưng giảm nhẹ người dùng.',
+        impactHint: '+5% ARPU, -5% Người dùng, -2 Tinh thần',
+        effect: { arpuMultiplier: 1.05, usersMultiplier: 0.95, moraleDelta: -2 },
       },
     ],
   },
@@ -547,6 +746,18 @@ export const MARKET_EVENTS: MarketEvent[] = [
         impactHint: '+14% Người dùng, -2 Chất lượng SP',
         effect: { usersMultiplier: 1.14, productDelta: -2 },
       },
+      {
+        id: 'convert_to_paid_priority',
+        label: 'Mở luồng đăng ký ưu tiên có thu phí cho khách doanh nghiệp',
+        description: 'Tăng người dùng trả phí và ARPU nhưng tốn chi phí vận hành hỗ trợ.',
+        impactHint: '+$10K Chi phí quý, +8% Người dùng, +4% ARPU, -3 Tinh thần',
+        effect: {
+          burnDelta: 10_000,
+          usersMultiplier: 1.08,
+          arpuMultiplier: 1.04,
+          moraleDelta: -3,
+        },
+      },
     ],
   },
   {
@@ -569,6 +780,13 @@ export const MARKET_EVENTS: MarketEvent[] = [
         description: 'Giữ vững kỷ luật tài chính nhưng sản phẩm và tinh thần bị ảnh hưởng.',
         impactHint: '-6 Chất lượng SP, -8 Tinh thần',
         effect: { productDelta: -6, moraleDelta: -8 },
+      },
+      {
+        id: 'esop_vesting_retention',
+        label: 'Thưởng thêm 1.5% ESOP gắn bó dài hạn thay vì tăng lương cứng',
+        description: 'Giữ người không tăng burn nền hàng tháng, đổi lại pha loãng nhẹ cổ phần.',
+        impactHint: '-1.5% Cổ phần, +4 Tinh thần, +2 Chất lượng SP',
+        effect: { equityDelta: -1.5, moraleDelta: 4, productDelta: 2 },
       },
     ],
   },
@@ -593,6 +811,25 @@ export const MARKET_EVENTS: MarketEvent[] = [
         impactHint: '-6% Người dùng',
         effect: { usersMultiplier: 0.94 },
       },
+      {
+        id: 'inhouse_soc2_sprint',
+        label: 'Tự chuẩn hóa bảo mật nội bộ trước khi thuê đánh giá rút gọn',
+        description: 'Giảm một nửa chi phí kiểm toán nhưng đội kỹ thuật phải tăng ca xử lý tài liệu.',
+        impactHint: '+$10K Chi phí quý, +5 Chất lượng SP, +4% ARPU, -8 Tinh thần',
+        effect: {
+          burnDelta: 10_000,
+          productDelta: 5,
+          arpuMultiplier: 1.04,
+          moraleDelta: -8,
+        },
+      },
+      {
+        id: 'soc2_renewal_discount',
+        label: 'Giảm giá gia hạn 10% kèm cam kết hoàn tất SOC2 vào quý tới',
+        description: 'Giữ chân khách hàng hiện tại nhưng doanh thu quý giảm và đội ngũ chịu áp lực tiến độ.',
+        impactHint: '-10% Doanh thu quý, -1 Tinh thần',
+        effect: { revenueMultiplier: 0.9, moraleDelta: -1 },
+      },
     ],
   },
   {
@@ -615,6 +852,13 @@ export const MARKET_EVENTS: MarketEvent[] = [
         description: 'Không phân tán nguồn lực, đội ngũ tập trung tối đa vào khách hiện tại.',
         impactHint: '+4 Tinh thần',
         effect: { moraleDelta: 4 },
+      },
+      {
+        id: 'co_marketing_no_code_zap',
+        label: 'Kết nối qua Webhook nhẹ & đồng tổ chức webinar với đối tác',
+        description: 'Chi phí tích hợp thấp, thu thêm người dùng vừa phải và giữ tiến độ sản phẩm.',
+        impactHint: '+$4K Chi phí quý, +9% Người dùng, +2 Tinh thần',
+        effect: { burnDelta: 4_000, usersMultiplier: 1.09, moraleDelta: 2 },
       },
     ],
   },
@@ -639,6 +883,13 @@ export const MARKET_EVENTS: MarketEvent[] = [
         impactHint: '-10% Người dùng, -5 Tinh thần',
         effect: { usersMultiplier: 0.9, moraleDelta: -5 },
       },
+      {
+        id: 'hotfix_redundant_cluster',
+        label: 'Đầu tư cụm dự phòng tự động chuyển mạch (Failover) ngay',
+        description: 'Tốn chi phí hạ tầng quý và sức đội ngũ nhưng nâng độ ổn định sản phẩm.',
+        impactHint: '+$16K Chi phí quý, +5 Chất lượng SP, -2 Tinh thần',
+        effect: { burnDelta: 16_000, productDelta: 5, moraleDelta: -2 },
+      },
     ],
   },
   {
@@ -661,6 +912,13 @@ export const MARKET_EVENTS: MarketEvent[] = [
         description: 'Giảm áp lực đốt tiền hàng quý ngay lập tức.',
         impactHint: '-$8K Burn nền, +2 Tinh thần',
         effect: { baseBurnDelta: -8_000, moraleDelta: 2 },
+      },
+      {
+        id: 'launch_ai_onboarding_concierge',
+        label: 'Dùng AI hỗ trợ khách mới để tăng tỷ lệ kích hoạt',
+        description: 'Thu hút thêm người dùng trả phí và tăng ARPU với chi phí vận hành AI.',
+        impactHint: '+$8K Chi phí quý, +6% Người dùng, +3% ARPU',
+        effect: { burnDelta: 8_000, usersMultiplier: 1.06, arpuMultiplier: 1.03 },
       },
     ],
   },
@@ -689,6 +947,17 @@ export const MARKET_EVENTS: MarketEvent[] = [
         impactHint: '+5 Tinh thần, -$15K Tiền mặt tối ưu',
         effect: { moraleDelta: 5, cashDelta: -15_000 },
       },
+      {
+        id: 'venture_debt_tranche',
+        label: 'Đàm phán gói vay chuyển đổi không pha loãng ngay',
+        description: 'Nhận vốn vừa phải không mất cổ phần ngay, đổi lại tăng burn nền hàng quý.',
+        impactHint: '+$75K Tiền mặt, +$6K Burn nền, +0.1x Định giá',
+        effect: {
+          cashDelta: 75_000,
+          baseBurnDelta: 6_000,
+          valuationMultiplierDelta: 0.1,
+        },
+      },
     ],
   },
   {
@@ -716,6 +985,21 @@ export const MARKET_EVENTS: MarketEvent[] = [
         impactHint: '-10% Người dùng, -4 Tinh thần',
         effect: { usersMultiplier: 0.9, moraleDelta: -4 },
       },
+      {
+        id: 'compliance_as_sales_moat',
+        label: 'Dùng chuẩn tuân thủ mới làm lợi thế đấu thầu trước đối thủ',
+        description: 'Chi thêm ngân sách pháp lý & truyền thông để lấy thị phần từ đối thủ chậm chân.',
+        impactHint: '+$24K Chi phí quý, +5% ARPU, -10% Doanh thu đối thủ đầu',
+        effect: {
+          burnDelta: 24_000,
+          arpuMultiplier: 1.05,
+          rivalEffect: {
+            target: 'leader',
+            revenueMultiplier: 0.9,
+            reactionLabel: 'Mất hợp đồng do chậm chuẩn tuân thủ',
+          },
+        },
+      },
     ],
   },
   {
@@ -738,6 +1022,13 @@ export const MARKET_EVENTS: MarketEvent[] = [
         description: 'Doanh thu quý chịu ảnh hưởng do gián đoạn xử lý giao dịch.',
         impactHint: '-12% Doanh thu quý, -5 Tinh thần',
         effect: { revenueMultiplier: 0.88, moraleDelta: -5 },
+      },
+      {
+        id: 'dual_vendor_failover',
+        label: 'Tích hợp thêm đối tác dự phòng song song để tự động chuyển luồng',
+        description: 'Đội kỹ thuật vất vả hơn nhưng giảm rủi ro phụ thuộc và tăng nhẹ chất lượng.',
+        impactHint: '+$8K Chi phí quý, +4 Chất lượng SP, -4 Tinh thần',
+        effect: { burnDelta: 8_000, productDelta: 4, moraleDelta: -4 },
       },
     ],
   },
@@ -766,6 +1057,17 @@ export const MARKET_EVENTS: MarketEvent[] = [
         description: 'Dồn toàn lực cải tiến sản phẩm cốt lõi.',
         impactHint: '+3 Chất lượng SP',
         effect: { productDelta: 3 },
+      },
+      {
+        id: 'commercial_distribution_mou',
+        label: 'Đề nghị ký thỏa thuận phân phối thương mại thay vì bán cổ phần',
+        description: 'Không pha loãng cổ phần, chia doanh thu quý và chi ngân sách đồng tiếp thị để mở rộng khách mới.',
+        impactHint: '-12% Doanh thu quý, +6% Người dùng, +$10K Chi phí quý',
+        effect: {
+          revenueMultiplier: 0.88,
+          usersMultiplier: 1.06,
+          burnDelta: 10_000,
+        },
       },
     ],
   },
@@ -800,6 +1102,13 @@ export const MARKET_EVENTS: MarketEvent[] = [
         impactHint: '+12% Người dùng, +2 Chất lượng SP',
         effect: { usersMultiplier: 1.12, productDelta: 2 },
       },
+      {
+        id: 'vip_invite_paid_wave',
+        label: 'Mở cổng ưu tiên có thu phí cho nhóm khách doanh nghiệp',
+        description: 'Kiểm soát tải hạ tầng nhưng tốn chi phí vận hành hỗ trợ và đội ngũ quá tải.',
+        impactHint: '+10% Người dùng, +3% ARPU, +$18K Chi phí quý, -4 Tinh thần',
+        effect: { usersMultiplier: 1.1, arpuMultiplier: 1.03, burnDelta: 18_000, moraleDelta: -4 },
+      },
     ],
   },
   {
@@ -822,6 +1131,13 @@ export const MARKET_EVENTS: MarketEvent[] = [
         description: 'Giữ nguyên đội ngũ và tốc độ chi tiêu nhưng chịu áp lực từ cổ đông.',
         impactHint: '+$18K Chi phí quý, -3 Tinh thần',
         effect: { burnDelta: 18_000, moraleDelta: -3 },
+      },
+      {
+        id: 'freeze_non_essential_cap',
+        label: 'Đóng băng tuyển mới & cắt chi tiêu marketing thử nghiệm',
+        description: 'Hạ đốt tiền nền vừa phải mà không cần thuê kiểm toán ngoài đắt đỏ.',
+        impactHint: '-$7K Burn nền, -4% Người dùng, -2 Tinh thần',
+        effect: { baseBurnDelta: -7_000, usersMultiplier: 0.96, moraleDelta: -2 },
       },
     ],
   },
@@ -846,6 +1162,422 @@ export const MARKET_EVENTS: MarketEvent[] = [
         description: 'Đội ngũ phấn khích vì được định giá cao và tiếp tục chinh phục IPO.',
         impactHint: '+6 Tinh thần, +0.3x Bội số định giá',
         effect: { moraleDelta: 6, valuationMultiplierDelta: 0.3 },
+      },
+    ],
+  },
+  // 7 New Rival-Competition Events (Đối thủ) + 2 Strategic Events
+  {
+    id: 'rival_price_war_blitz',
+    title: 'Đối thủ tung chiến dịch giảm giá 40% giành khách',
+    category: 'Đối thủ',
+    description:
+      'Đối thủ lớn nhất bất ngờ trợ giá mạnh tay cho toàn bộ gói thuê bao mới trong quý nhằm hút sạch tệp khách tăng trưởng.',
+    choices: [
+      {
+        id: 'match_discount_blitz',
+        label: 'Đáp trả giảm giá tương ứng để giữ thị phần',
+        description: 'Giữ chân và mở rộng người dùng mới nhưng biên doanh thu quý này giảm nhẹ.',
+        impactHint: '-10% Doanh thu quý, +6% Người dùng, +$4K Chi phí quý, -10% DT đối thủ đầu',
+        effect: {
+          revenueMultiplier: 0.9,
+          usersMultiplier: 1.06,
+          burnDelta: 4_000,
+          rivalEffect: {
+            target: 'leader',
+            revenueMultiplier: 0.9,
+            reactionLabel: 'Bị đáp trả trực diện trong chiến tranh giá',
+          },
+        },
+      },
+      {
+        id: 'hold_value_upsell',
+        label: 'Giữ giá, tặng thêm tính năng cao cấp cho khách trung thành',
+        description: 'Bảo vệ ARPU nhưng tốn chi phí triển khai và mất nhẹ một nhóm khách nhạy giá.',
+        impactHint: '+4% ARPU, +2 Chất lượng SP, -5% Người dùng, +$6K Chi phí quý',
+        effect: { arpuMultiplier: 1.04, productDelta: 2, usersMultiplier: 0.95, burnDelta: 6_000 },
+      },
+      {
+        id: 'annual_prepay_shield',
+        label: 'Khóa hợp đồng năm giá ưu đãi để hút tiền mặt sớm',
+        description: 'Thu tiền mặt ngay nhưng giảm biên doanh thu và tăng áp lực chăm sóc khách hàng.',
+        impactHint: '+$12K Tiền mặt, -6% ARPU, -4% Doanh thu quý, -3 Tinh thần',
+        effect: { cashDelta: 12_000, arpuMultiplier: 0.94, revenueMultiplier: 0.96, moraleDelta: -3 },
+      },
+      {
+        id: 'expose_rival_hidden_fees',
+        label: 'Tung chiến dịch minh bạch chi phí ẩn của đối thủ',
+        description: 'Tốn ngân sách marketing quý để thu hút khách mới và kìm đà tăng trưởng của đối thủ.',
+        impactHint: '+$12K Chi phí quý, +3% Người dùng, -8% DT đối thủ đầu, -3 Tinh thần',
+        effect: {
+          burnDelta: 12_000,
+          usersMultiplier: 1.03,
+          moraleDelta: -3,
+          rivalEffect: {
+            target: 'leader',
+            revenueMultiplier: 0.92,
+            reactionLabel: 'Bị phanh phui điều khoản ẩn khi trợ giá',
+          },
+        },
+      },
+    ],
+  },
+  {
+    id: 'rival_talent_poach_raid',
+    title: 'Đối thủ rải lời mời săn kỹ sư & sales hàng loạt',
+    category: 'Đối thủ',
+    description:
+      'Một đối thủ vừa gọi vốn lớn đang tiếp cận trực tiếp các nhân sự nòng cốt của bạn với mức thưởng ký hợp đồng cao.',
+    choices: [
+      {
+        id: 'broad_retention_bonus',
+        label: 'Chi gói thưởng giữ chân & gắn kết toàn đội ngũ',
+        description: 'Tốn tiền mặt vừa phải để nâng tinh thần và giữ nhịp độ sản phẩm.',
+        impactHint: '-$16K Tiền mặt, +6 Tinh thần, +2 Chất lượng SP',
+        effect: { cashDelta: -16_000, moraleDelta: 6, productDelta: 2 },
+      },
+      {
+        id: 'esop_refresh_grant',
+        label: 'Cấp thêm quyền chọn cổ phần (ESOP) cho nhóm chủ chốt',
+        description: 'Giữ người không mất tiền mặt ngay nhưng pha loãng cổ phần và tăng nhẹ burn nền.',
+        impactHint: '-1.5% Cổ phần, +$2K Burn nền, +4 Tinh thần, -4% DT đối thủ đầu',
+        effect: {
+          equityDelta: -1.5,
+          baseBurnDelta: 2_000,
+          moraleDelta: 4,
+          rivalEffect: {
+            target: 'leader',
+            revenueMultiplier: 0.96,
+            reactionLabel: 'Thất bại trong đợt săn nhân sự',
+          },
+        },
+      },
+      {
+        id: 'hire_lean_replace_bench',
+        label: 'Không chạy đua lương, chấp nhận xoay tua nhân sự mới',
+        description: 'Giữ chặt kỷ luật chi phí nhưng tinh thần và chất lượng tạm thời giảm nhẹ.',
+        impactHint: '-5 Tinh thần, -3 Chất lượng SP, -$3K Burn nền',
+        effect: { moraleDelta: -5, productDelta: -3, baseBurnDelta: -3_000 },
+      },
+    ],
+  },
+  {
+    id: 'rival_launch_clash',
+    title: 'Trùng lịch ra mắt phiên bản lớn với đối thủ',
+    category: 'Đối thủ',
+    description:
+      'Cả bạn và đối thủ dẫn đầu đều lên kế hoạch công bố bản nâng cấp chiến lược trong cùng tuần lễ công nghệ.',
+    choices: [
+      {
+        id: 'blitz_launch_event',
+        label: 'Đẩy mạnh ngân sách sự kiện ra mắt để chiếm sóng truyền thông',
+        description: 'Tốn chi phí marketing quý nhưng kéo người dùng mới và kìm đối thủ.',
+        impactHint: '+$18K Chi phí quý, +10% Người dùng, -2 Tinh thần, -8% DT đối thủ đầu',
+        effect: {
+          burnDelta: 18_000,
+          usersMultiplier: 1.1,
+          moraleDelta: -2,
+          rivalEffect: {
+            target: 'leader',
+            revenueMultiplier: 0.92,
+            reactionLabel: 'Bị lấn át truyền thông trong tuần ra mắt',
+          },
+        },
+      },
+      {
+        id: 'delay_two_weeks_polish',
+        label: 'Lùi lịch 2 tuần để hoàn thiện độ mượt & bảo mật',
+        description: 'Tránh đối đầu trực diện và nâng chất lượng sản phẩm nhưng mất nhẹ khách ngắn hạn.',
+        impactHint: '+5 Chất lượng SP, +2 Tinh thần, -4% Người dùng',
+        effect: { productDelta: 5, moraleDelta: 2, usersMultiplier: 0.96 },
+      },
+      {
+        id: 'live_migration_promo',
+        label: 'Tung công cụ chuyển dữ liệu 1-click hút khách từ đối thủ',
+        description: 'Tăng chi phí kỹ thuật và giảm nhẹ doanh thu quý để kéo khách đối thủ sang.',
+        impactHint: '+$12K Chi phí quý, +6% Người dùng, -7% Doanh thu quý, -2 Tinh thần, -8% DT đối thủ đầu',
+        effect: {
+          burnDelta: 12_000,
+          usersMultiplier: 1.06,
+          revenueMultiplier: 0.93,
+          moraleDelta: -2,
+          rivalEffect: {
+            target: 'leader',
+            revenueMultiplier: 0.92,
+            reactionLabel: 'Bị hút khách qua công cụ chuyển đổi dữ liệu',
+          },
+        },
+      },
+      {
+        id: 'vip_customer_webinar',
+        label: 'Tập trung trình diễn riêng cho nhóm khách hàng doanh nghiệp',
+        description: 'Tốn chi phí tổ chức nhẹ và mất ít khách đại chúng để tăng ARPU.',
+        impactHint: '+$6K Chi phí quý, +4% ARPU, -3% Người dùng, -2 Tinh thần',
+        effect: { burnDelta: 6_000, arpuMultiplier: 1.04, usersMultiplier: 0.97, moraleDelta: -2 },
+      },
+    ],
+  },
+  {
+    id: 'rival_key_account_battle',
+    title: 'Đụng độ trực diện giành chuỗi khách hàng trọng điểm',
+    category: 'Đối thủ',
+    description:
+      'Một khách hàng mỏ neo mang lại lưu lượng lớn đang cân nhắc chuyển toàn bộ hợp đồng sang đối thủ cạnh tranh.',
+    choices: [
+      {
+        id: 'custom_sla_concession',
+        label: 'Cam kết SLA riêng & ưu đãi giá giữ hợp đồng dài hạn',
+        description: 'Chịu giảm nhẹ doanh thu quý và tăng nhẹ burn nền để giữ hợp đồng và chặn đối thủ.',
+        impactHint: '-8% Doanh thu quý, +$2K Burn nền, +4% ARPU, -8% DT đối thủ đầu',
+        effect: {
+          revenueMultiplier: 0.92,
+          baseBurnDelta: 2_000,
+          arpuMultiplier: 1.04,
+          rivalEffect: {
+            target: 'leader',
+            revenueMultiplier: 0.92,
+            reactionLabel: 'Vuột mất hợp đồng khách hàng trọng điểm',
+          },
+        },
+      },
+      {
+        id: 'deploy_dedicated_cs_team',
+        label: 'Cử đội hỗ trợ chuyên trách xử lý toàn bộ yêu cầu kỹ thuật',
+        description: 'Tốn chi phí vận hành quý và sức đội ngũ nhưng nâng chất lượng sản phẩm.',
+        impactHint: '+$12K Chi phí quý, +4 Chất lượng SP, -4 Tinh thần',
+        effect: { burnDelta: 12_000, productDelta: 4, moraleDelta: -4 },
+      },
+      {
+        id: 'let_account_go_midmarket',
+        label: 'Không nhượng bộ, chuyển hướng đánh tệp khách hàng vừa (Mid-market)',
+        description: 'Đối thủ thắng hợp đồng lớn và doanh thu quý giảm nhẹ trong khi bạn mở rộng tập khách vừa.',
+        impactHint: '-5% Doanh thu quý, +5% Người dùng, +1 Tinh thần, +10% DT đối thủ đầu',
+        effect: {
+          revenueMultiplier: 0.95,
+          usersMultiplier: 1.05,
+          moraleDelta: 1,
+          rivalEffect: {
+            target: 'leader',
+            revenueMultiplier: 1.1,
+            reactionLabel: 'Giành được hợp đồng khách hàng lớn',
+          },
+        },
+      },
+    ],
+  },
+  {
+    id: 'rival_pr_smear_campaign',
+    title: 'Tin đồn thất thiệt & bài viết bôi nhọ từ đối thủ',
+    category: 'Đối thủ',
+    description:
+      'Nhiều bài đăng ẩn danh lan truyền nghi vấn về độ ổn định hệ thống của bạn đúng lúc khách hàng đang đánh giá.',
+    choices: [
+      {
+        id: 'third_party_audit_report',
+        label: 'Công bố báo cáo kiểm định độc lập & đối chất công khai',
+        description: 'Tốn chi phí kiểm định để xoay chuyển dư luận và làm suy yếu uy tín đối thủ.',
+        impactHint: '+$14K Chi phí quý, +3 Chất lượng SP, +0.2x Định giá, -8% DT đối thủ đầu',
+        effect: {
+          burnDelta: 14_000,
+          productDelta: 3,
+          valuationMultiplierDelta: 0.2,
+          rivalEffect: {
+            target: 'leader',
+            revenueMultiplier: 0.92,
+            reactionLabel: 'Phản tác dụng từ chiến dịch truyền thông bẩn',
+          },
+        },
+      },
+      {
+        id: 'customer_case_study_wave',
+        label: 'Huy động khách hàng hiện tại chia sẻ trải nghiệm thực tế',
+        description: 'Chi ngân sách tri ân khách hàng để cải thiện tinh thần và giữ ARPU.',
+        impactHint: '+$6K Chi phí quý, +3 Tinh thần, +3% ARPU',
+        effect: { burnDelta: 6_000, moraleDelta: 3, arpuMultiplier: 1.03 },
+      },
+      {
+        id: 'legal_cease_and_desist',
+        label: 'Khởi kiện & gửi thông báo pháp lý yêu cầu gỡ bài',
+        description: 'Răn đe toàn bộ đối thủ trên thị trường với chi phí pháp lý vừa phải.',
+        impactHint: '+$10K Chi phí quý, -3 Tinh thần, -5% DT tất cả đối thủ',
+        effect: {
+          burnDelta: 10_000,
+          moraleDelta: -3,
+          rivalEffect: {
+            target: 'all',
+            revenueMultiplier: 0.95,
+            reactionLabel: 'Bị cảnh cáo pháp lý về truyền thông cạnh tranh',
+          },
+        },
+      },
+      {
+        id: 'stay_silent_ship_product',
+        label: 'Im lặng tập trung sửa lỗi và phát hành bản cập nhật mới',
+        description: 'Bảo toàn tiền mặt nhưng mất một số khách hàng mới do tin đồn.',
+        impactHint: '-8% Người dùng, +4 Chất lượng SP, -2 Tinh thần',
+        effect: { usersMultiplier: 0.92, productDelta: 4, moraleDelta: -2 },
+      },
+    ],
+  },
+  {
+    id: 'rival_channel_exclusivity',
+    title: 'Đối thủ ký độc quyền với kênh phân phối lớn',
+    category: 'Đối thủ',
+    description:
+      'Một hệ thống phân phối / đại lý chủ lực thông báo sắp khóa hợp đồng độc quyền với đối thủ nếu bạn không hành động.',
+    choices: [
+      {
+        id: 'counter_co_marketing_fund',
+        label: 'Cam kết quỹ đồng tiếp thị để giữ quyền phân phối song song',
+        description: 'Tốn chi phí quý để giữ kênh bán và chặn thế độc quyền của đối thủ.',
+        impactHint: '+$14K Chi phí quý, +7% Người dùng, -8% DT đối thủ đầu',
+        effect: {
+          burnDelta: 14_000,
+          usersMultiplier: 1.07,
+          rivalEffect: {
+            target: 'leader',
+            revenueMultiplier: 0.92,
+            reactionLabel: 'Không thể khóa độc quyền kênh phân phối',
+          },
+        },
+      },
+      {
+        id: 'build_direct_inbound_seo',
+        label: 'Chuyển ngân sách sang kênh Inbound & bán trực tiếp (Direct)',
+        description: 'Đối thủ tăng tốc ngắn hạn, đổi lại tăng ARPU với chi phí đầu tư kênh trực tiếp.',
+        impactHint: '+$10K Chi phí quý, +4% ARPU, -2% Người dùng, +8% DT đối thủ đầu',
+        effect: {
+          burnDelta: 10_000,
+          arpuMultiplier: 1.04,
+          usersMultiplier: 0.98,
+          rivalEffect: {
+            target: 'leader',
+            revenueMultiplier: 1.08,
+            reactionLabel: 'Độc quyền thành công một kênh phân phối',
+          },
+        },
+      },
+      {
+        id: 'sign_tier2_reseller_coalition',
+        label: 'Liên minh với nhóm đại lý hạng 2 bằng hoa hồng cao hơn',
+        description: 'Chia sẻ doanh thu quý để mở rộng độ phủ qua mạng lưới đối tác thay thế.',
+        impactHint: '-8% Doanh thu quý, +7% Người dùng, -1 Tinh thần',
+        effect: { revenueMultiplier: 0.92, usersMultiplier: 1.07, moraleDelta: -1 },
+      },
+    ],
+  },
+  {
+    id: 'rival_patent_fud_notice',
+    title: 'Đối thủ gửi thư cảnh báo tranh chấp bản quyền',
+    category: 'Đối thủ',
+    description:
+      'Luật sư của đối thủ lớn gửi công văn cáo buộc một mô-đun cốt lõi vi phạm sáng chế, đe dọa khách hàng doanh nghiệp.',
+    choices: [
+      {
+        id: 'retain_ip_litigators',
+        label: 'Thuê hãng luật Sở hữu trí tuệ phản tố vô hiệu hóa bằng sáng chế',
+        description: 'Tốn tiền mặt vừa phải để bảo vệ định giá và đẩy áp lực ngược lại đối thủ.',
+        impactHint: '-$20K Tiền mặt, +0.25x Định giá, -2 Tinh thần, -8% DT đối thủ đầu',
+        effect: {
+          cashDelta: -20_000,
+          valuationMultiplierDelta: 0.25,
+          moraleDelta: -2,
+          rivalEffect: {
+            target: 'leader',
+            revenueMultiplier: 0.92,
+            reactionLabel: 'Bị phản tố vô hiệu hóa hồ sơ sáng chế',
+          },
+        },
+      },
+      {
+        id: 'cleanroom_rearchitect_module',
+        label: 'Viết lại mô-đun theo kiến trúc khác trong nội bộ',
+        description: 'Không tốn chi phí kiện tụng nhưng đội kỹ thuật quá tải và chi phí quý tăng.',
+        impactHint: '+$10K Chi phí quý, +4 Chất lượng SP, -5 Tinh thần',
+        effect: { burnDelta: 10_000, productDelta: 4, moraleDelta: -5 },
+      },
+      {
+        id: 'cross_license_settlement',
+        label: 'Đàm phán thỏa thuận cấp phép chéo (Cross-license)',
+        description: 'Chấm dứt tranh chấp êm đẹp nhưng phải trả phí bản quyền định kỳ hàng quý.',
+        impactHint: '+$4K Burn nền, +2 Tinh thần, -3% Doanh thu quý',
+        effect: { baseBurnDelta: 4_000, moraleDelta: 2, revenueMultiplier: 0.97 },
+      },
+    ],
+  },
+  {
+    id: 'early_design_partner_cohort',
+    title: 'Nhóm khách hàng tiên phong đề nghị đồng thiết kế sản phẩm',
+    category: 'Khách hàng',
+    description:
+      'Năm doanh nghiệp vừa muốn tham gia chương trình Design Partner để thử nghiệm sớm và góp ý lộ trình tính năng.',
+    choices: [
+      {
+        id: 'paid_design_partner_cohort',
+        label: 'Thu phí ưu đãi & đồng xây dựng tính năng theo nhu cầu thật',
+        description: 'Tăng chất lượng sản phẩm và ARPU nhưng tốn chi phí kỹ thuật & sức đội ngũ.',
+        impactHint: '+$10K Chi phí quý, +4 Chất lượng SP, +3% ARPU, -5 Tinh thần',
+        effect: {
+          burnDelta: 10_000,
+          productDelta: 4,
+          arpuMultiplier: 1.03,
+          moraleDelta: -5,
+        },
+      },
+      {
+        id: 'free_beta_for_testimonials',
+        label: 'Miễn phí 1 quý để đổi lấy bài chứng thực (Case Study)',
+        description: 'Giảm doanh thu quý để thu hút thêm một lượng khách hàng mới.',
+        impactHint: '-10% Doanh thu quý, +6% Người dùng, +1 Tinh thần',
+        effect: { revenueMultiplier: 0.9, usersMultiplier: 1.06, moraleDelta: 1 },
+      },
+      {
+        id: 'pick_two_highest_arpu',
+        label: 'Chỉ chọn 2 đối tác lớn nhất để giữ lộ trình sản phẩm tập trung',
+        description: 'Tăng giá trị hợp đồng trung bình và chất lượng, bỏ qua nhóm khách nhỏ.',
+        impactHint: '+4% ARPU, -6% Người dùng, +2 Chất lượng SP',
+        effect: { arpuMultiplier: 1.04, usersMultiplier: 0.94, productDelta: 2 },
+      },
+    ],
+  },
+  {
+    id: 'late_regional_expansion',
+    title: 'Cơ hội mở rộng sang thị trường khu vực Đông Nam Á',
+    category: 'Thị trường',
+    description:
+      'Sản phẩm đã có chỗ đứng trong nước và nhiều đối tác địa phương tại Singapore / Indonesia mời hợp tác mở rộng.',
+    choices: [
+      {
+        id: 'localized_launch_hub',
+        label: 'Mở văn phòng đại diện & bản địa hóa sản phẩm toàn diện',
+        description: 'Đốt tiền mạnh trong quý và tăng chi phí nền nhưng bứt phá người dùng và định giá.',
+        impactHint: '+$38K Chi phí quý, +$8K Burn nền, +20% Người dùng, +0.35x Định giá',
+        effect: {
+          burnDelta: 38_000,
+          baseBurnDelta: 8_000,
+          usersMultiplier: 1.2,
+          valuationMultiplierDelta: 0.35,
+        },
+      },
+      {
+        id: 'remote_english_self_serve',
+        label: 'Mở bản tiếng Anh tự phục vụ từ xa trước để thử sức cầu',
+        description: 'Chi phí hợp lý hơn, tăng nhẹ người dùng quốc tế và ARPU nhưng đội ngũ thêm tải.',
+        impactHint: '+$16K Chi phí quý, +5% Người dùng, +2% ARPU, -2 Tinh thần',
+        effect: { burnDelta: 16_000, usersMultiplier: 1.05, arpuMultiplier: 1.02, moraleDelta: -2 },
+      },
+      {
+        id: 'local_distributor_license',
+        label: 'Nhượng quyền phân phối qua đối tác bản địa',
+        description: 'Nhận khoản phí bản quyền vừa phải, chia sẻ doanh thu và mất thêm công điều phối.',
+        impactHint: '+$10K Tiền mặt, -10% Doanh thu quý, -2 Tinh thần',
+        effect: { cashDelta: 10_000, revenueMultiplier: 0.9, moraleDelta: -2 },
+      },
+      {
+        id: 'consolidate_home_market',
+        label: 'Tạm hoãn mở rộng, dồn lực thống lĩnh thị trường nội địa',
+        description: 'Đầu tư thêm vào chất lượng sản phẩm và giữ vững tinh thần đội ngũ.',
+        impactHint: '+$8K Chi phí quý, +4 Chất lượng SP, +2 Tinh thần',
+        effect: { burnDelta: 8_000, productDelta: 4, moraleDelta: 2 },
       },
     ],
   },
@@ -950,6 +1682,18 @@ export function buildCLevelConflictEvent(
           usersMultiplier: 1.22,
           burnDelta: 15_000,
           executiveLoyaltyDeltas: { CMO: 14, CTO: -14 },
+        },
+      },
+      {
+        id: 'mediate_split_roadmap',
+        label: 'Điều phối cân bằng: 50% xử lý nợ kỹ thuật, 50% chiến dịch chọn lọc',
+        description: 'Giảm xung đột nội bộ giữa hai lãnh đạo, giữ tăng trưởng vừa phải và ổn định.',
+        impactHint: '+4 Chất lượng SP, +8% Người dùng, +$7K Chi phí quý, +4 Trung thành CTO & CMO',
+        effect: {
+          productDelta: 4,
+          usersMultiplier: 1.08,
+          burnDelta: 7_000,
+          executiveLoyaltyDeltas: { CTO: 4, CMO: 4 },
         },
       },
     ],
@@ -1177,6 +1921,29 @@ export function pickMarketEvent(
     }
     if (e.id === 'burn_rate_audit') {
       return (context.lastQuarterBurn ?? 0) >= 85_000;
+    }
+    if (e.id.startsWith('rival_')) {
+      const hasRival = (context.competitors ?? []).some((c) => !c.isAcquired);
+      if (!hasRival) return false;
+      const q = context.quarter ?? 1;
+      if (e.id === 'rival_price_war_blitz' || e.id === 'rival_launch_clash') {
+        return q >= 2;
+      }
+      if (e.id === 'rival_talent_poach_raid' || e.id === 'rival_pr_smear_campaign') {
+        return q >= 4;
+      }
+      if (e.id === 'rival_key_account_battle' || e.id === 'rival_channel_exclusivity') {
+        return q >= 5;
+      }
+      if (e.id === 'rival_patent_fud_notice') {
+        return q >= 7;
+      }
+    }
+    if (e.id === 'early_design_partner_cohort') {
+      return (context.quarter ?? 1) <= 6;
+    }
+    if (e.id === 'late_regional_expansion') {
+      return (context.quarter ?? 1) >= 8;
     }
     return true;
   };

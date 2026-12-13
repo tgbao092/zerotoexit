@@ -72,13 +72,23 @@ function scoreEventChoice(choice: EventChoice, state: GameState): number {
   if (eff.baseBurnDelta) score -= (eff.baseBurnDelta / 800) * cashWeight;
   if (eff.productDelta) score += eff.productDelta * 3;
   if (eff.moraleDelta) score += eff.moraleDelta * moraleWeight;
-  if (eff.usersMultiplier) score += (eff.usersMultiplier - 1) * 120;
+  if (eff.usersMultiplier) {
+    const userWeight =
+      state.users >= 2_400 ? 10 : state.users >= 1_500 ? 55 : 120;
+    score += (eff.usersMultiplier - 1) * userWeight;
+  }
   if (eff.revenueMultiplier) score += (eff.revenueMultiplier - 1) * 100;
   if (eff.arpuMultiplier) score += (eff.arpuMultiplier - 1) * 110;
   if (eff.equityDelta) score += eff.equityDelta * 4;
   if (eff.valuationMultiplierDelta) score += eff.valuationMultiplierDelta * 40;
   if (eff.crashIfLowProduct && state.productScore < eff.crashIfLowProduct.threshold) {
     score -= 120;
+  }
+  if (eff.rivalEffect) {
+    const revDelta = (1 - (eff.rivalEffect.revenueMultiplier ?? 1)) * 15;
+    const prodDelta = -(eff.rivalEffect.productDelta ?? 0) * 0.5;
+    const targetMult = eff.rivalEffect.target === 'all' ? 1.5 : 1;
+    score += (revDelta + prodDelta) * targetMult;
   }
   return score;
 }
@@ -441,16 +451,19 @@ function pickEventChoiceIndex(
       }
       const val =
         runway < 6
-          ? (eff.cashDelta ?? 0) - (eff.burnDelta ?? 0) * 2
+          ? (eff.cashDelta ?? 0) - (eff.burnDelta ?? 0) * 2 - (eff.baseBurnDelta ?? 0) * 3
           : state.morale < 50
             ? (eff.moraleDelta ?? 0) * 10 +
               (eff.productDelta ?? 0) -
-              (eff.burnDelta ?? 0) / 2_000
+              (eff.burnDelta ?? 0) / 1_200 -
+              (eff.baseBurnDelta ?? 0) / 500
             : (eff.productDelta ?? 0) * 3 +
-              ((eff.usersMultiplier ?? 1) - 1) * 100 +
+              ((eff.usersMultiplier ?? 1) - 1) *
+                (state.users >= 2_200 ? 15 : 85) +
               ((eff.revenueMultiplier ?? 1) - 1) * 120 +
-              (eff.cashDelta ?? 0) / 5_000 -
-              (eff.burnDelta ?? 0) / 1_500;
+              (eff.cashDelta ?? 0) / 3_000 -
+              (eff.burnDelta ?? 0) / 1_000 -
+              (eff.baseBurnDelta ?? 0) / 500;
       if (val > bestVal) {
         bestVal = val;
         bestIdx = i;
