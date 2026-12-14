@@ -190,6 +190,31 @@
   color: var(--status-valuation);
 }
 
+.kpi-accent-positive {
+  border-top-width: 2px;
+  border-top-color: var(--status-positive);
+}
+
+.kpi-accent-info {
+  border-top-width: 2px;
+  border-top-color: var(--status-info);
+}
+
+.kpi-accent-valuation {
+  border-top-width: 2px;
+  border-top-color: var(--status-valuation);
+}
+
+.kpi-accent-warning {
+  border-top-width: 2px;
+  border-top-color: var(--status-warning);
+}
+
+.kpi-accent-danger {
+  border-top-width: 2px;
+  border-top-color: var(--status-danger);
+}
+
 .animate-flash-up {
   animation: flash-up 650ms ease-out;
 }

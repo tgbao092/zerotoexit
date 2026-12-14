@@ -276,6 +276,7 @@ export function HeaderBar({
                 onClick={onOpenIpo}
                 className="tone-warning-interactive inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-warning)]"
               >
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--status-warning)] animate-pulse" aria-hidden="true" />
                 <Landmark className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Đăng ký IPO</span>
               </button>
@@ -362,7 +363,7 @@ export function HeaderBar({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] py-1.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)]/75 py-1.5 text-xs">
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <div className="flex items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1">
               <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">

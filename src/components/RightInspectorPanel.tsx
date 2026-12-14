@@ -79,11 +79,11 @@ export function RightInspectorPanel({
 
   return (
     <aside
-      className="flex flex-col rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5"
+      className="flex flex-col overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
       aria-label="Bảng theo dõi thị trường và phòng chơi"
     >
       <div
-        className="mb-3 grid grid-cols-3 gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-xs"
+        className="grid grid-cols-3 gap-1 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1 text-xs"
         role="tablist"
         aria-label="Ngăn thông tin phụ"
       >
@@ -94,7 +94,7 @@ export function RightInspectorPanel({
           onClick={() => setActiveTab('competitors')}
           className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--status-info)] ${
             activeTab === 'competitors'
-              ? 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+              ? 'border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
               : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
@@ -109,7 +109,7 @@ export function RightInspectorPanel({
           onClick={() => setActiveTab('executives')}
           className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--status-info)] ${
             activeTab === 'executives'
-              ? 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+              ? 'border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
               : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
@@ -124,7 +124,7 @@ export function RightInspectorPanel({
           onClick={() => setActiveTab('multiplayer')}
           className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--status-info)] ${
             activeTab === 'multiplayer'
-              ? 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+              ? 'border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
               : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
@@ -139,6 +139,8 @@ export function RightInspectorPanel({
           <span className="truncate">Realtime</span>
         </button>
       </div>
+
+      <div className="p-3.5">
 
       {activeTab === 'competitors' && (
         <CompetitorsPanel
@@ -204,6 +206,7 @@ export function RightInspectorPanel({
         ))}
 
       {activeTab === 'log' && <QuarterLog history={history} embedded />}
+      </div>
     </aside>
   );
 }

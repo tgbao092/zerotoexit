@@ -151,9 +151,9 @@ export function QuarterLog({ history, embedded = false }: QuarterLogProps) {
                 return (
                   <tr
                     key={item.quarter}
-                    className="align-top transition-colors hover:bg-[var(--bg-subtle)]"
+                    className="align-top transition-colors hover:bg-[var(--bg-elevated)]/60"
                   >
-                    <td className="whitespace-nowrap px-3.5 py-2.5 font-mono tabular-nums font-semibold text-[var(--text-primary)] sm:px-4">
+                    <td className="whitespace-nowrap px-3.5 py-2.5 font-mono tabular-nums font-semibold text-[var(--status-info)] sm:px-4">
                       Q{item.quarter}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums font-medium text-[var(--text-primary)]">
@@ -165,17 +165,17 @@ export function QuarterLog({ history, embedded = false }: QuarterLogProps) {
                     <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-[var(--text-secondary)]">
                       {formatCurrency(item.burnRate)}
                     </td>
-                    <td
-                      className={`whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums font-semibold ${
-                        isPositive
-                          ? 'text-[var(--status-positive)]'
-                          : 'text-[var(--status-danger)]'
-                      }`}
-                    >
-                      {isPositive ? '+' : ''}
-                      {formatCurrency(item.netCashFlow)}
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums font-semibold">
+                      <span
+                        className={`inline-block rounded border px-1.5 py-0.5 text-[11px] ${
+                          isPositive ? 'tone-positive' : 'tone-danger'
+                        }`}
+                      >
+                        {isPositive ? '+' : ''}
+                        {formatCurrency(item.netCashFlow)}
+                      </span>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums font-medium text-[var(--text-primary)]">
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums font-semibold text-[var(--status-valuation)]">
                       {formatCurrency(item.valuation)}
                     </td>
                     <td className="px-3.5 py-2.5 sm:px-4">

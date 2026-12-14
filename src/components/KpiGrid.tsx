@@ -86,7 +86,11 @@ function DeltaBadge({
   invertGood?: boolean;
 }) {
   if (value === undefined || value === 0) {
-    return <span className="text-[11px] text-[var(--text-muted)]">Không đổi</span>;
+    return (
+      <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono tabular-nums text-[10px] font-medium text-[var(--text-muted)]">
+        0%
+      </span>
+    );
   }
   const isPositive = value > 0;
   const isGood = invertGood ? !isPositive : isPositive;
@@ -98,10 +102,8 @@ function DeltaBadge({
 
   return (
     <span
-      className={`font-mono tabular-nums text-[11px] font-medium ${
-        isGood
-          ? 'text-[var(--status-positive)]'
-          : 'text-[var(--status-danger)]'
+      className={`rounded border px-1.5 py-0.5 font-mono tabular-nums text-[10px] font-semibold ${
+        isGood ? 'tone-positive' : 'tone-danger'
       }`}
     >
       {sign}
@@ -221,8 +223,8 @@ export function KpiGrid({
         <article
           className={`rounded-lg border p-3.5 transition-colors ${cashFlash} ${
             isLowCash
-              ? 'surface-danger'
-              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]'
+              ? 'surface-danger kpi-accent-danger'
+              : 'kpi-accent-positive border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]'
           }`}
         >
           <div className="flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
@@ -244,12 +246,13 @@ export function KpiGrid({
                 onToggle={toggleTooltip}
               />
             </span>
-            <MiniSparkline
-              values={recent.map((h) => h.cash)}
-              stroke={isLowCash ? 'var(--status-danger)' : 'var(--status-positive)'}
+            <DeltaBadge
+              value={delta?.cash}
+              previousBase={delta ? cash - delta.cash : undefined}
+              formatter={formatCurrency}
             />
           </div>
-          <div className="mt-2 flex items-baseline justify-between gap-2">
+          <div className="mt-2.5 flex items-end justify-between gap-2">
             <AnimatedNumber
               value={cash}
               formatter={formatCurrency}
@@ -259,16 +262,15 @@ export function KpiGrid({
                   : 'text-[var(--text-primary)]'
               }`}
             />
-            <DeltaBadge
-              value={delta?.cash}
-              previousBase={delta ? cash - delta.cash : undefined}
-              formatter={formatCurrency}
+            <MiniSparkline
+              values={recent.map((h) => h.cash)}
+              stroke={isLowCash ? 'var(--status-danger)' : 'var(--status-positive)'}
             />
           </div>
         </article>
 
         <article
-          className={`rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 transition-colors hover:border-[var(--border-strong)] ${revFlash}`}
+          className={`kpi-accent-info rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 transition-colors hover:border-[var(--border-strong)] ${revFlash}`}
         >
           <div className="flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
@@ -282,27 +284,27 @@ export function KpiGrid({
                 onToggle={toggleTooltip}
               />
             </span>
-            <MiniSparkline
-              values={recent.map((h) => h.revenue)}
-              stroke="var(--status-info)"
-            />
-          </div>
-          <div className="mt-2 flex items-baseline justify-between gap-2">
-            <AnimatedNumber
-              value={revenue}
-              formatter={formatCurrency}
-              className="font-mono tabular-nums text-2xl font-bold leading-none tracking-tight text-[var(--text-primary)]"
-            />
             <DeltaBadge
               value={delta?.revenue}
               previousBase={delta ? revenue - delta.revenue : undefined}
               formatter={formatCurrency}
             />
           </div>
+          <div className="mt-2.5 flex items-end justify-between gap-2">
+            <AnimatedNumber
+              value={revenue}
+              formatter={formatCurrency}
+              className="font-mono tabular-nums text-2xl font-bold leading-none tracking-tight text-[var(--text-primary)]"
+            />
+            <MiniSparkline
+              values={recent.map((h) => h.revenue)}
+              stroke="var(--status-info)"
+            />
+          </div>
         </article>
 
         <article
-          className={`rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 transition-colors hover:border-[var(--border-strong)] ${valFlash}`}
+          className={`kpi-accent-valuation rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 transition-colors hover:border-[var(--border-strong)] ${valFlash}`}
         >
           <div className="flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
@@ -319,27 +321,27 @@ export function KpiGrid({
                 onToggle={toggleTooltip}
               />
             </span>
-            <MiniSparkline
-              values={recent.map((h) => h.valuation)}
-              stroke="var(--status-valuation)"
-            />
-          </div>
-          <div className="mt-2 flex items-baseline justify-between gap-2">
-            <AnimatedNumber
-              value={valuation}
-              formatter={formatCurrency}
-              className="font-mono tabular-nums text-2xl font-bold leading-none tracking-tight text-[var(--text-primary)]"
-            />
             <DeltaBadge
               value={delta?.valuation}
               previousBase={delta ? valuation - delta.valuation : undefined}
               formatter={formatCurrency}
             />
           </div>
+          <div className="mt-2.5 flex items-end justify-between gap-2">
+            <AnimatedNumber
+              value={valuation}
+              formatter={formatCurrency}
+              className="font-mono tabular-nums text-2xl font-bold leading-none tracking-tight text-[var(--text-primary)]"
+            />
+            <MiniSparkline
+              values={recent.map((h) => h.valuation)}
+              stroke="var(--status-valuation)"
+            />
+          </div>
         </article>
 
         <article
-          className={`rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 transition-colors hover:border-[var(--border-strong)] ${burnFlash}`}
+          className={`kpi-accent-warning rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 transition-colors hover:border-[var(--border-strong)] ${burnFlash}`}
         >
           <div className="flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
@@ -354,22 +356,22 @@ export function KpiGrid({
                 align="right"
               />
             </span>
-            <MiniSparkline
-              values={recent.map((h) => h.burnRate)}
-              stroke="var(--status-warning)"
-            />
-          </div>
-          <div className="mt-2 flex items-baseline justify-between gap-2">
-            <AnimatedNumber
-              value={burnRate}
-              formatter={formatCurrency}
-              className="font-mono tabular-nums text-2xl font-bold leading-none tracking-tight text-[var(--text-primary)]"
-            />
             <DeltaBadge
               value={delta?.burnRate}
               previousBase={delta ? burnRate - delta.burnRate : undefined}
               formatter={formatCurrency}
               invertGood
+            />
+          </div>
+          <div className="mt-2.5 flex items-end justify-between gap-2">
+            <AnimatedNumber
+              value={burnRate}
+              formatter={formatCurrency}
+              className="font-mono tabular-nums text-2xl font-bold leading-none tracking-tight text-[var(--text-primary)]"
+            />
+            <MiniSparkline
+              values={recent.map((h) => h.burnRate)}
+              stroke="var(--status-warning)"
             />
           </div>
         </article>
@@ -391,21 +393,21 @@ export function KpiGrid({
                 onToggle={toggleTooltip}
               />
             </span>
-            <MiniSparkline
-              values={recent.map((h) => h.users)}
-              stroke="var(--status-positive)"
+            <DeltaBadge
+              value={delta?.users}
+              previousBase={delta ? users - delta.users : undefined}
+              formatter={formatCompactNumber}
             />
           </div>
-          <div className="mt-1.5 flex items-baseline justify-between gap-2">
+          <div className="mt-1.5 flex items-end justify-between gap-2">
             <AnimatedNumber
               value={users}
               formatter={formatCompactNumber}
               className="font-mono tabular-nums text-lg font-bold leading-none tracking-tight text-[var(--text-primary)]"
             />
-            <DeltaBadge
-              value={delta?.users}
-              previousBase={delta ? users - delta.users : undefined}
-              formatter={formatCompactNumber}
+            <MiniSparkline
+              values={recent.map((h) => h.users)}
+              stroke="var(--status-positive)"
             />
           </div>
         </article>
