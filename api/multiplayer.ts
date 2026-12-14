@@ -48,12 +48,22 @@ interface MpTokenPayload {
   exp?: number;
 }
 
+interface MpGuestTokenPayload {
+  typ?: string;
+  rid?: string;
+  rc?: string;
+  pid?: string;
+  exp?: number;
+}
+
 interface MultiplayerRequestBody {
   action?: string;
   roomId?: string;
   roomCode?: string;
   playerId?: string;
   mpToken?: string;
+  guestToken?: string;
+  expectedRevision?: number;
   profile?: {
     founderName?: string;
     companyName?: string;
@@ -178,6 +188,120 @@ function issueMpToken(
     },
     secret,
   );
+}
+
+function issueGuestIdentityToken(
+  secret: string,
+  roomId: string,
+  roomCode: string,
+  playerId: string,
+): string {
+  return signHmacToken(
+    {
+      typ: 'mp_guest_identity',
+      rid: roomId,
+      rc: roomCode,
+      pid: playerId,
+      exp: Date.now() + MP_TOKEN_TTL_MS,
+    },
+    secret,
+  );
+}
+
+function resolveVerifiedGuestPlayerId(
+  req: ApiReq,
+  body: MultiplayerRequestBody,
+  secret: string,
+  room: Pick<MultiplayerRoom, 'id' | 'room_code'>,
+): string | null {
+  const rawGuestToken =
+    getHeaderValue(req, 'x-mp-guest-token')?.trim() ||
+    (typeof body.guestToken === 'string' ? body.guestToken.trim() : '');
+  if (rawGuestToken) {
+    const payload = verifyHmacToken<MpGuestTokenPayload>(rawGuestToken, secret);
+    if (
+      payload &&
+      payload.typ === 'mp_guest_identity' &&
+      payload.rid === room.id &&
+      payload.rc === room.room_code &&
+      typeof payload.pid === 'string' &&
+      payload.pid.startsWith('guest_') &&
+      typeof payload.exp === 'number' &&
+      Date.now() <= payload.exp
+    ) {
+      return payload.pid;
+    }
+  }
+
+  const rawMpToken =
+    getHeaderValue(req, 'x-mp-token')?.trim() ||
+    (typeof body.mpToken === 'string' ? body.mpToken.trim() : '');
+  if (rawMpToken) {
+    const payload = verifyHmacToken<MpTokenPayload>(rawMpToken, secret);
+    if (
+      payload &&
+      payload.typ === 'mp_session' &&
+      payload.rid === room.id &&
+      (payload.uid === null || payload.uid === undefined) &&
+      typeof payload.pid === 'string' &&
+      payload.pid.startsWith('guest_') &&
+      typeof payload.exp === 'number' &&
+      Date.now() <= payload.exp
+    ) {
+      return payload.pid;
+    }
+  }
+
+  return null;
+}
+
+function canonicalizeJson(value: unknown): string {
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => canonicalizeJson(item)).join(',')}]`;
+  }
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj)
+    .filter((k) => obj[k] !== undefined)
+    .sort();
+  return `{${keys
+    .map((k) => `${JSON.stringify(k)}:${canonicalizeJson(obj[k])}`)
+    .join(',')}}`;
+}
+
+function isExactReplayPrefix(
+  accepted: ReplayCommand[],
+  incoming: ReplayCommand[],
+): boolean {
+  if (incoming.length < accepted.length) return false;
+  for (let i = 0; i < accepted.length; i += 1) {
+    if (canonicalizeJson(accepted[i]) !== canonicalizeJson(incoming[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isMissingRpcError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  return (
+    error.code === '42883' ||
+    error.code === 'PGRST202' ||
+    Boolean(error.message?.includes('Could not find the function'))
+  );
+}
+
+async function closeRoomOpenAuctions(
+  admin: SupabaseClient,
+  roomId: string,
+): Promise<void> {
+  await admin
+    .from('multiplayer_auctions')
+    .update({ status: 'rejected' })
+    .eq('room_id', roomId)
+    .eq('status', 'open');
 }
 
 async function verifyMpCaller(
@@ -331,6 +455,8 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
           equity: initial.equity,
           ending_status: null,
           is_finished: false,
+          progress_revision: 0,
+          replay_log: [],
         })
         .select('*')
         .single();
@@ -350,12 +476,21 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
         effectivePlayerId,
         verifiedUserId,
       );
+      const guestToken = !verifiedUserId
+        ? issueGuestIdentityToken(
+            secret,
+            createdRoom.id,
+            createdRoom.room_code,
+            effectivePlayerId,
+          )
+        : undefined;
       res.status(200).json({
         ok: true,
         room: createdRoom,
         players: [playerRow as MultiplayerPlayer],
         playerId: effectivePlayerId,
         mpToken,
+        ...(guestToken ? { guestToken } : {}),
       });
       return;
     }
@@ -398,8 +533,13 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
       }
 
       const verifiedUserId = await verifyBearerUserId(req, admin);
+      const verifiedGuestId = !verifiedUserId
+        ? resolveVerifiedGuestPlayerId(req, body, secret, room)
+        : null;
       const effectivePlayerId =
-        verifiedUserId ?? `guest_${randomBytes(6).toString('hex')}`;
+        verifiedUserId ??
+        verifiedGuestId ??
+        `guest_${randomBytes(6).toString('hex')}`;
 
       const { data: existingRows, error: listErr } = await admin
         .from('multiplayer_players')
@@ -477,12 +617,21 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
         effectivePlayerId,
         verifiedUserId,
       );
+      const guestToken = !verifiedUserId
+        ? issueGuestIdentityToken(
+            secret,
+            room.id,
+            room.room_code,
+            effectivePlayerId,
+          )
+        : undefined;
       res.status(200).json({
         ok: true,
         room,
         players: sortPlayers((refreshed ?? []) as MultiplayerPlayer[]),
         playerId: effectivePlayerId,
         mpToken,
+        ...(guestToken ? { guestToken } : {}),
       });
       return;
     }
@@ -606,6 +755,7 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
             .update({ status: 'finished' })
             .eq('id', room.id)
             .eq('status', 'playing');
+          await closeRoomOpenAuctions(admin, room.id);
         }
       }
 
@@ -624,8 +774,21 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
         res.status(401).json({ ok: false, error: 'Phiên phòng không hợp lệ.' });
         return;
       }
-      if (!Array.isArray(body.commands) || body.commands.length > 1500) {
+      if (
+        !Array.isArray(body.commands) ||
+        body.commands.length === 0 ||
+        body.commands.length > 1500
+      ) {
         res.status(400).json({ ok: false, error: 'Invalid replay commands.' });
+        return;
+      }
+      if (
+        body.expectedRevision !== undefined &&
+        (typeof body.expectedRevision !== 'number' ||
+          !Number.isInteger(body.expectedRevision) ||
+          body.expectedRevision < 0)
+      ) {
+        res.status(400).json({ ok: false, error: 'Invalid expectedRevision.' });
         return;
       }
 
@@ -642,6 +805,15 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
       const room = roomRow as MultiplayerRoom;
       if (room.status === 'lobby') {
         res.status(400).json({ ok: false, error: 'Trận đấu chưa bắt đầu.' });
+        return;
+      }
+      if (room.status !== 'playing') {
+        res.status(409).json({
+          ok: false,
+          reason: 'room_not_playing',
+          error: 'Trận đấu đã kết thúc.',
+          roomStatus: room.status,
+        });
         return;
       }
 
@@ -661,6 +833,60 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
       }
 
       const player = playerRow as MultiplayerPlayer;
+      const storedRevision = Number(player.progress_revision ?? 0);
+      const storedReplayLog = Array.isArray(player.replay_log)
+        ? player.replay_log
+        : [];
+
+      if (player.is_finished) {
+        res.status(409).json({
+          ok: false,
+          reason: 'already_finished',
+          error: 'Startup đã kết thúc ván chơi.',
+          player,
+          progressRevision: storedRevision,
+          roomStatus: room.status,
+        });
+        return;
+      }
+
+      if (
+        body.expectedRevision !== undefined &&
+        body.expectedRevision !== storedRevision
+      ) {
+        res.status(409).json({
+          ok: false,
+          reason: 'revision_conflict',
+          error: 'Trạng thái đồng bộ đã thay đổi trên server.',
+          player,
+          progressRevision: storedRevision,
+          roomStatus: room.status,
+        });
+        return;
+      }
+
+      if (!isExactReplayPrefix(storedReplayLog, body.commands)) {
+        res.status(409).json({
+          ok: false,
+          reason: 'replay_conflict',
+          error: 'Chuỗi lệnh không khớp hoặc ngắn hơn lịch sử đã lưu trên server.',
+          player,
+          progressRevision: storedRevision,
+          roomStatus: room.status,
+        });
+        return;
+      }
+
+      if (body.commands.length === storedReplayLog.length) {
+        res.status(200).json({
+          ok: true,
+          player,
+          progressRevision: storedRevision,
+          roomStatus: room.status,
+        });
+        return;
+      }
+
       const industryId = resolveIndustryId(
         player.industry_id ?? player.industry,
       );
@@ -728,56 +954,170 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
           ? mapEndingStatus(verifiedGame.endgame)
           : null;
 
-      const { data: updatedPlayer, error: updateErr } = await admin
-        .from('multiplayer_players')
-        .update({
-          quarter: Math.max(1, Math.min(MAX_QUARTERS, verifiedGame.quarter)),
-          cash: Math.round(verifiedGame.cash),
-          revenue: Math.max(0, Math.round(verifiedGame.revenue)),
-          valuation: Math.max(
-            0,
-            Math.min(MAX_VALUATION, Math.round(verifiedGame.valuation)),
-          ),
-          equity: Number(
-            Math.max(0, Math.min(100, verifiedGame.equity)).toFixed(2),
-          ),
-          ending_status: endingStatus,
-          is_finished: isFinished,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('room_id', roomId)
-        .eq('player_id', caller.playerId)
-        .select('*')
-        .single();
+      const nextQuarter = Math.max(1, Math.min(MAX_QUARTERS, verifiedGame.quarter));
+      const nextCash = Math.round(verifiedGame.cash);
+      const nextRevenue = Math.max(0, Math.round(verifiedGame.revenue));
+      const nextValuation = Math.max(
+        0,
+        Math.min(MAX_VALUATION, Math.round(verifiedGame.valuation)),
+      );
+      const nextEquity = Number(
+        Math.max(0, Math.min(100, verifiedGame.equity)).toFixed(2),
+      );
 
-      if (updateErr || !updatedPlayer) {
+      let committedPlayer: MultiplayerPlayer | null = null;
+      let roomStatus: MultiplayerRoom['status'] = room.status;
+      let usedRpc = false;
+
+      if (typeof (admin as { rpc?: unknown }).rpc === 'function') {
+        const { data: rpcData, error: rpcErr } = await admin.rpc(
+          'mp_commit_progress',
+          {
+            p_room_id: roomId,
+            p_player_id: caller.playerId,
+            p_expected_revision:
+              body.expectedRevision !== undefined
+                ? body.expectedRevision
+                : storedRevision,
+            p_replay_log: body.commands,
+            p_quarter: nextQuarter,
+            p_cash: nextCash,
+            p_revenue: nextRevenue,
+            p_valuation: nextValuation,
+            p_equity: nextEquity,
+            p_ending_status: endingStatus,
+            p_is_finished: isFinished,
+          },
+        );
+
+        if (!rpcErr && rpcData && typeof rpcData === 'object') {
+          usedRpc = true;
+          const rpcRes = rpcData as {
+            ok?: boolean;
+            code?: string;
+            error?: string;
+            player?: MultiplayerPlayer;
+            room_status?: MultiplayerRoom['status'];
+          };
+          if (!rpcRes.ok) {
+            const status =
+              rpcRes.code === 'room_not_found'
+                ? 404
+                : rpcRes.code === 'player_not_found'
+                  ? 403
+                  : rpcRes.code === 'revision_conflict' ||
+                      rpcRes.code === 'replay_conflict' ||
+                      rpcRes.code === 'already_finished' ||
+                      rpcRes.code === 'room_not_playing'
+                    ? 409
+                    : 400;
+            res.status(status).json({
+              ok: false,
+              reason: rpcRes.code,
+              error: rpcRes.error ?? 'Không thể cập nhật tiến độ.',
+              ...(rpcRes.player ? { player: rpcRes.player } : {}),
+              ...(rpcRes.player
+                ? { progressRevision: Number(rpcRes.player.progress_revision ?? 0) }
+                : {}),
+              ...(rpcRes.room_status ? { roomStatus: rpcRes.room_status } : {}),
+            });
+            return;
+          }
+          committedPlayer = rpcRes.player ?? null;
+          if (rpcRes.room_status) {
+            roomStatus = rpcRes.room_status;
+          }
+        } else if (rpcErr && !isMissingRpcError(rpcErr)) {
+          res.status(500).json({
+            ok: false,
+            error: rpcErr.message ?? 'Không thể cập nhật tiến độ.',
+          });
+          return;
+        }
+      }
+
+      if (!usedRpc) {
+        const { data: updatedPlayer, error: updateErr } = await admin
+          .from('multiplayer_players')
+          .update({
+            quarter: nextQuarter,
+            cash: nextCash,
+            revenue: nextRevenue,
+            valuation: nextValuation,
+            equity: nextEquity,
+            ending_status: endingStatus,
+            is_finished: isFinished,
+            replay_log: body.commands,
+            progress_revision: storedRevision + 1,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('room_id', roomId)
+          .eq('player_id', caller.playerId)
+          .eq('progress_revision', storedRevision)
+          .eq('is_finished', false)
+          .select('*')
+          .maybeSingle();
+
+        if (updateErr) {
+          res.status(500).json({
+            ok: false,
+            error: updateErr.message ?? 'Không thể cập nhật tiến độ.',
+          });
+          return;
+        }
+        if (!updatedPlayer) {
+          const { data: latestPlayer } = await admin
+            .from('multiplayer_players')
+            .select('*')
+            .eq('room_id', roomId)
+            .eq('player_id', caller.playerId)
+            .maybeSingle();
+          const latest = (latestPlayer as MultiplayerPlayer | null) ?? player;
+          res.status(409).json({
+            ok: false,
+            reason: latest.is_finished ? 'already_finished' : 'revision_conflict',
+            error: 'Trạng thái đồng bộ đã thay đổi trên server.',
+            player: latest,
+            progressRevision: Number(latest.progress_revision ?? storedRevision),
+            roomStatus: room.status,
+          });
+          return;
+        }
+
+        committedPlayer = updatedPlayer as MultiplayerPlayer;
+
+        if (isFinished && room.status === 'playing') {
+          const { data: allPlayers } = await admin
+            .from('multiplayer_players')
+            .select('is_finished')
+            .eq('room_id', roomId);
+          const list = (allPlayers ?? []) as Array<{ is_finished: boolean }>;
+          if (list.length > 0 && list.every((p) => p.is_finished)) {
+            await admin
+              .from('multiplayer_rooms')
+              .update({ status: 'finished' })
+              .eq('id', roomId)
+              .eq('status', 'playing');
+            await closeRoomOpenAuctions(admin, roomId);
+            roomStatus = 'finished';
+          }
+        }
+      }
+
+      if (!committedPlayer) {
         res.status(500).json({
           ok: false,
-          error: updateErr?.message ?? 'Không thể cập nhật tiến độ.',
+          error: 'Không thể cập nhật tiến độ.',
         });
         return;
       }
 
-      let roomStatus = room.status;
-      if (isFinished && room.status === 'playing') {
-        const { data: allPlayers } = await admin
-          .from('multiplayer_players')
-          .select('is_finished')
-          .eq('room_id', roomId);
-        const list = (allPlayers ?? []) as Array<{ is_finished: boolean }>;
-        if (list.length > 0 && list.every((p) => p.is_finished)) {
-          await admin
-            .from('multiplayer_rooms')
-            .update({ status: 'finished' })
-            .eq('id', roomId)
-            .eq('status', 'playing');
-          roomStatus = 'finished';
-        }
-      }
-
       res.status(200).json({
         ok: true,
-        player: updatedPlayer as MultiplayerPlayer,
+        player: committedPlayer,
+        progressRevision: Number(
+          committedPlayer.progress_revision ?? storedRevision + 1,
+        ),
         roomStatus,
       });
       return;
@@ -958,6 +1298,18 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
         .single();
 
       if (createErr || !created) {
+        const isUniqueViolation =
+          createErr?.code === '23505' ||
+          Boolean(createErr?.message?.includes('uq_one_open_auction_per_room')) ||
+          Boolean(createErr?.message?.includes('duplicate key'));
+        if (isUniqueViolation) {
+          res.status(409).json({
+            ok: false,
+            reason: 'open_auction_exists',
+            error: 'Đang có một phiên đấu giá mở trong phòng.',
+          });
+          return;
+        }
         res.status(500).json({
           ok: false,
           error: createErr?.message ?? 'Không thể tạo phiên đấu giá.',
@@ -990,6 +1342,25 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
         typeof body.amount === 'number' && Number.isFinite(body.amount)
           ? Math.round(body.amount)
           : 0;
+
+      const { data: roomRow } = await admin
+        .from('multiplayer_rooms')
+        .select('id, status')
+        .eq('id', roomId)
+        .maybeSingle();
+
+      if (!roomRow) {
+        res.status(404).json({ ok: false, error: 'Không tìm thấy phòng.' });
+        return;
+      }
+      if ((roomRow as { status: string }).status !== 'playing') {
+        res.status(409).json({
+          ok: false,
+          reason: 'room_not_playing',
+          error: 'Phòng không ở trạng thái đang chơi.',
+        });
+        return;
+      }
 
       const { data: auctionRow } = await admin
         .from('multiplayer_auctions')
@@ -1038,12 +1409,37 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
         return;
       }
       const bidder = bidderRow as MultiplayerPlayer;
+      if (bidder.is_finished) {
+        res.status(409).json({
+          ok: false,
+          reason: 'player_finished',
+          error: 'Startup đã kết thúc ván chơi.',
+        });
+        return;
+      }
       if (Number(bidder.cash) < safeAmount) {
         res.status(400).json({
           ok: false,
           error: 'Không đủ tiền mặt để đặt giá này.',
         });
         return;
+      }
+
+      if (auc.type === 'player_takeover' && auc.target_player_id) {
+        const { data: targetRow } = await admin
+          .from('multiplayer_players')
+          .select('is_finished')
+          .eq('room_id', roomId)
+          .eq('player_id', auc.target_player_id)
+          .maybeSingle();
+        if (!targetRow || (targetRow as { is_finished?: boolean }).is_finished) {
+          res.status(409).json({
+            ok: false,
+            reason: 'target_finished',
+            error: 'Startup mục tiêu đã kết thúc ván chơi.',
+          });
+          return;
+        }
       }
 
       const nextBids = [
@@ -1069,6 +1465,7 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
         .eq('room_id', roomId)
         .eq('status', 'open')
         .eq('current_bid', auc.current_bid)
+        .eq('leader_player_id', auc.leader_player_id)
         .select('*')
         .maybeSingle();
 
@@ -1104,9 +1501,22 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
 
       const { data: roomRow } = await admin
         .from('multiplayer_rooms')
-        .select('host_player_id')
+        .select('id, host_player_id, status')
         .eq('id', roomId)
         .maybeSingle();
+
+      if (!roomRow) {
+        res.status(404).json({ ok: false, error: 'Không tìm thấy phòng.' });
+        return;
+      }
+      if ((roomRow as { status?: string }).status !== 'playing') {
+        res.status(409).json({
+          ok: false,
+          reason: 'room_not_playing',
+          error: 'Phòng không ở trạng thái đang chơi.',
+        });
+        return;
+      }
 
       const { data: auctionRow } = await admin
         .from('multiplayer_auctions')
@@ -1157,27 +1567,70 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
 
       const { data: actorRow } = await admin
         .from('multiplayer_players')
-        .select('company_name')
+        .select('company_name, is_finished')
         .eq('room_id', roomId)
         .eq('player_id', caller.playerId)
         .maybeSingle();
 
+      if (!actorRow) {
+        res.status(403).json({ ok: false, error: 'Bạn không thuộc phòng này.' });
+        return;
+      }
+      if ((actorRow as { is_finished?: boolean }).is_finished) {
+        res.status(409).json({
+          ok: false,
+          reason: 'actor_finished',
+          error: 'Startup đã kết thúc ván chơi.',
+        });
+        return;
+      }
+
       if (nextStatus === 'settled') {
         const { data: leaderRow } = await admin
           .from('multiplayer_players')
-          .select('cash')
+          .select('cash, is_finished')
           .eq('room_id', roomId)
           .eq('player_id', auc.leader_player_id)
           .maybeSingle();
-        if (
-          !leaderRow ||
-          Number((leaderRow as { cash: number }).cash) < Number(auc.current_bid)
-        ) {
+        if (!leaderRow) {
+          res.status(404).json({
+            ok: false,
+            error: 'Không tìm thấy người dẫn đầu phiên đấu giá.',
+          });
+          return;
+        }
+        if ((leaderRow as { is_finished?: boolean }).is_finished) {
+          res.status(409).json({
+            ok: false,
+            reason: 'leader_finished',
+            error: 'Người dẫn đầu đã kết thúc ván chơi.',
+          });
+          return;
+        }
+        if (Number((leaderRow as { cash: number }).cash) < Number(auc.current_bid)) {
           res.status(400).json({
             ok: false,
+            reason: 'insufficient_cash',
             error: 'Người dẫn đầu không còn đủ tiền mặt để thanh toán.',
           });
           return;
+        }
+
+        if (auc.type === 'player_takeover' && auc.target_player_id) {
+          const { data: targetRow } = await admin
+            .from('multiplayer_players')
+            .select('is_finished')
+            .eq('room_id', roomId)
+            .eq('player_id', auc.target_player_id)
+            .maybeSingle();
+          if (!targetRow || (targetRow as { is_finished?: boolean }).is_finished) {
+            res.status(409).json({
+              ok: false,
+              reason: 'target_finished',
+              error: 'Startup mục tiêu đã kết thúc ván chơi.',
+            });
+            return;
+          }
         }
       }
 
@@ -1195,29 +1648,92 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
         },
       ];
 
-      const { data: updated, error: settleErr } = await admin
-        .from('multiplayer_auctions')
-        .update({
-          status: nextStatus,
-          bids: nextBids,
-        })
-        .eq('id', auctionId)
-        .eq('room_id', roomId)
-        .eq('status', 'open')
-        .select('*')
-        .maybeSingle();
+      let settledRow: DbAuctionRow | null = null;
+      let usedRpc = false;
 
-      if (settleErr || !updated) {
+      if (typeof (admin as { rpc?: unknown }).rpc === 'function') {
+        const { data: rpcData, error: rpcErr } = await admin.rpc(
+          'mp_settle_auction',
+          {
+            p_room_id: roomId,
+            p_auction_id: auctionId,
+            p_next_status: nextStatus,
+            p_expected_bid: Number(auc.current_bid),
+            p_expected_leader_id: auc.leader_player_id,
+            p_actor_player_id: caller.playerId,
+            p_next_bids: nextBids,
+          },
+        );
+        if (!rpcErr && rpcData && typeof rpcData === 'object') {
+          usedRpc = true;
+          const rpcRes = rpcData as {
+            ok?: boolean;
+            code?: string;
+            error?: string;
+            auction?: DbAuctionRow;
+          };
+          if (!rpcRes.ok) {
+            const status =
+              rpcRes.code === 'auction_not_found'
+                ? 404
+                : rpcRes.code === 'actor_not_found'
+                  ? 403
+                  : rpcRes.code === 'insufficient_cash'
+                    ? 400
+                    : 409;
+            res.status(status).json({
+              ok: false,
+              reason: rpcRes.code,
+              error: rpcRes.error ?? 'Phiên đấu giá đã được xử lý.',
+            });
+            return;
+          }
+          settledRow = rpcRes.auction ?? null;
+        } else if (rpcErr && !isMissingRpcError(rpcErr)) {
+          res.status(500).json({
+            ok: false,
+            error: rpcErr.message ?? 'Không thể chốt phiên đấu giá.',
+          });
+          return;
+        }
+      }
+
+      if (!usedRpc) {
+        const { data: updated, error: settleErr } = await admin
+          .from('multiplayer_auctions')
+          .update({
+            status: nextStatus,
+            bids: nextBids,
+          })
+          .eq('id', auctionId)
+          .eq('room_id', roomId)
+          .eq('status', 'open')
+          .eq('current_bid', auc.current_bid)
+          .eq('leader_player_id', auc.leader_player_id)
+          .select('*')
+          .maybeSingle();
+
+        if (settleErr || !updated) {
+          res.status(409).json({
+            ok: false,
+            error: settleErr?.message ?? 'Phiên đấu giá đã được xử lý.',
+          });
+          return;
+        }
+        settledRow = updated as DbAuctionRow;
+      }
+
+      if (!settledRow) {
         res.status(409).json({
           ok: false,
-          error: settleErr?.message ?? 'Phiên đấu giá đã được xử lý.',
+          error: 'Phiên đấu giá đã được xử lý.',
         });
         return;
       }
 
       res.status(200).json({
         ok: true,
-        auction: mapAuctionRow(updated as DbAuctionRow),
+        auction: mapAuctionRow(settledRow),
       });
       return;
     }

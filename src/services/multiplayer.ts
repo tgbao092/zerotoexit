@@ -4,6 +4,7 @@ import type {
   MultiplayerAuctionState,
   MultiplayerPlayer,
   MultiplayerRoom,
+  RoomStatus,
 } from '../engine/types';
 import type { AuthUser } from './auth';
 import { isSupabaseConfigured, supabase } from './supabase';
@@ -14,12 +15,24 @@ export const MAX_ROOM_PLAYERS = 8;
 const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const GUEST_STORAGE_KEY = 'zte_guest_player_id';
 const MP_TOKEN_PREFIX = 'zte_mp_token_';
+const MP_GUEST_TOKEN_PREFIX = 'zte_mp_guest_token_';
 
 const mpTokens = new Map<string, string>();
+const mpGuestTokens = new Map<string, string>();
+const mpProgressRevisions = new Map<string, number>();
+const mpSyncQueues = new Map<string, Promise<unknown>>();
 
 export type RoomActionResult<T = void> =
   | { ok: true; data: T }
-  | { ok: false; reason: 'not_configured' | 'error'; message: string };
+  | {
+      ok: false;
+      reason: 'not_configured' | 'conflict' | 'error';
+      message: string;
+      status?: number;
+      authoritativePlayer?: MultiplayerPlayer;
+      authoritativeRevision?: number;
+      roomStatus?: RoomStatus;
+    };
 
 interface DbAuctionPayload {
   id: string;
@@ -99,6 +112,61 @@ function clearMpToken(roomId: string): void {
   }
 }
 
+function saveGuestToken(roomCode: string, token: string): void {
+  const normalized = normalizeRoomCode(roomCode);
+  if (!normalized) return;
+  mpGuestTokens.set(normalized, token);
+  try {
+    window.sessionStorage.setItem(`${MP_GUEST_TOKEN_PREFIX}${normalized}`, token);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function getGuestToken(roomCode?: string): string | null {
+  const normalized = roomCode ? normalizeRoomCode(roomCode) : '';
+  if (!normalized) return null;
+  const cached = mpGuestTokens.get(normalized);
+  if (cached) return cached;
+  try {
+    const stored = window.sessionStorage.getItem(
+      `${MP_GUEST_TOKEN_PREFIX}${normalized}`,
+    );
+    if (stored) {
+      mpGuestTokens.set(normalized, stored);
+      return stored;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return null;
+}
+
+function clearGuestToken(roomCode?: string): void {
+  const normalized = roomCode ? normalizeRoomCode(roomCode) : '';
+  if (!normalized) return;
+  mpGuestTokens.delete(normalized);
+  try {
+    window.sessionStorage.removeItem(`${MP_GUEST_TOKEN_PREFIX}${normalized}`);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function enqueueRoomSync<T>(
+  roomId: string,
+  task: () => Promise<T>,
+): Promise<T> {
+  const prev = mpSyncQueues.get(roomId) ?? Promise.resolve();
+  const next = prev.then(task, task);
+  const settled = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  mpSyncQueues.set(roomId, settled);
+  return next;
+}
+
 export function generateRoomCode(rng: () => number = Math.random): string {
   let code = '';
   for (let i = 0; i < 6; i++) {
@@ -160,6 +228,7 @@ export function areAllPlayersFinished(players: MultiplayerPlayer[]): boolean {
 async function callMultiplayerApi<T extends Record<string, unknown>>(
   payload: Record<string, unknown>,
   roomId?: string,
+  extraHeaders?: Record<string, string>,
 ): Promise<RoomActionResult<T>> {
   if (!isSupabaseConfigured || !supabase) {
     return {
@@ -179,6 +248,7 @@ async function callMultiplayerApi<T extends Record<string, unknown>>(
   try {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
+      ...extraHeaders,
     };
     if (supabase.auth?.getSession) {
       const { data: sessionData } = await supabase.auth.getSession();
@@ -205,6 +275,9 @@ async function callMultiplayerApi<T extends Record<string, unknown>>(
       ok?: boolean;
       reason?: string;
       error?: string;
+      player?: MultiplayerPlayer;
+      progressRevision?: number;
+      roomStatus?: RoomStatus;
     };
 
     if (res.ok && json.ok) {
@@ -216,6 +289,22 @@ async function callMultiplayerApi<T extends Record<string, unknown>>(
         ok: false,
         reason: 'not_configured',
         message: json.error ?? 'Multiplayer server chưa được cấu hình.',
+        status: res.status,
+      };
+    }
+
+    if (res.status === 409) {
+      return {
+        ok: false,
+        reason: 'conflict',
+        message: json.error ?? 'Trạng thái Multiplayer đã thay đổi trên server.',
+        status: res.status,
+        authoritativePlayer: json.player,
+        authoritativeRevision:
+          typeof json.progressRevision === 'number'
+            ? json.progressRevision
+            : json.player?.progress_revision,
+        roomStatus: json.roomStatus,
       };
     }
 
@@ -223,6 +312,7 @@ async function callMultiplayerApi<T extends Record<string, unknown>>(
       ok: false,
       reason: 'error',
       message: json.error ?? 'Thao tác Multiplayer trên server thất bại.',
+      status: res.status,
     };
   } catch (err) {
     return {
@@ -249,7 +339,7 @@ export async function fetchRoomPlayers(
     const { data, error } = await supabase
       .from('multiplayer_players')
       .select(
-        'id, room_id, player_id, user_id, display_name, company_name, industry, industry_id, quarter, cash, revenue, valuation, equity, ending_status, is_finished, updated_at',
+        'id, room_id, player_id, user_id, display_name, company_name, industry, industry_id, quarter, cash, revenue, valuation, equity, ending_status, is_finished, progress_revision, updated_at',
       )
       .eq('room_id', roomId)
       .order('valuation', { ascending: false })
@@ -288,6 +378,7 @@ export async function createRoom(
     players: MultiplayerPlayer[];
     playerId?: string;
     mpToken?: string;
+    guestToken?: string;
   }>({
     action: 'create_room',
     playerId,
@@ -299,9 +390,15 @@ export async function createRoom(
   if (res.data.mpToken) {
     saveMpToken(res.data.room.id, res.data.mpToken);
   }
+  if (res.data.guestToken) {
+    saveGuestToken(res.data.room.room_code, res.data.guestToken);
+  }
   if (res.data.playerId) {
     syncGuestPlayerId(res.data.playerId);
   }
+  const effectiveId = res.data.playerId ?? playerId;
+  const selfRow = res.data.players.find((p) => p.player_id === effectiveId);
+  mpProgressRevisions.set(res.data.room.id, Number(selfRow?.progress_revision ?? 0));
   return {
     ok: true,
     data: {
@@ -333,25 +430,38 @@ export async function joinRoom(
     };
   }
 
+  const existingGuestToken = getGuestToken(code);
   const res = await callMultiplayerApi<{
     room: MultiplayerRoom;
     players: MultiplayerPlayer[];
     playerId?: string;
     mpToken?: string;
-  }>({
-    action: 'join_room',
-    roomCode: code,
-    playerId,
-    profile,
-  });
+    guestToken?: string;
+  }>(
+    {
+      action: 'join_room',
+      roomCode: code,
+      playerId,
+      profile,
+      ...(existingGuestToken ? { guestToken: existingGuestToken } : {}),
+    },
+    undefined,
+    existingGuestToken ? { 'x-mp-guest-token': existingGuestToken } : undefined,
+  );
 
   if (!res.ok) return res;
   if (res.data.mpToken) {
     saveMpToken(res.data.room.id, res.data.mpToken);
   }
+  if (res.data.guestToken) {
+    saveGuestToken(res.data.room.room_code, res.data.guestToken);
+  }
   if (res.data.playerId) {
     syncGuestPlayerId(res.data.playerId);
   }
+  const effectiveId = res.data.playerId ?? playerId;
+  const selfRow = res.data.players.find((p) => p.player_id === effectiveId);
+  mpProgressRevisions.set(res.data.room.id, Number(selfRow?.progress_revision ?? 0));
   return {
     ok: true,
     data: {
@@ -378,21 +488,76 @@ export async function startRoomMatch(
   return { ok: true, data: res.data.room };
 }
 
-export async function syncPlayerProgress(
+export interface SyncProgressResult {
+  player?: MultiplayerPlayer;
+  progressRevision: number;
+  roomStatus?: RoomStatus;
+}
+
+export function syncPlayerProgress(
   roomId: string,
-  _playerId: string,
+  playerId: string,
   game: GameState,
-): Promise<RoomActionResult<void>> {
-  const res = await callMultiplayerApi<Record<string, unknown>>(
-    {
-      action: 'sync_progress',
+): Promise<RoomActionResult<SyncProgressResult>> {
+  return enqueueRoomSync(roomId, async () => {
+    const expectedRevision = mpProgressRevisions.get(roomId) ?? 0;
+    const res = await callMultiplayerApi<{
+      player?: MultiplayerPlayer;
+      progressRevision?: number;
+      roomStatus?: RoomStatus;
+    }>(
+      {
+        action: 'sync_progress',
+        roomId,
+        expectedRevision,
+        commands: game.replayLog,
+      },
       roomId,
-      commands: game.replayLog,
-    },
-    roomId,
-  );
-  if (!res.ok) return res;
-  return { ok: true, data: undefined };
+    );
+
+    if (res.ok) {
+      const nextRevision =
+        typeof res.data.progressRevision === 'number'
+          ? res.data.progressRevision
+          : typeof res.data.player?.progress_revision === 'number'
+            ? res.data.player.progress_revision
+            : expectedRevision + 1;
+      mpProgressRevisions.set(roomId, nextRevision);
+      return {
+        ok: true,
+        data: {
+          player: res.data.player,
+          progressRevision: nextRevision,
+          roomStatus: res.data.roomStatus,
+        },
+      };
+    }
+
+    if (res.reason === 'conflict') {
+      let authoritativePlayer = res.authoritativePlayer;
+      let authoritativeRevision = res.authoritativeRevision;
+      if (!authoritativePlayer || authoritativeRevision === undefined) {
+        const refreshed = await fetchRoomPlayers(roomId);
+        if (refreshed.ok) {
+          const self = refreshed.data.find((p) => p.player_id === playerId);
+          if (self) {
+            authoritativePlayer = self;
+            authoritativeRevision = Number(self.progress_revision ?? expectedRevision);
+          }
+        }
+      }
+      if (typeof authoritativeRevision === 'number') {
+        mpProgressRevisions.set(roomId, authoritativeRevision);
+      }
+      return {
+        ...res,
+        authoritativePlayer,
+        authoritativeRevision,
+      };
+    }
+
+    return res;
+  });
 }
 
 export async function leaveRoom(
@@ -401,6 +566,9 @@ export async function leaveRoom(
 ): Promise<RoomActionResult<void>> {
   if (!isSupabaseConfigured || !supabase) {
     clearMpToken(room.id);
+    clearGuestToken(room.room_code);
+    mpProgressRevisions.delete(room.id);
+    mpSyncQueues.delete(room.id);
     return { ok: true, data: undefined };
   }
 
@@ -412,6 +580,9 @@ export async function leaveRoom(
     room.id,
   );
   clearMpToken(room.id);
+  clearGuestToken(room.room_code);
+  mpProgressRevisions.delete(room.id);
+  mpSyncQueues.delete(room.id);
   if (!res.ok) return res;
   return { ok: true, data: undefined };
 }

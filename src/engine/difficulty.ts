@@ -509,9 +509,11 @@ export function evaluateEndgameExit(params: {
   finalRevenue: number;
   initialRevenue: number;
   valuation: number;
+  productScore: number;
   equity: number;
   lastQuarterBurn: number;
   morale: number;
+  techDebt?: number;
   quartersSurvived: number;
   waterfall: ExitWaterfall;
   forcedTier?: ExitTier;
@@ -521,9 +523,11 @@ export function evaluateEndgameExit(params: {
     finalRevenue,
     initialRevenue,
     valuation,
+    productScore,
     equity,
     lastQuarterBurn,
     morale,
+    techDebt = 0,
     quartersSurvived,
     waterfall,
     forcedTier,
@@ -555,16 +559,26 @@ export function evaluateEndgameExit(params: {
   let exitSummary =
     'Startup của bạn sống sót qua sóng gió, tạo dòng tiền ổn định và vận hành độc lập sinh lời.';
 
+  const ipoEligibility = getIpoCriteria({
+    difficulty,
+    revenue: finalRevenue,
+    valuation,
+    productScore,
+    lastQuarterBurn,
+    quarter: quartersSurvived,
+    equity,
+    morale,
+    techDebt,
+  });
+
   const qualifiesIpo =
-    difficulty === 'hard'
+    ipoEligibility.eligible &&
+    (difficulty === 'hard'
       ? valuation >= HARD_EXIT_THRESHOLDS.endgameIpoValuation &&
         finalRevenue >= HARD_EXIT_THRESHOLDS.endgameIpoQuarterlyRevenue &&
-        founderPayout >= HARD_EXIT_THRESHOLDS.endgameIpoMinPayout &&
-        equity >= HARD_EXIT_THRESHOLDS.minFounderEquity &&
-        finalRevenue >= lastQuarterBurn &&
-        morale >= HARD_EXIT_THRESHOLDS.minMorale
+        founderPayout >= HARD_EXIT_THRESHOLDS.endgameIpoMinPayout
       : valuation >= IPO_THRESHOLDS.endgameIpoValuation &&
-        finalRevenue >= IPO_THRESHOLDS.endgameIpoQuarterlyRevenue;
+        finalRevenue >= IPO_THRESHOLDS.endgameIpoQuarterlyRevenue);
 
   const qualifiesAcquisition =
     difficulty === 'hard'

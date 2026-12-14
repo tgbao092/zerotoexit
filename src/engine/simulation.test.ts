@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACTION_DEFINITIONS,
+  computeGrowthCampaignForecast,
   getActionDiminishingMultiplier,
   getAvailableActions,
   getEffectiveGambleInfo,
@@ -14,6 +15,11 @@ import {
   LOW_RUNWAY_WARNING_MONTHS,
   MAX_ENDLESS_QUARTERS,
 } from './constants';
+import {
+  evaluateEndgameExit,
+  HARD_EXIT_THRESHOLDS,
+  IPO_THRESHOLDS,
+} from './difficulty';
 import {
   buildCLevelConflictEvent,
   buildPoachingEvent,
@@ -409,30 +415,38 @@ describe('Zero-to-Exit economic engine (Phase 1 upgrade)', () => {
     expect(getMacroCycleForQuarter(17, 'endless')).toBe('recession');
     expect(getMacroCycleForQuarter(25, 'endless')).toBe('boom');
 
-    let state = createInitialState('saas_ai', 'endless');
+    let state = createInitialState('saas_ai', 'endless', {
+      seed: 'ENDLESS-MACRO-ROTATION',
+    });
     for (let q = 1; q <= 18; q++) {
-      const canRaise = getAvailableActions(state).some(
-        (a) => a.available && a.definition.id === 'fundraise',
-      );
-      const pair: [
-        'product_sprint' | 'team_culture' | 'ops_optimization' | 'fundraise',
-        'growth_campaign' | 'b2b_sales' | 'product_sprint',
-      ] =
-        canRaise &&
-        (q === 2 ||
-          q === 5 ||
-          state.cash < Math.max(300_000, state.lastQuarterBurn * 2))
-          ? ['fundraise', 'b2b_sales']
-          : state.users >= 1_000
-            ? q % 2 === 0
-              ? ['ops_optimization', 'b2b_sales']
-              : ['team_culture', 'product_sprint']
-            : q % 4 === 0
-              ? ['ops_optimization', 'b2b_sales']
-              : q % 3 === 0
-                ? ['team_culture', 'b2b_sales']
-                : ['product_sprint', 'growth_campaign'];
-      const staged = submitQuarterActions(state, pair, () => 0.1);
+      const avail = getAvailableActions(state)
+        .filter((a) => a.available)
+        .map((a) => a.definition.id);
+      const priority =
+        state.cash < Math.max(250_000, state.lastQuarterBurn * 2) &&
+        avail.includes('fundraise')
+          ? (['fundraise', 'ops_optimization', 'b2b_sales', 'team_culture', 'product_sprint'] as const)
+          : state.morale < 60
+            ? (['team_culture', 'b2b_sales', 'product_sprint', 'ops_optimization'] as const)
+            : state.users >= 1_000
+              ? q % 2 === 0
+                ? (['ops_optimization', 'b2b_sales', 'team_culture', 'product_sprint'] as const)
+                : (['team_culture', 'product_sprint', 'ops_optimization', 'b2b_sales'] as const)
+              : state.productScore < 70
+                ? q % 2 === 0
+                  ? (['product_sprint', 'b2b_sales', 'growth_campaign', 'team_culture'] as const)
+                  : (['product_sprint', 'growth_campaign', 'ops_optimization', 'team_culture'] as const)
+                : q % 3 === 0
+                  ? (['product_sprint', 'b2b_sales', 'growth_campaign', 'team_culture'] as const)
+                  : q % 3 === 1
+                    ? (['ops_optimization', 'growth_campaign', 'team_culture', 'product_sprint'] as const)
+                    : (['team_culture', 'b2b_sales', 'product_sprint', 'ops_optimization'] as const);
+      const picked = priority.filter((id) => avail.includes(id)).slice(0, 2);
+      const pair: [typeof picked[number], typeof picked[number]] = [
+        picked[0],
+        picked[1],
+      ];
+      const staged = submitQuarterActions(state, pair);
       const evt = staged.activeEvent!;
       const safeChoice =
         evt.id === 'midgame_acquisition_offer'
@@ -2652,5 +2666,225 @@ describe('Core Economy Rebalance & Runway Hooks (balance/sim-regression-metrics)
     expect(replayed.cash).toBe(live.cash);
     expect(replayed.revenue).toBe(live.revenue);
     expect(replayed.competitors).toEqual(live.competitors);
+  });
+});
+
+describe('Technical Audit Regression Suite (MP-03, MP-04, MP-06, SIM-01, ECON-01)', () => {
+  it('MP-03 & MP-04: rejects multiplayer auction settlement with insufficient cash and ignores gameover states', () => {
+    const base = { ...createInitialState('saas_ai'), cash: 100_000, users: 300 };
+
+    // Insufficient cash throws and grants no reward
+    expect(() =>
+      applyMultiplayerAuctionOutcome(base, {
+        role: 'winner',
+        amount: 100_001,
+        title: 'Gói thầu Enterprise',
+        type: 'strategic_contract',
+      }),
+    ).toThrow(/Không đủ tiền mặt/);
+
+    // Exact cash succeeds
+    const exact = applyMultiplayerAuctionOutcome(base, {
+      role: 'winner',
+      amount: 100_000,
+      title: 'Gói thầu Enterprise',
+      type: 'strategic_contract',
+    });
+    expect(exact.cash).toBe(0);
+    expect(exact.users).toBe(420);
+
+    // Gameover state returns unchanged without mutating cash/users
+    const ended: GameState = { ...base, phase: 'gameover' };
+    expect(
+      applyMultiplayerAuctionOutcome(ended, {
+        role: 'winner',
+        amount: 50_000,
+        title: 'Gói thầu Enterprise',
+        type: 'strategic_contract',
+      }),
+    ).toBe(ended);
+  });
+
+  it('MP-06: calculates multiplayer M&A payout from accepted outcome.amount using Exit Waterfall', () => {
+    const base = createInitialState('saas_ai');
+    const highValWithSeniorClaims: GameState = {
+      ...base,
+      quarter: 8,
+      valuation: 5_000_000,
+      equity: 60,
+      fundingRounds: [
+        {
+          roundIndex: 0,
+          roundName: 'Angel',
+          quarter: 2,
+          termSheet: 'convertible_note',
+          cashRaised: 160_000,
+          equityDiluted: 0,
+          liquidationPreferenceMultiple: 1,
+          convertibleDebt: 220_000,
+        },
+        {
+          roundIndex: 1,
+          roundName: 'Seed',
+          quarter: 4,
+          termSheet: 'aggressive_2x',
+          cashRaised: 800_000,
+          equityDiluted: 15,
+          liquidationPreferenceMultiple: 2,
+          convertibleDebt: 0,
+        },
+      ],
+    };
+
+    // Accepted bid ($2M) is lower than state.valuation ($5M) -> payout must use $2M, not $5M
+    const acquired = applyMultiplayerAuctionOutcome(highValWithSeniorClaims, {
+      role: 'acquired_target',
+      amount: 2_000_000,
+      title: 'Chào mua M&A',
+      type: 'player_takeover',
+    });
+    const expectedWaterfall = computeExitWaterfall(
+      2_000_000,
+      60,
+      highValWithSeniorClaims.fundingRounds,
+    );
+    expect(acquired.phase).toBe('gameover');
+    expect(acquired.valuation).toBe(2_000_000);
+    expect(acquired.endgame?.victory).toBe(true);
+    expect(acquired.endgame?.founderPayout).toBe(expectedWaterfall.founderPayout);
+    expect(acquired.endgame?.waterfall).toEqual(expectedWaterfall);
+    // Debt ($220K) + 1x Angel ($160K) + 2x Seed ($1.6M) = $1.98M -> remaining $20K
+    expect(acquired.endgame?.founderPayout).toBe(20_000);
+
+    // Wipeout when senior claims >= sale price
+    const wipedOut = applyMultiplayerAuctionOutcome(highValWithSeniorClaims, {
+      role: 'acquired_target',
+      amount: 1_500_000,
+      title: 'Chào mua M&A',
+      type: 'player_takeover',
+    });
+    expect(wipedOut.endgame?.victory).toBe(false);
+    expect(wipedOut.endgame?.failureReason).toBe('waterfall_wipeout');
+    expect(wipedOut.endgame?.founderPayout).toBe(0);
+  });
+
+  it('SIM-01: enforces productScore and techDebt in automatic Q16 endgame IPO', () => {
+    const wf = computeExitWaterfall(25_000_000, 60, []);
+
+    // Hard mode with high valuation/revenue/cashflow but productScore < 75 -> cannot auto-IPO
+    const hardLowProduct = evaluateEndgameExit({
+      difficulty: 'hard',
+      finalRevenue: HARD_EXIT_THRESHOLDS.endgameIpoQuarterlyRevenue + 100_000,
+      initialRevenue: 15_000,
+      valuation: HARD_EXIT_THRESHOLDS.endgameIpoValuation + 5_000_000,
+      productScore: 68,
+      equity: 60,
+      lastQuarterBurn: 200_000,
+      morale: 80,
+      techDebt: 20,
+      quartersSurvived: 16,
+      waterfall: wf,
+    });
+    expect(hardLowProduct.exitTier).not.toBe('ipo');
+
+    // Hard mode with techDebt > 45 -> cannot auto-IPO
+    const hardHighDebt = evaluateEndgameExit({
+      difficulty: 'hard',
+      finalRevenue: HARD_EXIT_THRESHOLDS.endgameIpoQuarterlyRevenue + 100_000,
+      initialRevenue: 15_000,
+      valuation: HARD_EXIT_THRESHOLDS.endgameIpoValuation + 5_000_000,
+      productScore: 85,
+      equity: 60,
+      lastQuarterBurn: 200_000,
+      morale: 80,
+      techDebt: 52,
+      quartersSurvived: 16,
+      waterfall: wf,
+    });
+    expect(hardHighDebt.exitTier).not.toBe('ipo');
+
+    // Standard mode with productScore < 70 -> cannot auto-IPO
+    const stdLowProduct = evaluateEndgameExit({
+      difficulty: 'standard',
+      finalRevenue: IPO_THRESHOLDS.endgameIpoQuarterlyRevenue + 50_000,
+      initialRevenue: 15_000,
+      valuation: IPO_THRESHOLDS.endgameIpoValuation + 2_000_000,
+      productScore: 62,
+      equity: 60,
+      lastQuarterBurn: 200_000,
+      morale: 80,
+      techDebt: 20,
+      quartersSurvived: 16,
+      waterfall: wf,
+    });
+    expect(stdLowProduct.exitTier).not.toBe('ipo');
+
+    // Meeting all Hard IPO criteria qualifies for auto-IPO
+    const hardQualified = evaluateEndgameExit({
+      difficulty: 'hard',
+      finalRevenue: HARD_EXIT_THRESHOLDS.endgameIpoQuarterlyRevenue + 100_000,
+      initialRevenue: 15_000,
+      valuation: HARD_EXIT_THRESHOLDS.endgameIpoValuation + 5_000_000,
+      productScore: 82,
+      equity: 60,
+      lastQuarterBurn: 200_000,
+      morale: 80,
+      techDebt: 30,
+      quartersSurvived: 16,
+      waterfall: wf,
+    });
+    expect(hardQualified.exitTier).toBe('ipo');
+  });
+
+  it('ECON-01: reconciles Growth Campaign cash deduction ($12K) with acquisition budget and forecast tags', () => {
+    const base = {
+      ...createInitialState('saas_ai'),
+      cash: 500_000,
+      productScore: 20, // Below WOM threshold (45) so only campaign + churn apply
+    };
+    const forecast = computeGrowthCampaignForecast(base);
+    expect(forecast.budget).toBe(ACTION_DEFINITIONS.growth_campaign.oneTimeCost);
+    expect(forecast.budget).toBe(12_000);
+    expect(forecast.estimatedUsers).toBe(
+      Math.max(
+        1,
+        Math.round(
+          (12_000 / forecast.effectiveCac) *
+            Math.max(0.08, computeMarketSaturation(base).saturation),
+        ),
+      ),
+    );
+
+    const growthAvail = getAvailableActions(base).find(
+      (a) => a.definition.id === 'growth_campaign',
+    )!;
+    expect(growthAvail.dynamicCost).toBe(12_000);
+    expect(growthAvail.dynamicTags[0]).toContain(`~+${forecast.estimatedUsers}`);
+
+    // Compare quarter resolution with growth_campaign vs ops_optimization (0 user gain)
+    const evt = MARKET_EVENTS.find((e) => e.id === 'ai_productivity_boom')!;
+    const withGrowth = resolveQuarterEvent(
+      {
+        ...base,
+        phase: 'event',
+        activeEvent: evt,
+        pendingActions: ['growth_campaign', 'team_culture'],
+      },
+      'cut_contractor_cost',
+    );
+    const withoutGrowth = resolveQuarterEvent(
+      {
+        ...base,
+        phase: 'event',
+        activeEvent: evt,
+        pendingActions: ['ops_optimization', 'team_culture'],
+      },
+      'cut_contractor_cost',
+    );
+    expect(withGrowth.users - withoutGrowth.users).toBeGreaterThan(0);
+    // With $12K budget (not $41K), acquired users are bounded by budget / CAC (~94 users vs ~320 previously)
+    expect(withGrowth.users - withoutGrowth.users).toBeLessThanOrEqual(
+      forecast.estimatedUsers,
+    );
   });
 });

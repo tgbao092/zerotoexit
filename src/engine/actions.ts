@@ -2,6 +2,7 @@ import {
   calculateRunwayMonths,
   computeEffectiveCac,
   computeFundingDilution,
+  computeMarketSaturation,
   DOWN_ROUND_RUNWAY_MONTHS,
   FUNDING_ROUNDS,
   hasHardModeBurnScrutiny,
@@ -31,7 +32,7 @@ export const ACTION_DEFINITIONS: Record<ActionId, ActionDefinition> = {
     subtitle: 'Performance Marketing',
     description: 'Đẩy mạnh quảng cáo đa kênh và phễu giới thiệu để mở rộng tập người dùng.',
     oneTimeCost: 12_000,
-    tags: ['+25% Người dùng', '+45 Người dùng mới', '-2 Tinh thần'],
+    tags: ['Ngân sách $12K / CAC', 'Tăng trưởng theo TAM & CMO', '-2 Tinh thần'],
   },
   ops_optimization: {
     id: 'ops_optimization',
@@ -430,6 +431,28 @@ export function getProductSprintProfile(state: Pick<GameState, 'productScore' | 
   };
 }
 
+export function computeGrowthCampaignForecast(state: GameState): {
+  budget: number;
+  effectiveCac: number;
+  estimatedUsers: number;
+} {
+  const budget = ACTION_DEFINITIONS.growth_campaign.oneTimeCost;
+  const effectiveCac = computeEffectiveCac(state);
+  const { saturation } = computeMarketSaturation(state);
+  const growthSaturationFactor = Math.max(0.08, saturation);
+  const cmo = (state.executives ?? []).find((e) => e.role === 'CMO');
+  const cmoBoost = 1 + (cmo ? cmo.power * 0.12 : 0);
+  const streak = state.actionStreaks?.growth_campaign ?? 0;
+  const dimMult = getActionDiminishingMultiplier(streak);
+  const estimatedUsers = Math.max(
+    1,
+    Math.round(
+      (budget / effectiveCac) * growthSaturationFactor * cmoBoost * dimMult,
+    ),
+  );
+  return { budget, effectiveCac, estimatedUsers };
+}
+
 export function getAvailableActions(state: GameState): ActionAvailability[] {
   const isLowRunway =
     calculateRunwayMonths(state.cash, state.revenue, state.lastQuarterBurn) <
@@ -571,12 +594,16 @@ export function getAvailableActions(state: GameState): ActionAvailability[] {
     }
 
     if (id === 'growth_campaign') {
-      const cac = computeEffectiveCac(state);
+      const forecast = computeGrowthCampaignForecast(state);
       return {
         definition: def,
         available: true,
-        dynamicCost: def.oneTimeCost,
-        dynamicTags: withStreakTag([`CAC ~$${cac}/user`, 'Tăng trưởng theo TAM', '-2 Tinh thần']),
+        dynamicCost: forecast.budget,
+        dynamicTags: withStreakTag([
+          `~+${forecast.estimatedUsers} Người dùng`,
+          `CAC ~$${forecast.effectiveCac}/user`,
+          '-2 Tinh thần',
+        ]),
         effectiveGamble,
       };
     }
