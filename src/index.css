@@ -124,7 +124,7 @@
 
 @keyframes flash-up {
   0% {
-    box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.75);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--status-positive) 75%, transparent);
   }
   100% {
     box-shadow: 0 0 0 1px transparent;
@@ -133,11 +133,61 @@
 
 @keyframes flash-down {
   0% {
-    box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.75);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--status-danger) 75%, transparent);
   }
   100% {
     box-shadow: 0 0 0 1px transparent;
   }
+}
+
+.surface-glass {
+  background-color: color-mix(in srgb, var(--bg-surface) 94%, transparent);
+}
+
+.surface-danger {
+  border-color: color-mix(in srgb, var(--status-danger) 42%, transparent);
+  background-color: color-mix(in srgb, var(--status-danger) 8%, var(--bg-surface));
+}
+
+.tone-positive {
+  border-color: color-mix(in srgb, var(--status-positive) 35%, transparent);
+  background-color: color-mix(in srgb, var(--status-positive) 10%, transparent);
+  color: var(--status-positive);
+}
+
+.tone-info {
+  border-color: color-mix(in srgb, var(--status-info) 35%, transparent);
+  background-color: color-mix(in srgb, var(--status-info) 10%, transparent);
+  color: var(--status-info);
+}
+
+.tone-warning {
+  border-color: color-mix(in srgb, var(--status-warning) 38%, transparent);
+  background-color: color-mix(in srgb, var(--status-warning) 11%, transparent);
+  color: var(--status-warning);
+}
+
+.tone-warning-interactive {
+  border-color: color-mix(in srgb, var(--status-warning) 38%, transparent);
+  background-color: color-mix(in srgb, var(--status-warning) 11%, transparent);
+  color: var(--status-warning);
+}
+
+.tone-warning-interactive:hover {
+  border-color: color-mix(in srgb, var(--status-warning) 58%, transparent);
+  background-color: color-mix(in srgb, var(--status-warning) 18%, transparent);
+}
+
+.tone-danger {
+  border-color: color-mix(in srgb, var(--status-danger) 38%, transparent);
+  background-color: color-mix(in srgb, var(--status-danger) 10%, transparent);
+  color: var(--status-danger);
+}
+
+.tone-valuation {
+  border-color: color-mix(in srgb, var(--status-valuation) 35%, transparent);
+  background-color: color-mix(in srgb, var(--status-valuation) 10%, transparent);
+  color: var(--status-valuation);
 }
 
 .animate-flash-up {

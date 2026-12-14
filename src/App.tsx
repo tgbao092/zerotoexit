@@ -54,7 +54,7 @@ const viewFallback = (
 const modalFallback = (
   <div
     role="status"
-    className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+    className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-overlay)] p-4 backdrop-blur-xs"
   >
     <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-3 text-sm font-medium text-[var(--text-primary)]">
       Đang tải...
@@ -82,7 +82,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => c.setActiveView('dashboard')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] shadow-xs transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] dark:shadow-none"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-info)]"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Quay lại Sảnh chính</span>
@@ -96,7 +96,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => c.setActiveView('dashboard')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] shadow-xs transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] dark:shadow-none"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-info)]"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Quay lại Sảnh chính</span>
@@ -173,7 +173,7 @@ export default function App() {
               lockedNewsSnapshot={game.newsSnapshot}
             />
 
-            <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-4 pb-20 sm:px-6 lg:pb-6">
+            <main className="mx-auto max-w-[1440px] space-y-3.5 px-3 py-3.5 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:px-5 lg:px-6 lg:pb-6">
               {c.activeView === 'leaderboard' ? (
                 <Suspense fallback={viewFallback}>
                   <LeaderboardView />
@@ -223,20 +223,20 @@ export default function App() {
                   {c.riskWarnings.length > 0 && game.phase !== 'gameover' && (
                     <div
                       role="status"
-                      className="flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200"
+                      className="surface-danger flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-xs"
                     >
                       <AlertTriangle
-                        className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400"
+                        className="mt-0.5 h-4 w-4 shrink-0 text-[var(--status-danger)]"
                         aria-hidden="true"
                       />
                       <div>
-                        <span className="font-semibold text-rose-900 dark:text-rose-100">
+                        <span className="font-semibold text-[var(--status-danger)]">
                           Cảnh báo rủi ro vận hành:{' '}
                         </span>
-                        <span className="tabular-nums">
+                        <span className="tabular-nums text-[var(--text-primary)]">
                           {c.riskWarnings.join(' · ')}.
                         </span>{' '}
-                        <span className="text-rose-700 dark:text-rose-300">
+                        <span className="text-[var(--text-secondary)]">
                           Ưu tiên tối ưu chi phí, gọi vốn hoặc chăm sóc đội ngũ ngay trong quý này.
                         </span>
                       </div>
@@ -263,8 +263,8 @@ export default function App() {
                     />
                   </div>
 
-                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
-                    <div className="space-y-4 lg:col-span-8">
+                  <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12 lg:items-start">
+                    <div className="space-y-3.5 lg:col-span-8">
                       <div
                         className={
                           c.mobileSection === 'overview'
@@ -300,7 +300,7 @@ export default function App() {
                     </div>
 
                     <div
-                      className={`lg:col-span-4 ${
+                      className={`lg:sticky lg:top-28 lg:col-span-4 ${
                         c.mobileSection === 'market'
                           ? 'block'
                           : 'hidden lg:block'

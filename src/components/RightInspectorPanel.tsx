@@ -79,11 +79,11 @@ export function RightInspectorPanel({
 
   return (
     <aside
-      className="flex flex-col rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4"
+      className="flex flex-col rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5"
       aria-label="Bảng theo dõi thị trường và phòng chơi"
     >
       <div
-        className="mb-3 grid grid-cols-3 gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1 text-xs"
+        className="mb-3 grid grid-cols-3 gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-xs"
         role="tablist"
         aria-label="Ngăn thông tin phụ"
       >
@@ -92,13 +92,13 @@ export function RightInspectorPanel({
           role="tab"
           aria-selected={activeTab === 'competitors'}
           onClick={() => setActiveTab('competitors')}
-          className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-medium transition-colors ${
+          className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--status-info)] ${
             activeTab === 'competitors'
               ? 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
               : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <Swords className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+          <Swords className="h-3.5 w-3.5 shrink-0 text-[var(--status-warning)]" aria-hidden="true" />
           <span className="truncate">Đối thủ</span>
         </button>
 
@@ -107,13 +107,13 @@ export function RightInspectorPanel({
           role="tab"
           aria-selected={activeTab === 'executives'}
           onClick={() => setActiveTab('executives')}
-          className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-medium transition-colors ${
+          className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--status-info)] ${
             activeTab === 'executives'
               ? 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
               : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <Briefcase className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+          <Briefcase className="h-3.5 w-3.5 shrink-0 text-[var(--status-positive)]" aria-hidden="true" />
           <span className="truncate">C-Level</span>
         </button>
 
@@ -122,7 +122,7 @@ export function RightInspectorPanel({
           role="tab"
           aria-selected={activeTab === 'multiplayer'}
           onClick={() => setActiveTab('multiplayer')}
-          className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-medium transition-colors ${
+          className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--status-info)] ${
             activeTab === 'multiplayer'
               ? 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
               : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -130,11 +130,11 @@ export function RightInspectorPanel({
         >
           {isRoomActive ? (
             <Radio
-              className="h-3.5 w-3.5 shrink-0 animate-pulse text-sky-600 dark:text-sky-400"
+              className="h-3.5 w-3.5 shrink-0 animate-pulse text-[var(--status-info)]"
               aria-hidden="true"
             />
           ) : (
-            <Users className="h-3.5 w-3.5 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+            <Users className="h-3.5 w-3.5 shrink-0 text-[var(--status-info)]" aria-hidden="true" />
           )}
           <span className="truncate">Realtime</span>
         </button>
@@ -181,7 +181,7 @@ export function RightInspectorPanel({
         ) : (
           <div className="rounded-lg border border-dashed border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-5 text-center">
             <Users
-              className="mx-auto h-7 w-7 text-sky-600 dark:text-sky-400"
+              className="mx-auto h-7 w-7 text-[var(--status-info)]"
               aria-hidden="true"
             />
             <h3 className="mt-2 text-xs font-semibold text-[var(--text-primary)]">

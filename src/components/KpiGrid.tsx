@@ -100,8 +100,8 @@ function DeltaBadge({
     <span
       className={`font-mono tabular-nums text-[11px] font-medium ${
         isGood
-          ? 'text-emerald-600 dark:text-emerald-400'
-          : 'text-rose-600 dark:text-rose-400'
+          ? 'text-[var(--status-positive)]'
+          : 'text-[var(--status-danger)]'
       }`}
     >
       {sign}
@@ -161,13 +161,13 @@ function InfoTooltip({
           }
           onToggle(id);
         }}
-        className="cursor-pointer rounded-full p-0.5 text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
+        className="cursor-pointer rounded-full p-0.5 text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-info)]"
       >
         <HelpCircle className="h-3 w-3" aria-hidden="true" />
       </button>
       <span
         role="tooltip"
-        className={`pointer-events-none absolute top-full z-30 mt-1.5 w-52 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px] font-normal leading-snug text-[var(--text-primary)] shadow-lg transition-opacity duration-150 ${
+        className={`pointer-events-none absolute top-full z-30 mt-1.5 w-52 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px] font-normal leading-snug text-[var(--text-primary)] shadow-sm transition-opacity duration-150 ${
           align === 'right' ? 'right-0' : 'left-0'
         } ${
           isOpen
@@ -216,21 +216,21 @@ export function KpiGrid({
   const recent = history.slice(-8);
 
   return (
-    <section aria-label="Chỉ số cốt lõi" className="space-y-3">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <section aria-label="Chỉ số cốt lõi" className="space-y-2.5">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
         <article
-          className={`rounded-lg border p-4 transition-colors ${cashFlash} ${
+          className={`rounded-lg border p-3.5 transition-colors ${cashFlash} ${
             isLowCash
-              ? 'border-rose-300 bg-rose-50/70 dark:border-rose-500/45 dark:bg-rose-950/25'
-              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
+              ? 'surface-danger'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]'
           }`}
         >
-          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[var(--text-secondary)]">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
               <DollarSign
                 className={`h-3.5 w-3.5 ${
                   isLowCash
-                    ? 'text-rose-600 dark:text-rose-400'
+                    ? 'text-[var(--status-danger)]'
                     : 'text-[var(--text-muted)]'
                 }`}
                 aria-hidden="true"
@@ -249,13 +249,13 @@ export function KpiGrid({
               stroke={isLowCash ? 'var(--status-danger)' : 'var(--status-positive)'}
             />
           </div>
-          <div className="mt-2.5 flex items-baseline justify-between gap-2">
+          <div className="mt-2 flex items-baseline justify-between gap-2">
             <AnimatedNumber
               value={cash}
               formatter={formatCurrency}
-              className={`font-mono tabular-nums text-2xl font-bold tracking-tight ${
+              className={`font-mono tabular-nums text-2xl font-bold leading-none tracking-tight ${
                 isLowCash
-                  ? 'text-rose-700 dark:text-rose-300'
+                  ? 'text-[var(--status-danger)]'
                   : 'text-[var(--text-primary)]'
               }`}
             />
@@ -268,9 +268,9 @@ export function KpiGrid({
         </article>
 
         <article
-          className={`rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 ${revFlash}`}
+          className={`rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 transition-colors hover:border-[var(--border-strong)] ${revFlash}`}
         >
-          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[var(--text-secondary)]">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
               <Activity className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
               <span>Doanh thu / quý</span>
@@ -287,11 +287,11 @@ export function KpiGrid({
               stroke="var(--status-info)"
             />
           </div>
-          <div className="mt-2.5 flex items-baseline justify-between gap-2">
+          <div className="mt-2 flex items-baseline justify-between gap-2">
             <AnimatedNumber
               value={revenue}
               formatter={formatCurrency}
-              className="font-mono tabular-nums text-2xl font-bold tracking-tight text-[var(--text-primary)]"
+              className="font-mono tabular-nums text-2xl font-bold leading-none tracking-tight text-[var(--text-primary)]"
             />
             <DeltaBadge
               value={delta?.revenue}
@@ -302,9 +302,9 @@ export function KpiGrid({
         </article>
 
         <article
-          className={`rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 ${valFlash}`}
+          className={`rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 transition-colors hover:border-[var(--border-strong)] ${valFlash}`}
         >
-          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[var(--text-secondary)]">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
               <TrendingUp
                 className="h-3.5 w-3.5 text-[var(--text-muted)]"
@@ -324,11 +324,11 @@ export function KpiGrid({
               stroke="var(--status-valuation)"
             />
           </div>
-          <div className="mt-2.5 flex items-baseline justify-between gap-2">
+          <div className="mt-2 flex items-baseline justify-between gap-2">
             <AnimatedNumber
               value={valuation}
               formatter={formatCurrency}
-              className="font-mono tabular-nums text-2xl font-bold tracking-tight text-[var(--text-primary)]"
+              className="font-mono tabular-nums text-2xl font-bold leading-none tracking-tight text-[var(--text-primary)]"
             />
             <DeltaBadge
               value={delta?.valuation}
@@ -339,9 +339,9 @@ export function KpiGrid({
         </article>
 
         <article
-          className={`rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 ${burnFlash}`}
+          className={`rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 transition-colors hover:border-[var(--border-strong)] ${burnFlash}`}
         >
-          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[var(--text-secondary)]">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
               <Flame className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
               <span>Burn Rate / quý</span>
@@ -359,11 +359,11 @@ export function KpiGrid({
               stroke="var(--status-warning)"
             />
           </div>
-          <div className="mt-2.5 flex items-baseline justify-between gap-2">
+          <div className="mt-2 flex items-baseline justify-between gap-2">
             <AnimatedNumber
               value={burnRate}
               formatter={formatCurrency}
-              className="font-mono tabular-nums text-2xl font-bold tracking-tight text-[var(--text-primary)]"
+              className="font-mono tabular-nums text-2xl font-bold leading-none tracking-tight text-[var(--text-primary)]"
             />
             <DeltaBadge
               value={delta?.burnRate}
@@ -375,11 +375,11 @@ export function KpiGrid({
         </article>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
         <article
-          className={`rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 ${usersFlash}`}
+          className={`rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 transition-colors hover:border-[var(--border-strong)] ${usersFlash}`}
         >
-          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[var(--text-secondary)]">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
               <Users className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
               <span>Người dùng</span>
@@ -400,7 +400,7 @@ export function KpiGrid({
             <AnimatedNumber
               value={users}
               formatter={formatCompactNumber}
-              className="font-mono tabular-nums text-lg font-bold tracking-tight text-[var(--text-primary)]"
+              className="font-mono tabular-nums text-lg font-bold leading-none tracking-tight text-[var(--text-primary)]"
             />
             <DeltaBadge
               value={delta?.users}
@@ -410,8 +410,8 @@ export function KpiGrid({
           </div>
         </article>
 
-        <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3">
-          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
+        <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 transition-colors hover:border-[var(--border-strong)]">
+          <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
               <Layers className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
               <span>Chất lượng SP</span>
@@ -423,20 +423,20 @@ export function KpiGrid({
                 onToggle={toggleTooltip}
               />
             </span>
-            <span className="font-mono tabular-nums text-[11px] text-[var(--text-muted)]">
+            <span className="font-mono tabular-nums text-[11px] normal-case tracking-normal text-[var(--text-muted)]">
               IPO ≥ 70
             </span>
           </div>
-          <div className="mt-1.5 flex items-baseline justify-between gap-2">
+          <div className="mt-1.5 flex items-center justify-between gap-2">
             <div className="flex items-baseline gap-1">
-              <span className="font-mono tabular-nums text-lg font-bold text-[var(--text-primary)]">
+              <span className="font-mono tabular-nums text-lg font-bold leading-none text-[var(--text-primary)]">
                 {productScore}
               </span>
               <span className="font-mono tabular-nums text-xs text-[var(--text-muted)]">/100</span>
             </div>
             <div className="h-1.5 w-28 overflow-hidden rounded-full bg-[var(--bg-elevated)]">
               <div
-                className="h-full bg-sky-500 transition-all duration-300"
+                className="h-full bg-[var(--status-info)] transition-all duration-300"
                 style={{ width: `${productScore}%` }}
               />
             </div>
@@ -444,18 +444,18 @@ export function KpiGrid({
         </article>
 
         <article
-          className={`rounded-lg border px-4 py-3 ${
+          className={`rounded-lg border px-3.5 py-2.5 transition-colors ${
             isLowMorale
-              ? 'border-rose-300 bg-rose-50/70 dark:border-rose-500/45 dark:bg-rose-950/25'
-              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
+              ? 'surface-danger'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]'
           }`}
         >
-          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
+          <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
               <HeartHandshake
                 className={`h-3.5 w-3.5 ${
                   isLowMorale
-                    ? 'text-rose-600 dark:text-rose-400'
+                    ? 'text-[var(--status-danger)]'
                     : 'text-[var(--text-muted)]'
                 }`}
                 aria-hidden="true"
@@ -470,16 +470,20 @@ export function KpiGrid({
                 align="right"
               />
             </span>
-            <span className="font-mono tabular-nums text-[11px] text-[var(--text-muted)]">
+            <span
+              className={`font-mono tabular-nums text-[11px] normal-case tracking-normal ${
+                isLowMorale ? 'text-[var(--status-danger)]' : 'text-[var(--text-muted)]'
+              }`}
+            >
               {isLowMorale ? 'Nguy cơ' : 'Ổn định'}
             </span>
           </div>
-          <div className="mt-1.5 flex items-baseline justify-between gap-2">
+          <div className="mt-1.5 flex items-center justify-between gap-2">
             <div className="flex items-baseline gap-1">
               <span
-                className={`font-mono tabular-nums text-lg font-bold ${
+                className={`font-mono tabular-nums text-lg font-bold leading-none ${
                   isLowMorale
-                    ? 'text-rose-700 dark:text-rose-300'
+                    ? 'text-[var(--status-danger)]'
                     : 'text-[var(--text-primary)]'
                 }`}
               >
@@ -491,10 +495,10 @@ export function KpiGrid({
               <div
                 className={`h-full transition-all duration-300 ${
                   isLowMorale
-                    ? 'bg-rose-500'
+                    ? 'bg-[var(--status-danger)]'
                     : morale <= 50
-                      ? 'bg-amber-500'
-                      : 'bg-emerald-500'
+                      ? 'bg-[var(--status-warning)]'
+                      : 'bg-[var(--status-positive)]'
                 }`}
                 style={{ width: `${morale}%` }}
               />

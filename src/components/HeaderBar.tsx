@@ -129,8 +129,7 @@ export function HeaderBar({
 
   let runwayConfig = {
     label: `${runway.toFixed(1)} tháng`,
-    badgeClass:
-      'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300',
+    badgeClass: 'tone-info',
     statusText: 'An toàn',
     Icon: Clock,
   };
@@ -138,24 +137,21 @@ export function HeaderBar({
   if (runway === Infinity) {
     runwayConfig = {
       label: 'Tự chủ dòng tiền',
-      badgeClass:
-        'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300',
+      badgeClass: 'tone-positive',
       statusText: 'Có lãi',
       Icon: ShieldCheck,
     };
   } else if (runway < 3) {
     runwayConfig = {
       label: `${runway.toFixed(1)} tháng`,
-      badgeClass:
-        'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300',
+      badgeClass: 'tone-danger',
       statusText: 'Nguy cấp',
       Icon: AlertTriangle,
     };
   } else if (runway < 6) {
     runwayConfig = {
       label: `${runway.toFixed(1)} tháng`,
-      badgeClass:
-        'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300',
+      badgeClass: 'tone-warning',
       statusText: 'Cảnh báo',
       Icon: AlertTriangle,
     };
@@ -164,19 +160,19 @@ export function HeaderBar({
   const RunwayIcon = runwayConfig.Icon;
 
   const utilityBtnClass =
-    'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500';
+    'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-info)]';
 
   return (
-    <header className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-      <div className="mx-auto max-w-[1440px] px-4 sm:px-6">
-        <div className="flex flex-col gap-3 py-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)]">
+    <header className="surface-glass border-b border-[var(--border-subtle)] backdrop-blur-md lg:sticky lg:top-0 lg:z-30">
+      <div className="mx-auto max-w-[1440px] px-3 sm:px-5 lg:px-6">
+        <div className="flex flex-col gap-2.5 py-2.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)]">
               <TrendingUp className="h-4 w-4" aria-hidden="true" />
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
-                <h1 className="text-base font-semibold tracking-tight text-[var(--text-primary)]">
+                <h1 className="text-sm font-semibold tracking-tight text-[var(--text-primary)] sm:text-base">
                   Zero-to-Exit
                 </h1>
                 <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 text-xs font-medium text-[var(--text-primary)]">
@@ -186,12 +182,12 @@ export function HeaderBar({
                   {industryName}
                 </span>
                 {difficulty === 'hard' && (
-                  <span className="rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300">
+                  <span className="tone-danger rounded-md border px-2 py-0.5 text-[11px] font-semibold">
                     Hard
                   </span>
                 )}
                 {ipoTicker && (
-                  <span className="rounded-md border border-cyan-200 bg-cyan-50 px-2 py-0.5 font-mono text-[11px] font-bold text-cyan-700 dark:border-cyan-500/40 dark:bg-cyan-500/15 dark:text-cyan-300">
+                  <span className="tone-valuation rounded-md border px-2 py-0.5 font-mono text-[11px] font-bold">
                     IPO: {ipoTicker}
                   </span>
                 )}
@@ -266,10 +262,10 @@ export function HeaderBar({
 
             {hasIpoed && ipoTicker ? (
               <div
-                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 dark:border-amber-400/60 dark:bg-amber-500/15 dark:text-amber-200"
+                className="tone-warning inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold"
                 title="Công ty đã niêm yết đại chúng"
               >
-                <Landmark className="h-3.5 w-3.5 text-amber-600 dark:text-amber-300" aria-hidden="true" />
+                <Landmark className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="font-mono tabular-nums">
                   IPO: ${ipoTicker} · {formatCurrency(valuation)}
                 </span>
@@ -278,9 +274,9 @@ export function HeaderBar({
               <button
                 type="button"
                 onClick={onOpenIpo}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 dark:border-amber-400/70 dark:bg-amber-500/20 dark:text-amber-200 dark:hover:bg-amber-500/30"
+                className="tone-warning-interactive inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-warning)]"
               >
-                <Landmark className="h-3.5 w-3.5 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+                <Landmark className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Đăng ký IPO</span>
               </button>
             ) : (
@@ -308,7 +304,7 @@ export function HeaderBar({
               onClick={onOpenMultiplayer}
               className={`${utilityBtnClass} ${
                 activeRoomCode
-                  ? 'border-sky-300 text-sky-700 dark:border-sky-500/40 dark:text-sky-300'
+                  ? 'border-[var(--status-info)] text-[var(--status-info)]'
                   : ''
               }`}
             >
@@ -366,10 +362,10 @@ export function HeaderBar({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] py-2 text-xs">
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <div className="flex items-center gap-2.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1">
-              <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] py-1.5 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <div className="flex items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1">
+              <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
                 Tiến độ
               </span>
               <span className="font-mono tabular-nums text-xs font-semibold text-[var(--text-primary)]">
@@ -390,7 +386,7 @@ export function HeaderBar({
                 }
               >
                 <div
-                  className="h-full bg-emerald-500 transition-all duration-300"
+                  className="h-full bg-[var(--status-positive)] transition-all duration-300"
                   style={{ width: `${progressPct}%` }}
                 />
               </div>
@@ -402,7 +398,7 @@ export function HeaderBar({
               aria-label={`Runway: ${runwayConfig.label} (${runwayConfig.statusText})`}
             >
               <RunwayIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="text-[11px] uppercase tracking-wider opacity-80">
+              <span className="text-[10px] font-medium uppercase tracking-wider opacity-85">
                 Runway ({runwayConfig.statusText}):
               </span>
               <span className="font-mono tabular-nums text-xs font-semibold">
@@ -411,7 +407,7 @@ export function HeaderBar({
             </div>
 
             <div className="flex items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1">
-              <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+              <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
                 Định giá
               </span>
               <span className="font-mono tabular-nums text-xs font-semibold text-[var(--text-primary)]">
@@ -425,12 +421,12 @@ export function HeaderBar({
               aria-label={`Cổ phần Founder ${equity}%${hasExitObligations ? ' (có nghĩa vụ Nợ/Liq. Pref khi Exit)' : ''}`}
             >
               <PieChart className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
-              <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+              <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
                 Cổ phần
               </span>
               {hasExitObligations && (
                 <span
-                  className="inline-block h-1.5 w-1.5 rounded-full bg-amber-500"
+                  className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--status-warning)]"
                   aria-hidden="true"
                 />
               )}

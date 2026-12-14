@@ -26,17 +26,17 @@ export function MobileBottomNav({
   return (
     <nav
       aria-label="Điều hướng nhanh trên di động"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-md lg:hidden"
+      className="surface-glass fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-subtle)] pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
     >
       <div className="mx-auto grid max-w-md grid-cols-4">
         <button
           type="button"
           onClick={() => onChangeSection('overview')}
           aria-current={activeSection === 'overview' ? 'page' : undefined}
-          className={`flex min-h-14 cursor-pointer flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+          className={`flex min-h-14 cursor-pointer flex-col items-center justify-center gap-1 border-t-2 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--status-info)] ${
             activeSection === 'overview'
-              ? 'text-emerald-600 dark:text-emerald-400'
-              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              ? 'border-[var(--status-positive)] text-[var(--status-positive)]'
+              : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
           <BarChart3 className="h-4 w-4" aria-hidden="true" />
@@ -47,10 +47,10 @@ export function MobileBottomNav({
           type="button"
           onClick={() => onChangeSection('actions')}
           aria-current={activeSection === 'actions' ? 'page' : undefined}
-          className={`relative flex min-h-14 cursor-pointer flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+          className={`relative flex min-h-14 cursor-pointer flex-col items-center justify-center gap-1 border-t-2 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--status-info)] ${
             activeSection === 'actions'
-              ? 'text-emerald-600 dark:text-emerald-400'
-              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              ? 'border-[var(--status-positive)] text-[var(--status-positive)]'
+              : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
           <Layers className="h-4 w-4" aria-hidden="true" />
@@ -63,10 +63,10 @@ export function MobileBottomNav({
           type="button"
           onClick={() => onChangeSection('market')}
           aria-current={activeSection === 'market' ? 'page' : undefined}
-          className={`relative flex min-h-14 cursor-pointer flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+          className={`relative flex min-h-14 cursor-pointer flex-col items-center justify-center gap-1 border-t-2 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--status-info)] ${
             activeSection === 'market'
-              ? 'text-emerald-600 dark:text-emerald-400'
-              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              ? 'border-[var(--status-positive)] text-[var(--status-positive)]'
+              : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
           <Swords className="h-4 w-4" aria-hidden="true" />
@@ -78,20 +78,20 @@ export function MobileBottomNav({
 
         {hasIpoed && ipoTicker ? (
           <div
-            className="flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-300"
+            className="flex min-h-14 flex-col items-center justify-center gap-1 border-t-2 border-transparent text-[11px] font-semibold text-[var(--status-warning)]"
             title="Công ty đã niêm yết đại chúng"
           >
             <Landmark className="h-4 w-4" aria-hidden="true" />
-            <span className="font-mono">${ipoTicker}</span>
+            <span className="font-mono tabular-nums">${ipoTicker}</span>
           </div>
         ) : (
           <button
             type="button"
             onClick={onOpenIpo}
-            className={`flex min-h-14 cursor-pointer flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+            className={`flex min-h-14 cursor-pointer flex-col items-center justify-center gap-1 border-t-2 border-transparent text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--status-info)] ${
               canIpo
-                ? 'text-amber-600 dark:text-amber-300'
-                : 'text-[var(--text-secondary)] hover:text-amber-600 dark:hover:text-amber-200'
+                ? 'text-[var(--status-warning)]'
+                : 'text-[var(--text-secondary)] hover:text-[var(--status-warning)]'
             }`}
           >
             <Landmark className="h-4 w-4" aria-hidden="true" />
