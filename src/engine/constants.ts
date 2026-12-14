@@ -927,7 +927,7 @@ export const INITIAL_EXECUTIVE_POOL: Executive[] = [
     signingBonus: 10_000,
     loyalty: 76,
     power: 1,
-    summary: '-4% Burn nền, giảm 1.5% pha loãng gọi vốn, +0.25x bội số định giá',
+    summary: '-3% Burn nền, giảm 1.5% pha loãng gọi vốn, +0.25x bội số định giá',
   },
   {
     id: 'exec_cfo_vet',
@@ -938,7 +938,7 @@ export const INITIAL_EXECUTIVE_POOL: Executive[] = [
     signingBonus: 22_000,
     loyalty: 72,
     power: 2,
-    summary: '-8% Burn nền, giảm 3% pha loãng gọi vốn, +0.5x định giá & +8% IPO',
+    summary: '-6% Burn nền, giảm 3% pha loãng gọi vốn, +0.5x định giá & +8% IPO',
   },
   {
     id: 'exec_cfo_star',
@@ -949,7 +949,7 @@ export const INITIAL_EXECUTIVE_POOL: Executive[] = [
     signingBonus: 40_000,
     loyalty: 68,
     power: 3,
-    summary: '-12% Burn nền, giảm 4.5% pha loãng gọi vốn, +0.75x định giá & +12% IPO',
+    summary: '-9% Burn nền, giảm 4.5% pha loãng gọi vốn, +0.75x định giá & +12% IPO',
   },
 ];
 

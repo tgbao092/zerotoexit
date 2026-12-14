@@ -35,11 +35,11 @@ export function QuarterLog({ history, embedded = false }: QuarterLogProps) {
               Chưa có dữ liệu quý đã hoàn thành
             </p>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
-              Hãy chọn 2 quyết định để bắt đầu Quý 1.
+              Chuyển sang tab Hành động và chọn 2 quyết định để bắt đầu Quý 1.
             </p>
           </div>
         ) : (
-          <div className="max-h-[60vh] overflow-y-auto pr-1">
+          <div>
             <ul role="list" className="divide-y divide-[var(--border-subtle)]">
               {completedQuarters.map((item) => {
                 const isPositive = item.netCashFlow >= 0;
@@ -114,7 +114,7 @@ export function QuarterLog({ history, embedded = false }: QuarterLogProps) {
             Chưa có dữ liệu quý đã hoàn thành
           </p>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Hãy chọn 2 quyết định ở bảng trên để bắt đầu Quý 1.
+            Chuyển sang tab Hành động và chọn 2 quyết định để bắt đầu Quý 1.
           </p>
         </div>
       ) : (

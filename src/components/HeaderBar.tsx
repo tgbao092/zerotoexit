@@ -29,12 +29,21 @@ import type {
 } from '../engine/types';
 import type { AuthUser } from '../services/auth';
 import { getFundingObligations } from '../services/playtestLog';
-import {
-  MACRO_BADGE_CLASSES,
-  SENTIMENT_BADGE_CLASSES,
-  type ThemeMode,
-} from '../services/theme';
+import { type ThemeMode } from '../services/theme';
 import { ThemeToggleButton } from './ThemeToggleButton';
+
+const MACRO_TONE_CLASSES: Record<MacroCycle, string> = {
+  boom: 'tone-positive',
+  normal:
+    'border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]',
+  recession: 'tone-danger',
+};
+
+const SENTIMENT_TONE_CLASSES: Record<MarketSentimentId, string> = {
+  tech_wave: 'tone-info',
+  capital_boom: 'tone-positive',
+  macro_caution: 'tone-warning',
+};
 
 export type ActiveView = 'dashboard' | 'leaderboard' | 'history';
 
@@ -45,6 +54,7 @@ interface HeaderBarProps {
   difficulty?: DifficultyLevel;
   macroCycle: MacroCycle;
   marketSentiment?: MarketSentimentId | null;
+  initialMarketSentiment?: MarketSentimentId | null;
   newsSnapshot?: MarketNewsSnapshot | null;
   hasIpoed: boolean;
   ipoTicker: string | null;
@@ -54,6 +64,7 @@ interface HeaderBarProps {
   burnRate: number;
   valuation: number;
   equity: number;
+  techDebt?: number;
   fundingRounds?: FundingRoundRecord[];
   companyName: string;
   industryName: string;
@@ -79,6 +90,7 @@ export function HeaderBar({
   difficulty = 'standard',
   macroCycle,
   marketSentiment,
+  initialMarketSentiment,
   newsSnapshot,
   hasIpoed,
   ipoTicker,
@@ -88,6 +100,7 @@ export function HeaderBar({
   burnRate,
   valuation,
   equity,
+  techDebt,
   fundingRounds = [],
   companyName,
   industryName,
@@ -126,6 +139,11 @@ export function HeaderBar({
       ? 100
       : Math.min(100, Math.round((quarter / maxQuarters) * 100));
   const macroCfg = MACRO_CYCLE_CONFIG[macroCycle];
+  const hasSentimentShifted = Boolean(
+    marketSentiment &&
+      initialMarketSentiment &&
+      marketSentiment !== initialMarketSentiment,
+  );
 
   let runwayConfig = {
     label: `${runway.toFixed(1)} tháng`,
@@ -193,7 +211,7 @@ export function HeaderBar({
                 )}
                 {gameMode === 'endless' && (
                   <span
-                    className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${MACRO_BADGE_CLASSES[macroCycle]}`}
+                    className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${MACRO_TONE_CLASSES[macroCycle]}`}
                   >
                     Vĩ mô: {macroCfg.label}
                   </span>
@@ -201,9 +219,13 @@ export function HeaderBar({
                 {marketSentiment && (
                   <span
                     title={`Tâm lý Thị trường (${MARKET_SENTIMENT_CONFIG[marketSentiment].label}): ${MARKET_SENTIMENT_CONFIG[marketSentiment].effectSummary}${
-                      newsSnapshot ? ` · Tin chốt ván: "${newsSnapshot.headline}"` : ''
+                      hasSentimentShifted
+                        ? ' · Đã chuyển pha trong ván'
+                        : newsSnapshot
+                          ? ` · Tin chốt ván: "${newsSnapshot.headline}"`
+                          : ''
                     }`}
-                    className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${SENTIMENT_BADGE_CLASSES[marketSentiment]}`}
+                    className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${SENTIMENT_TONE_CLASSES[marketSentiment]}`}
                   >
                     Thị trường: {MARKET_SENTIMENT_CONFIG[marketSentiment].shortLabel}
                   </span>
@@ -435,6 +457,27 @@ export function HeaderBar({
                 {equity}%
               </span>
             </div>
+
+            {typeof techDebt === 'number' && (
+              <div
+                className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 ${
+                  techDebt >= 45
+                    ? 'tone-danger'
+                    : techDebt >= 30
+                      ? 'tone-warning'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)]'
+                }`}
+                title="Nợ kỹ thuật: ≥ 30 bắt đầu mòn Chất lượng SP, ≥ 50 dễ gây sự cố hệ thống, Hard Mode yêu cầu ≤ 45 để IPO."
+                aria-label={`Nợ kỹ thuật ${techDebt}/100`}
+              >
+                <span className="text-[10px] font-medium uppercase tracking-wider opacity-80">
+                  Nợ KT
+                </span>
+                <span className="font-mono tabular-nums text-xs font-semibold">
+                  {techDebt}/100
+                </span>
+              </div>
+            )}
           </div>
 
           <p className="hidden text-[11px] text-[var(--text-muted)] sm:block">

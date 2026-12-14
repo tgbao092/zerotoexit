@@ -8,6 +8,7 @@ import {
   Layers,
   TrendingUp,
   Users,
+  Wrench,
 } from 'lucide-react';
 import { formatCompactNumber, formatCurrency } from '../engine/simulation';
 import type { MetricDelta, QuarterSnapshot } from '../engine/types';
@@ -21,6 +22,7 @@ interface KpiGridProps {
   productScore: number;
   users: number;
   morale: number;
+  techDebt?: number;
   delta: MetricDelta | null;
   history: QuarterSnapshot[];
 }
@@ -191,12 +193,15 @@ export function KpiGrid({
   productScore,
   users,
   morale,
+  techDebt = 0,
   delta,
   history,
 }: KpiGridProps) {
   const [activeTooltip, setActiveTooltip] = useState<string | null>(null);
   const isLowCash = cash <= 50_000;
   const isLowMorale = morale <= 25;
+  const isHighTechDebt = techDebt >= 45;
+  const isWarnTechDebt = techDebt >= 30 && techDebt < 45;
 
   useEffect(() => {
     if (!activeTooltip) return;
@@ -377,7 +382,7 @@ export function KpiGrid({
         </article>
       </div>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <article
           className={`rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 transition-colors hover:border-[var(--border-strong)] ${usersFlash}`}
         >
@@ -466,10 +471,10 @@ export function KpiGrid({
               <InfoTooltip
                 id="morale"
                 label="Tinh thần"
-                text="Tăng nhờ Chăm sóc đội ngũ; giảm khi làm quá sức hoặc cắt giảm nhân sự. Về 0 là thua."
+                text="Tăng nhờ Chăm sóc đội ngũ; giảm khi làm quá sức hoặc cắt giảm nhân sự. Tinh thần thấp làm giảm gắn kết C-Level; chạm 0 liên tiếp 4 quý sẽ thua do kiệt sức."
                 activeId={activeTooltip}
                 onToggle={toggleTooltip}
-                align="right"
+                align="left"
               />
             </span>
             <span
@@ -503,6 +508,77 @@ export function KpiGrid({
                       : 'bg-[var(--status-positive)]'
                 }`}
                 style={{ width: `${morale}%` }}
+              />
+            </div>
+          </div>
+        </article>
+
+        <article
+          className={`rounded-lg border px-3 py-2 transition-colors ${
+            isHighTechDebt
+              ? 'surface-danger'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]'
+          }`}
+        >
+          <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
+            <span className="inline-flex items-center gap-1.5">
+              <Wrench
+                className={`h-3.5 w-3.5 ${
+                  isHighTechDebt
+                    ? 'text-[var(--status-danger)]'
+                    : isWarnTechDebt
+                      ? 'text-[var(--status-warning)]'
+                      : 'text-[var(--text-muted)]'
+                }`}
+                aria-hidden="true"
+              />
+              <span>Nợ kỹ thuật</span>
+              <InfoTooltip
+                id="techDebt"
+                label="Nợ kỹ thuật"
+                text="Tăng khi chạy tốc độ cao hoặc cắt góc kỹ thuật; giảm nhờ Kỹ sư (≥ 5) và CTO. Từ 30 bắt đầu mòn Chất lượng SP, từ 50 dễ gây sự cố hệ thống; chế độ Hard yêu cầu ≤ 45 để IPO."
+                activeId={activeTooltip}
+                onToggle={toggleTooltip}
+                align="right"
+              />
+            </span>
+            <span
+              className={`font-mono tabular-nums text-[11px] normal-case tracking-normal ${
+                isHighTechDebt
+                  ? 'text-[var(--status-danger)]'
+                  : isWarnTechDebt
+                    ? 'text-[var(--status-warning)]'
+                    : 'text-[var(--text-muted)]'
+              }`}
+            >
+              {isHighTechDebt ? 'Nguy cơ' : isWarnTechDebt ? 'Mòn SP' : 'Ổn định'}
+            </span>
+          </div>
+          <div className="mt-1.5 flex items-center justify-between gap-2">
+            <div className="flex items-baseline gap-1">
+              <span
+                className={`font-mono tabular-nums text-lg font-bold leading-none ${
+                  isHighTechDebt
+                    ? 'text-[var(--status-danger)]'
+                    : isWarnTechDebt
+                      ? 'text-[var(--status-warning)]'
+                      : 'text-[var(--text-primary)]'
+                }`}
+              >
+                {techDebt}
+              </span>
+              <span className="font-mono tabular-nums text-xs text-[var(--text-muted)]">/100</span>
+            </div>
+            <div className="h-1.5 w-28 overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+              <div
+                className={`h-full transition-all duration-300 ${
+                  isHighTechDebt
+                    ? 'bg-[var(--status-danger)]'
+                    : isWarnTechDebt
+                      ? 'bg-[var(--status-warning)]'
+                      : 'bg-[var(--status-positive)]'
+                }`}
+                style={{ width: `${Math.min(100, Math.max(0, techDebt))}%` }}
               />
             </div>
           </div>

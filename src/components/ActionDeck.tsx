@@ -8,7 +8,11 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { FUNDING_ROUNDS } from '../engine/constants';
-import { formatCurrency } from '../engine/simulation';
+import {
+  formatCurrency,
+  getActionDiminishingMultiplier,
+  hasDiminishingReturns,
+} from '../engine/simulation';
 import type { ActionAvailability, ActionId, IndustryId } from '../engine/types';
 
 interface ActionDeckProps {
@@ -16,6 +20,9 @@ interface ActionDeckProps {
   industry: IndustryId;
   fundingRound: number;
   baseBurnRate: number;
+  isLowRunway?: boolean;
+  productSprintProfile?: { moralePenalty: number; qualityMult: number };
+  actionStreaks?: Partial<Record<ActionId, number>>;
   actions: ActionAvailability[];
   selectedActions: ActionId[];
   disabled: boolean;
@@ -26,13 +33,13 @@ interface ActionDeckProps {
 
 const INDUSTRY_SELECTED_STYLES: Record<IndustryId, string> = {
   saas_ai:
-    'border-cyan-600 bg-cyan-50/45 dark:border-cyan-400 dark:bg-cyan-500/10',
+    'border-[var(--status-info)] bg-[color-mix(in_srgb,var(--status-info)_10%,transparent)]',
   fintech:
-    'border-emerald-600 bg-emerald-50/45 dark:border-emerald-400 dark:bg-emerald-500/10',
+    'border-[var(--status-positive)] bg-[color-mix(in_srgb,var(--status-positive)_10%,transparent)]',
   commerce:
-    'border-amber-600 bg-amber-50/45 dark:border-amber-400 dark:bg-amber-500/10',
+    'border-[var(--status-warning)] bg-[color-mix(in_srgb,var(--status-warning)_10%,transparent)]',
   edtech_health:
-    'border-sky-600 bg-sky-50/45 dark:border-sky-400 dark:bg-sky-500/10',
+    'border-[var(--status-valuation)] bg-[color-mix(in_srgb,var(--status-valuation)_10%,transparent)]',
 };
 
 function computeForecast(
@@ -40,6 +47,9 @@ function computeForecast(
   actions: ActionAvailability[],
   fundingRound: number,
   baseBurnRate: number,
+  isLowRunway = false,
+  productSprintProfile = { moralePenalty: 3, qualityMult: 1 },
+  actionStreaks: Partial<Record<ActionId, number>> = {},
 ) {
   let upfrontCost = 0;
   let baseBurnDelta = 0;
@@ -54,41 +64,50 @@ function computeForecast(
     const item = actions.find((a) => a.definition.id === id);
     upfrontCost += item?.dynamicCost ?? 0;
     if (item?.effectiveGamble) hasGamble = true;
+    const streak = actionStreaks[id] ?? 0;
+    const dimMult = hasDiminishingReturns(id)
+      ? getActionDiminishingMultiplier(streak)
+      : 1;
 
     switch (id) {
       case 'product_sprint':
-        productDelta += 10;
-        baseBurnDelta += 2_000;
-        moraleDelta -= 4;
+        productDelta += Math.max(
+          2,
+          Math.round(10 * productSprintProfile.qualityMult * dimMult),
+        );
+        moraleDelta -= productSprintProfile.moralePenalty;
         break;
       case 'growth_campaign':
         moraleDelta -= 2;
         break;
       case 'ops_optimization':
-        baseBurnDelta -= Math.round(baseBurnRate * 0.15);
+        baseBurnDelta -= Math.round(baseBurnRate * 0.065 * dimMult);
         moraleDelta -= 3;
+        if (streak >= 2) {
+          productDelta -= 2;
+        }
         break;
       case 'team_culture':
-        moraleDelta += 14;
-        productDelta += 2;
+        moraleDelta += Math.max(4, Math.round(14 * dimMult));
+        productDelta += Math.max(1, Math.round(2 * dimMult));
         break;
       case 'b2b_sales':
         moraleDelta -= 3;
         break;
       case 'competitive_strike':
-        moraleDelta -= 5;
+        moraleDelta -= 7;
         break;
       case 'all_in_ai_pivot':
-        baseBurnDelta += 8_000;
+        baseBurnDelta += isLowRunway ? 4_000 : 6_000;
         break;
       case 'predatory_pricing':
         moraleDelta -= 4;
         break;
       case 'hardcore_layoffs':
-        baseBurnDelta -= Math.round(baseBurnRate * 0.3);
-        savingsCashGain += 25_000;
-        moraleDelta -= 22;
-        productDelta -= 6;
+        baseBurnDelta -= Math.round(baseBurnRate * (isLowRunway ? 0.35 : 0.3));
+        savingsCashGain += isLowRunway ? 35_000 : 25_000;
+        moraleDelta -= isLowRunway ? 18 : 22;
+        productDelta -= isLowRunway ? 4 : 6;
         break;
       case 'fundraise': {
         const round = FUNDING_ROUNDS[fundingRound];
@@ -120,6 +139,9 @@ export function ActionDeck({
   industry,
   fundingRound,
   baseBurnRate,
+  isLowRunway = false,
+  productSprintProfile = { moralePenalty: 3, qualityMult: 1 },
+  actionStreaks = {},
   actions,
   selectedActions,
   disabled,
@@ -177,6 +199,9 @@ export function ActionDeck({
     actions,
     fundingRound,
     baseBurnRate,
+    isLowRunway,
+    productSprintProfile,
+    actionStreaks,
   );
   const selectedClass =
     INDUSTRY_SELECTED_STYLES[industry] ?? INDUSTRY_SELECTED_STYLES.saas_ai;
@@ -219,7 +244,7 @@ export function ActionDeck({
             type="button"
             disabled={!canSubmit}
             onClick={onSubmitQuarter}
-            className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-[var(--bg-elevated)] disabled:text-[var(--text-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400"
+            className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--status-positive)] px-3.5 py-1.5 text-xs font-semibold text-[var(--bg-canvas)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:bg-[var(--bg-elevated)] disabled:text-[var(--text-muted)] disabled:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-positive)]"
           >
             <span className="tabular-nums">Chốt Quý {quarter}</span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -233,34 +258,34 @@ export function ActionDeck({
           aria-live="polite"
         >
           <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-secondary)]">
-            <Sparkles className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
+            <Sparkles className="h-3.5 w-3.5 text-[var(--status-info)]" aria-hidden="true" />
             Dự báo tác động:
           </span>
-          <span className="font-mono tabular-nums text-amber-700 dark:text-amber-300">
+          <span className="font-mono tabular-nums text-[var(--status-warning)]">
             Chi phí: -{formatCurrency(forecast.upfrontCost)}
           </span>
           {forecast.fundraiseCashGain > 0 && (
-            <span className="font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+            <span className="font-mono tabular-nums text-[var(--status-positive)]">
               Vốn gọi: +{formatCurrency(forecast.fundraiseCashGain)} ({forecast.equityDelta}% CP)
             </span>
           )}
           {forecast.savingsCashGain > 0 && (
-            <span className="font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+            <span className="font-mono tabular-nums text-[var(--status-positive)]">
               Tiết kiệm: +{formatCurrency(forecast.savingsCashGain)}
             </span>
           )}
           <span
             className={`font-mono tabular-nums ${
               forecast.baseBurnDelta <= 0
-                ? 'text-emerald-600 dark:text-emerald-400'
-                : 'text-amber-600 dark:text-amber-400'
+                ? 'text-[var(--status-positive)]'
+                : 'text-[var(--status-warning)]'
             }`}
           >
             Burn nền: {forecast.baseBurnDelta > 0 ? '+' : ''}
             {formatCurrency(forecast.baseBurnDelta)}
           </span>
           {forecast.productDelta !== 0 && (
-            <span className="font-mono tabular-nums text-sky-600 dark:text-sky-400">
+            <span className="font-mono tabular-nums text-[var(--status-info)]">
               SP: {forecast.productDelta > 0 ? '+' : ''}
               {forecast.productDelta}
             </span>
@@ -269,8 +294,8 @@ export function ActionDeck({
             <span
               className={`font-mono tabular-nums ${
                 forecast.moraleDelta >= 0
-                  ? 'text-emerald-600 dark:text-emerald-400'
-                  : 'text-rose-600 dark:text-rose-400'
+                  ? 'text-[var(--status-positive)]'
+                  : 'text-[var(--status-danger)]'
               }`}
             >
               Tinh thần: {forecast.moraleDelta > 0 ? '+' : ''}
@@ -278,7 +303,7 @@ export function ActionDeck({
             </span>
           )}
           {forecast.hasGamble && (
-            <span className="inline-flex items-center gap-1 font-medium text-fuchsia-700 dark:text-fuchsia-300">
+            <span className="inline-flex items-center gap-1 font-medium text-[var(--status-valuation)]">
               <Dices className="h-3.5 w-3.5" aria-hidden="true" />
               Có thẻ đánh cược xác suất
             </span>
@@ -309,9 +334,9 @@ export function ActionDeck({
             const shortcutLabel = idx === 9 ? '0' : String(idx + 1);
 
             const defaultBorderClass = isExtremeRisk
-              ? 'cursor-pointer border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-fuchsia-400 hover:bg-[var(--bg-elevated)] dark:hover:border-fuchsia-400/70'
+              ? 'cursor-pointer border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--status-valuation)] hover:bg-[var(--bg-elevated)]'
               : isHighRisk
-                ? 'cursor-pointer border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-amber-400 hover:bg-[var(--bg-elevated)] dark:hover:border-amber-400/70'
+                ? 'cursor-pointer border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--status-warning)] hover:bg-[var(--bg-elevated)]'
                 : 'cursor-pointer border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)]';
 
             return (
@@ -321,7 +346,7 @@ export function ActionDeck({
                 aria-pressed={isSelected}
                 disabled={isButtonDisabled}
                 onClick={() => onToggleAction(definition.id)}
-                className={`group relative flex flex-col justify-between rounded-lg border p-3.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 ${
+                className={`group relative flex flex-col justify-between rounded-lg border p-3.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-positive)] ${
                   isSelected
                     ? `cursor-pointer ${selectedClass}`
                     : isLocked
@@ -346,13 +371,13 @@ export function ActionDeck({
                             {definition.title}
                           </h3>
                           {isExtremeRisk && (
-                            <span className="inline-flex items-center gap-0.5 rounded border border-fuchsia-200 bg-fuchsia-50 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-fuchsia-700 dark:border-fuchsia-500/50 dark:bg-fuchsia-500/15 dark:text-fuchsia-300">
+                            <span className="tone-valuation inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider">
                               <Dices className="h-2.5 w-2.5" aria-hidden="true" />
                               Đánh cược
                             </span>
                           )}
                           {isHighRisk && (
-                            <span className="inline-flex items-center gap-0.5 rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-amber-800 dark:border-amber-500/50 dark:bg-amber-500/15 dark:text-amber-300">
+                            <span className="tone-warning inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider">
                               <Flame className="h-2.5 w-2.5" aria-hidden="true" />
                               Rủi ro cao
                             </span>
@@ -365,12 +390,12 @@ export function ActionDeck({
                     </div>
                     <div className="flex items-center gap-1.5">
                       {dynamicCost > 0 && (
-                        <span className="font-mono tabular-nums rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+                        <span className="tone-warning font-mono tabular-nums rounded border px-2 py-0.5 text-[11px] font-medium">
                           -{formatCurrency(dynamicCost)}
                         </span>
                       )}
                       {isSelected && (
-                        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950">
+                        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--status-positive)] text-[var(--bg-canvas)]">
                           <Check className="h-3.5 w-3.5" aria-hidden="true" />
                         </span>
                       )}
@@ -391,20 +416,20 @@ export function ActionDeck({
                       <div className="flex flex-wrap items-center justify-between gap-1">
                         <span className="font-mono tabular-nums font-semibold text-[var(--text-primary)]">
                           Tỷ lệ thắng:{' '}
-                          <span className="text-cyan-700 dark:text-cyan-300">
+                          <span className="text-[var(--status-info)]">
                             {Math.round(effectiveGamble.effectiveChance * 100)}%
                           </span>
                         </span>
                         {effectiveGamble.bonusLabel && (
-                          <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300">
+                          <span className="tone-positive rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium">
                             {effectiveGamble.bonusLabel}
                           </span>
                         )}
                       </div>
-                      <div className="text-emerald-700 dark:text-emerald-300/95">
+                      <div className="text-[var(--status-positive)]">
                         <strong>Thắng:</strong> {effectiveGamble.successLabel}
                       </div>
-                      <div className="text-rose-700 dark:text-rose-300/95">
+                      <div className="text-[var(--status-danger)]">
                         <strong>Thua:</strong> {effectiveGamble.failureLabel}
                       </div>
                     </div>
@@ -413,7 +438,7 @@ export function ActionDeck({
 
                 <div className="mt-2.5 border-t border-[var(--border-subtle)] pt-2">
                   {isLocked && reason ? (
-                    <p className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                    <p className="text-[11px] font-medium text-[var(--status-warning)]">
                       Khóa: {reason}
                     </p>
                   ) : (

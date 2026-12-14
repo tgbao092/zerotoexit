@@ -4,12 +4,11 @@ import {
   ArrowLeft,
   BarChart3,
   History,
-  Landmark,
   Layers,
-  Lock,
   Swords,
   Trophy,
 } from 'lucide-react';
+import { getProductSprintProfile } from './engine/simulation';
 import { ActionDeck } from './components/ActionDeck';
 import { EventModal } from './components/EventModal';
 import { FinancialChart } from './components/FinancialChart';
@@ -143,6 +142,7 @@ export default function App() {
               difficulty={game.difficulty}
               macroCycle={game.macroCycle}
               marketSentiment={game.marketSentiment}
+              initialMarketSentiment={game.initialMarketSentiment}
               newsSnapshot={game.newsSnapshot}
               hasIpoed={game.hasIpoed}
               ipoTicker={game.ipoTicker}
@@ -152,6 +152,7 @@ export default function App() {
               burnRate={game.lastQuarterBurn}
               valuation={game.valuation}
               equity={game.equity}
+              techDebt={game.techDebt}
               fundingRounds={game.fundingRounds}
               companyName={c.runProfile?.companyName ?? 'NovaFlow AI'}
               industryName={c.industryName}
@@ -188,7 +189,7 @@ export default function App() {
             <div className="flex min-h-0 flex-1 flex-col lg:flex-row lg:overflow-hidden">
               <aside
                 aria-label="Điều hướng bảng điều khiển"
-                className="hidden shrink-0 flex-col justify-between border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:flex lg:w-56 xl:w-60"
+                className="hidden shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:flex lg:w-56 xl:w-60"
               >
                 <div className="space-y-4 overflow-y-auto p-2.5">
                   <div className="space-y-1">
@@ -319,51 +320,6 @@ export default function App() {
                     )}
                   </div>
                 </div>
-
-                <div className="space-y-2 border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)]/60 p-2.5">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="uppercase tracking-wider text-[var(--text-muted)]">
-                      Chu kỳ
-                    </span>
-                    <span className="font-mono tabular-nums font-semibold text-[var(--text-primary)]">
-                      Quý {game.quarter}
-                      {game.gameMode === 'endless' ? '' : `/${game.maxQuarters}`}
-                    </span>
-                  </div>
-                  {game.hasIpoed && game.ipoTicker ? (
-                    <div
-                      className="tone-warning flex w-full items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 font-mono tabular-nums text-xs font-semibold"
-                      title="Công ty đã niêm yết đại chúng"
-                    >
-                      <Landmark className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>IPO: ${game.ipoTicker}</span>
-                    </div>
-                  ) : c.canIpo ? (
-                    <button
-                      type="button"
-                      onClick={() => c.setModal('ipo', true)}
-                      className="tone-warning-interactive flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-warning)]"
-                    >
-                      <span
-                        className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--status-warning)]"
-                        aria-hidden="true"
-                      />
-                      <Landmark className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>Đăng ký IPO</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => c.setModal('ipo', true)}
-                      title="Xem checklist điều kiện niêm yết IPO"
-                      className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-                    >
-                      <Lock className="h-3 w-3 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
-                      <Landmark className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
-                      <span>Điều kiện IPO</span>
-                    </button>
-                  )}
-                </div>
               </aside>
 
               <main className="min-h-0 flex-1 px-3 py-3 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:px-5 lg:overflow-y-auto lg:px-5 lg:py-3.5 lg:pb-4">
@@ -407,10 +363,16 @@ export default function App() {
                             ),
                           )
                         }
-                        onSelectFundraise={() => c.handleToggleAction('fundraise')}
-                        onSelectTeamCulture={() =>
-                          c.handleToggleAction('team_culture')
-                        }
+                        onSelectFundraise={() => {
+                          c.handleToggleAction('fundraise');
+                          c.setActiveView('dashboard');
+                          c.setMobileSection('actions');
+                        }}
+                        onSelectTeamCulture={() => {
+                          c.handleToggleAction('team_culture');
+                          c.setActiveView('dashboard');
+                          c.setMobileSection('actions');
+                        }}
                         onDismissOnboarding={c.handleDismissRunwayOnboarding}
                       />
 
@@ -447,6 +409,7 @@ export default function App() {
                             productScore={game.productScore}
                             users={game.users}
                             morale={game.morale}
+                            techDebt={game.techDebt}
                             delta={game.lastQuarterDelta}
                             history={game.history}
                           />
@@ -461,6 +424,9 @@ export default function App() {
                           industry={game.industry}
                           fundingRound={game.fundingRound}
                           baseBurnRate={game.baseBurnRate}
+                          isLowRunway={c.runwayWarning.isLowRunway}
+                          productSprintProfile={getProductSprintProfile(game)}
+                          actionStreaks={game.actionStreaks}
                           actions={c.availableActions}
                           selectedActions={c.selectedActions}
                           disabled={game.phase !== 'planning' || modals.setup}

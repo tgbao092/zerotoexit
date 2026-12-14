@@ -64,9 +64,12 @@ export {
   computeMarketSaturation,
   CRITICAL_RUNWAY_WARNING_MONTHS,
   DIFFICULTY_CONFIG,
+  getActionDiminishingMultiplier,
   getIpoCriteria,
   getMoraleWarningState,
+  getProductSprintProfile,
   getRunwayWarningState,
+  hasDiminishingReturns,
   hasHardModeBurnScrutiny,
   LOW_RUNWAY_WARNING_MONTHS,
   MORALE_BURNOUT_STREAK_LIMIT,
@@ -2162,13 +2165,12 @@ export function resolveQuarterEvent(
     .filter((c) => !c.isAcquired)
     .sort((a, b) => b.revenue - a.revenue)[0];
 
-  const recentSnapshots = state.history.slice(-2);
+  const recentSnapshots = state.history.slice(-3);
   const hasThreeQuarterRevStreak =
-    recentSnapshots.length >= 2 &&
-    quarterRevenue > state.revenue &&
-    state.revenue > recentSnapshots[recentSnapshots.length - 1].revenue &&
-    recentSnapshots[recentSnapshots.length - 1].revenue >
-      recentSnapshots[recentSnapshots.length - 2].revenue;
+    recentSnapshots.length >= 3 &&
+    quarterRevenue > recentSnapshots[2].revenue &&
+    recentSnapshots[2].revenue > recentSnapshots[1].revenue &&
+    recentSnapshots[1].revenue > recentSnapshots[0].revenue;
 
   if (
     activeLeaderForConsequence &&

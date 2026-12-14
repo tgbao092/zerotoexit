@@ -545,6 +545,20 @@ export function useGameController() {
   const commitGameTransition = useCallback(
     (nextState: GameState) => {
       dispatch({ type: 'SET_GAME', game: nextState });
+      if (nextState.phase === 'planning') {
+        const availableIds = new Set(
+          getAvailableActions(nextState)
+            .filter((a) => a.available)
+            .map((a) => a.definition.id),
+        );
+        dispatch({
+          type: 'SET_SELECTED_ACTIONS',
+          updater: (prev) => {
+            const next = prev.filter((id) => availableIds.has(id));
+            return next.length === prev.length ? prev : next;
+          },
+        });
+      }
       mp.syncProgressIfPlaying(nextState);
     },
     [mp],
@@ -711,12 +725,6 @@ export function useGameController() {
       if (state.game.phase !== 'planning') return;
       const nextState = acquireCompetitor(state.game, competitorId);
       commitGameTransition(nextState);
-      if (nextState.competitors.every((c) => c.isAcquired)) {
-        dispatch({
-          type: 'SET_SELECTED_ACTIONS',
-          updater: (prev) => prev.filter((id) => id !== 'competitive_strike'),
-        });
-      }
     },
     [commitGameTransition, state.game],
   );
