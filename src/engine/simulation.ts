@@ -1,5 +1,6 @@
 import {
   ACTION_DEFINITIONS,
+  computeGrowthCampaignForecast,
   getActionDiminishingMultiplier,
   getAvailableActions,
   getEffectiveGambleInfo,
@@ -53,6 +54,8 @@ import {
   getIpoCriteria,
 } from './difficulty.js';
 
+import { computeExitWaterfall } from './waterfall.js';
+
 export {
   applyMultiplayerAuctionOutcome,
   buildAuctionEvent,
@@ -60,7 +63,9 @@ export {
   computeAiAuctionBids,
   computeCompetitorUsers,
   computeEffectiveCac,
+  computeExitWaterfall,
   computeFundingDilution,
+  computeGrowthCampaignForecast,
   computeMarketSaturation,
   CRITICAL_RUNWAY_WARNING_MONTHS,
   DIFFICULTY_CONFIG,
@@ -91,7 +96,6 @@ import type {
   Executive,
   ExecutiveRole,
   ExitTier,
-  ExitWaterfall,
   FundingRoundRecord,
   GambleOutcome,
   GameMode,
@@ -712,51 +716,6 @@ export function fireDepartmentStaff(
   };
 }
 
-export function computeExitWaterfall(
-  grossExitValue: number,
-  founderEquityPct: number,
-  fundingRounds: FundingRoundRecord[] = [],
-): ExitWaterfall {
-  const safeExit = Math.max(0, Math.round(grossExitValue));
-  const safeFounderPct = clamp(founderEquityPct, 0, 100);
-  const totalDebt = fundingRounds.reduce(
-    (sum, r) => sum + Math.max(0, r.convertibleDebt),
-    0,
-  );
-  const debtRepayment = Math.min(safeExit, totalDebt);
-  const afterDebt = Math.max(0, safeExit - debtRepayment);
-
-  const totalPrefClaim = fundingRounds.reduce(
-    (sum, r) =>
-      sum + Math.max(0, Math.round(r.cashRaised * r.liquidationPreferenceMultiple)),
-    0,
-  );
-  const investorCommonPct = Math.max(0, (100 - safeFounderPct) / 100);
-  const investorProRata = Math.round(afterDebt * investorCommonPct);
-
-  let investorPreferencePayout = 0;
-  let remainingCommonPool = afterDebt;
-  let founderPayout = Math.round(afterDebt * (safeFounderPct / 100));
-
-  if (totalPrefClaim > investorProRata && totalPrefClaim > 0) {
-    investorPreferencePayout = Math.min(afterDebt, totalPrefClaim);
-    remainingCommonPool = Math.max(0, afterDebt - investorPreferencePayout);
-    founderPayout = remainingCommonPool;
-  }
-
-  const investorTotalPayout = Math.max(0, safeExit - founderPayout);
-
-  return {
-    grossExitValue: safeExit,
-    debtRepayment,
-    investorPreferencePayout,
-    remainingCommonPool,
-    founderEquityPct: safeFounderPct,
-    founderPayout,
-    investorTotalPayout,
-  };
-}
-
 export function executeActiveIpo(
   state: GameState,
   strategy: IpoStrategy,
@@ -975,6 +934,8 @@ function buildEndgameVictory(
   fundingRoundsOverride?: FundingRoundRecord[],
   lastQuarterBurnOverride?: number,
   moraleOverride?: number,
+  productScoreOverride?: number,
+  techDebtOverride?: number,
 ): EndgameReport {
   const initialRevenue = state.history[0]?.revenue || 1;
   const waterfall = computeExitWaterfall(
@@ -987,9 +948,11 @@ function buildEndgameVictory(
     finalRevenue,
     initialRevenue,
     valuation,
+    productScore: productScoreOverride ?? state.productScore,
     equity,
     lastQuarterBurn: lastQuarterBurnOverride ?? state.lastQuarterBurn,
     morale: moraleOverride ?? state.morale,
+    techDebt: techDebtOverride ?? state.techDebt,
     quartersSurvived: quartersSurvived ?? state.maxQuarters,
     waterfall,
     forcedTier,
@@ -1206,17 +1169,8 @@ export function resolveQuarterEvent(
         break;
       }
       case 'growth_campaign': {
-        const cmoBoost = 1 + (cmo ? cmo.power * 0.12 : 0);
-        const cacAcquired = Math.max(
-          16,
-          Math.round(
-            (41_000 / effectiveCac) *
-              growthSaturationFactor *
-              cmoBoost *
-              dimMult,
-          ),
-        );
-        users += cacAcquired;
+        const growthForecast = computeGrowthCampaignForecast(state);
+        users += growthForecast.estimatedUsers;
         morale -= 2;
         break;
       }
@@ -2291,6 +2245,8 @@ export function resolveQuarterEvent(
       nextFundingRounds,
       totalQuarterBurn,
       morale,
+      productScore,
+      baseCompoundRisk.nextTechDebt,
     );
     if (!endgame.victory) {
       nextPhase = 'gameover';
@@ -2311,6 +2267,8 @@ export function resolveQuarterEvent(
       nextFundingRounds,
       totalQuarterBurn,
       morale,
+      productScore,
+      baseCompoundRisk.nextTechDebt,
     );
   } else if (
     state.gameMode === 'endless' &&
@@ -2328,6 +2286,8 @@ export function resolveQuarterEvent(
       nextFundingRounds,
       totalQuarterBurn,
       morale,
+      productScore,
+      baseCompoundRisk.nextTechDebt,
     );
   }
 

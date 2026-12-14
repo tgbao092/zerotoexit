@@ -481,5 +481,7 @@ export interface MultiplayerPlayer {
   equity: number;
   ending_status: string | null;
   is_finished: boolean;
+  progress_revision?: number;
+  replay_log?: ReplayCommand[];
   updated_at: string;
 }

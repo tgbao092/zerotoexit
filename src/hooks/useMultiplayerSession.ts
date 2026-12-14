@@ -9,6 +9,7 @@ import type {
   MultiplayerRoom,
 } from '../engine/types';
 import {
+  fetchRoomPlayers,
   leaveRoom,
   offerMpTakeover,
   placeMpAuctionBid,
@@ -43,6 +44,8 @@ function applySettledMpAuctionToGame(
   auction: MultiplayerAuctionState,
   localPlayerId: string,
 ): GameState | null {
+  if (prev.phase === 'gameover') return null;
+
   const role =
     auction.leaderPlayerId === localPlayerId
       ? 'winner'
@@ -52,19 +55,24 @@ function applySettledMpAuctionToGame(
         : null;
   if (!role) return null;
 
-  const applied = applyMultiplayerAuctionOutcome(prev, {
-    role,
-    amount: auction.currentBid,
-    title: auction.title,
-    type: auction.type,
-  });
-  return {
-    ...applied,
-    replayLog: [
-      ...applied.replayLog,
-      { type: 'mp_auction_outcome', auctionId: auction.auctionId },
-    ],
-  };
+  try {
+    const applied = applyMultiplayerAuctionOutcome(prev, {
+      role,
+      amount: auction.currentBid,
+      title: auction.title,
+      type: auction.type,
+    });
+    if (applied === prev) return null;
+    return {
+      ...applied,
+      replayLog: [
+        ...applied.replayLog,
+        { type: 'mp_auction_outcome', auctionId: auction.auctionId },
+      ],
+    };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -96,11 +104,44 @@ export function useMultiplayerSession({
     runProfileRef.current = runProfile;
   }, [runProfile]);
 
+  const syncAndReconcileProgress = useCallback(
+    async (roomId: string, nextState: GameState) => {
+      if (nextState.replayLog.length === 0) return;
+      const res = await syncPlayerProgress(roomId, localPlayerId, nextState);
+      if (res.ok) {
+        if (res.data.roomStatus === 'finished') {
+          setMpRoom((prev) =>
+            prev && prev.id === roomId ? { ...prev, status: 'finished' } : prev,
+          );
+          setShowMpAuctionModal(false);
+        }
+        return;
+      }
+
+      if (res.reason === 'conflict') {
+        if (res.roomStatus === 'finished') {
+          setMpRoom((prev) =>
+            prev && prev.id === roomId ? { ...prev, status: 'finished' } : prev,
+          );
+          setShowMpAuctionModal(false);
+        }
+        const refreshed = await fetchRoomPlayers(roomId);
+        if (refreshed.ok) {
+          setMpPlayers(refreshed.data);
+        }
+      }
+    },
+    [localPlayerId],
+  );
+
   useEffect(() => {
     if (!mpRoom) return;
     const unsubscribe = subscribeToRoom(mpRoom.id, {
       onRoomUpdate: (updated) => {
         setMpRoom(updated);
+        if (updated.status === 'finished') {
+          setShowMpAuctionModal(false);
+        }
         if (updated.status === 'playing' && !mpStartedRef.current) {
           mpStartedRef.current = true;
           closeSetupAndMpModals();
@@ -137,7 +178,7 @@ export function useMultiplayerSession({
               localPlayerId,
             );
             if (!next) return prev;
-            void syncPlayerProgress(mpRoom.id, localPlayerId, next);
+            void syncAndReconcileProgress(mpRoom.id, next);
             return next;
           });
         }
@@ -150,16 +191,17 @@ export function useMultiplayerSession({
     mpRoom?.id,
     setShowMultiplayerModal,
     startFreshGame,
+    syncAndReconcileProgress,
     updateGame,
   ]);
 
   const syncProgressIfPlaying = useCallback(
     (nextState: GameState) => {
       if (mpRoom && mpRoom.status === 'playing') {
-        void syncPlayerProgress(mpRoom.id, localPlayerId, nextState);
+        void syncAndReconcileProgress(mpRoom.id, nextState);
       }
     },
-    [localPlayerId, mpRoom],
+    [mpRoom, syncAndReconcileProgress],
   );
 
   const handleRoomJoined = useCallback(
@@ -272,7 +314,7 @@ export function useMultiplayerSession({
               localPlayerId,
             );
             if (!next) return prev;
-            void syncPlayerProgress(mpRoom.id, localPlayerId, next);
+            void syncAndReconcileProgress(mpRoom.id, next);
             return next;
           });
         }
@@ -281,7 +323,7 @@ export function useMultiplayerSession({
         mpActionBusyRef.current = false;
       }
     },
-    [activeMpAuction, localPlayerId, mpRoom, updateGame],
+    [activeMpAuction, localPlayerId, mpRoom, syncAndReconcileProgress, updateGame],
   );
 
   return {

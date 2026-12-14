@@ -1353,4 +1353,735 @@ describe('Serverless API Security (start-run, submit-run, multiplayer)', () => {
     expect(checkMemoryRateLimit('test:1.2.3.4', 2, 1000, 10_200)).toBe(true);
     expect(checkMemoryRateLimit('test:1.2.3.4', 2, 1000, 11_500)).toBe(false);
   });
+
+  it('MP-01 & MP-04: rejects empty, rewound, divergent, stale-revision, and post-finish sync_progress; accepts exact extensions atomically', async () => {
+    const q1Game = resolveQuarterEvent(
+      submitQuarterActions(
+        createInitialState('saas_ai', 'standard', { seed: 'ROOM-MP0101' }),
+        ['product_sprint', 'b2b_sales'],
+      ),
+      resolveQuarterEvent(
+        submitQuarterActions(
+          createInitialState('saas_ai', 'standard', { seed: 'ROOM-MP0101' }),
+          ['product_sprint', 'b2b_sales'],
+        ),
+        submitQuarterActions(
+          createInitialState('saas_ai', 'standard', { seed: 'ROOM-MP0101' }),
+          ['product_sprint', 'b2b_sales'],
+        ).activeEvent!.choices[0].id,
+      ).history[1]
+        ? submitQuarterActions(
+            createInitialState('saas_ai', 'standard', { seed: 'ROOM-MP0101' }),
+            ['product_sprint', 'b2b_sales'],
+          ).activeEvent!.choices[0].id
+        : 'default',
+    );
+    const q2Staged = submitQuarterActions(q1Game, [
+      'growth_campaign',
+      'team_culture',
+    ]);
+    const q2Game = resolveQuarterEvent(
+      q2Staged,
+      q2Staged.activeEvent!.choices[0].id,
+    );
+
+    const dbState: {
+      roomStatus: 'playing' | 'finished';
+      player: {
+        id: string;
+        room_id: string;
+        player_id: string;
+        industry: string;
+        industry_id: string;
+        quarter: number;
+        cash: number;
+        revenue: number;
+        valuation: number;
+        equity: number;
+        ending_status: string | null;
+        is_finished: boolean;
+        progress_revision: number;
+        replay_log: unknown[];
+      };
+    } = {
+      roomStatus: 'playing',
+      player: {
+        id: 'p-row-1',
+        room_id: 'room-mp01',
+        player_id: 'guest_p1',
+        industry: 'SaaS / AI',
+        industry_id: 'saas_ai',
+        quarter: 1,
+        cash: 250_000,
+        revenue: 14_400,
+        valuation: 300_000,
+        equity: 100,
+        ending_status: null,
+        is_finished: false,
+        progress_revision: 0,
+        replay_log: [],
+      },
+    };
+
+    mockCreateClient.mockReturnValue({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: null } }) },
+      rpc: vi.fn().mockResolvedValue({
+        data: null,
+        error: { code: '42883', message: 'function not found' },
+      }),
+      from: (table: string) => {
+        if (table === 'multiplayer_rooms') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: vi.fn().mockImplementation(async () => ({
+                  data: {
+                    id: 'room-mp01',
+                    room_code: 'MP0101',
+                    host_player_id: 'guest_p1',
+                    status: dbState.roomStatus,
+                    seed: 'ROOM-MP0101',
+                    market_sentiment: null,
+                  },
+                  error: null,
+                })),
+              }),
+            }),
+            update: () => ({
+              eq: () => ({
+                eq: vi.fn().mockResolvedValue({ error: null }),
+              }),
+            }),
+          };
+        }
+        if (table === 'multiplayer_players') {
+          return {
+            select: (cols?: string) => {
+              if (cols === 'is_finished') {
+                return {
+                  eq: vi.fn().mockResolvedValue({
+                    data: [{ is_finished: dbState.player.is_finished }],
+                    error: null,
+                  }),
+                };
+              }
+              return {
+                eq: () => ({
+                  eq: () => ({
+                    maybeSingle: vi.fn().mockImplementation(async () => ({
+                      data: { ...dbState.player },
+                      error: null,
+                    })),
+                  }),
+                }),
+              };
+            },
+            update: (patch: Record<string, unknown>) => {
+              let eqRevision: unknown;
+              const chain = {
+                eq: (col: string, val: unknown) => {
+                  if (col === 'progress_revision') eqRevision = val;
+                  return chain;
+                },
+                select: () => ({
+                  maybeSingle: vi.fn().mockImplementation(async () => {
+                    if (
+                      eqRevision !== undefined &&
+                      eqRevision !== dbState.player.progress_revision
+                    ) {
+                      return { data: null, error: null };
+                    }
+                    dbState.player = {
+                      ...dbState.player,
+                      ...(patch as typeof dbState.player),
+                    };
+                    return { data: { ...dbState.player }, error: null };
+                  }),
+                }),
+              };
+              return chain;
+            },
+          };
+        }
+        if (table === 'multiplayer_auctions') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: vi.fn().mockResolvedValue({ data: [], error: null }),
+              }),
+            }),
+            update: () => ({
+              eq: () => ({
+                eq: vi.fn().mockResolvedValue({ error: null }),
+              }),
+            }),
+          };
+        }
+        return {};
+      },
+    });
+
+    const mpToken = signHmacToken(
+      {
+        typ: 'mp_session',
+        rid: 'room-mp01',
+        pid: 'guest_p1',
+        uid: null,
+        exp: Date.now() + 60_000,
+      },
+      TEST_SECRET,
+    );
+
+    // Empty replay rejected -> 400
+    const { res: rEmpty, state: sEmpty } = makeRes();
+    await multiplayerHandler(
+      {
+        method: 'POST',
+        headers: { 'x-mp-token': mpToken },
+        body: { action: 'sync_progress', roomId: 'room-mp01', commands: [] },
+      },
+      rEmpty,
+    );
+    expect(sEmpty.status).toBe(400);
+
+    // Exact extension Q1 accepted -> 200 & revision=1
+    const { res: rQ1, state: sQ1 } = makeRes();
+    await multiplayerHandler(
+      {
+        method: 'POST',
+        headers: { 'x-mp-token': mpToken },
+        body: {
+          action: 'sync_progress',
+          roomId: 'room-mp01',
+          expectedRevision: 0,
+          commands: q1Game.replayLog,
+        },
+      },
+      rQ1,
+    );
+    expect(sQ1.status).toBe(200);
+    expect((sQ1.body as { progressRevision: number }).progressRevision).toBe(1);
+
+    // Divergent replay at same index rejected -> 409
+    const { res: rDiv, state: sDiv } = makeRes();
+    await multiplayerHandler(
+      {
+        method: 'POST',
+        headers: { 'x-mp-token': mpToken },
+        body: {
+          action: 'sync_progress',
+          roomId: 'room-mp01',
+          expectedRevision: 1,
+          commands: [
+            {
+              ...q1Game.replayLog[0],
+              ...(q1Game.replayLog[0].type === 'quarter_turn'
+                ? { actions: ['ops_optimization', 'team_culture'] as const }
+                : {}),
+            },
+            ...q2Game.replayLog.slice(1),
+          ],
+        },
+      },
+      rDiv,
+    );
+    expect(sDiv.status).toBe(409);
+
+    // Stale expectedRevision rejected -> 409 (concurrent sync protection)
+    const { res: rStale, state: sStale } = makeRes();
+    await multiplayerHandler(
+      {
+        method: 'POST',
+        headers: { 'x-mp-token': mpToken },
+        body: {
+          action: 'sync_progress',
+          roomId: 'room-mp01',
+          expectedRevision: 0,
+          commands: q2Game.replayLog,
+        },
+      },
+      rStale,
+    );
+    expect(sStale.status).toBe(409);
+
+    // Exact Q2 extension with expectedRevision=1 accepted -> 200 & revision=2
+    const { res: rQ2, state: sQ2 } = makeRes();
+    await multiplayerHandler(
+      {
+        method: 'POST',
+        headers: { 'x-mp-token': mpToken },
+        body: {
+          action: 'sync_progress',
+          roomId: 'room-mp01',
+          expectedRevision: 1,
+          commands: q2Game.replayLog,
+        },
+      },
+      rQ2,
+    );
+    expect(sQ2.status).toBe(200);
+    expect((sQ2.body as { progressRevision: number }).progressRevision).toBe(2);
+
+    // Shorter / rewound replay rejected -> 409
+    const { res: rShort, state: sShort } = makeRes();
+    await multiplayerHandler(
+      {
+        method: 'POST',
+        headers: { 'x-mp-token': mpToken },
+        body: {
+          action: 'sync_progress',
+          roomId: 'room-mp01',
+          expectedRevision: 2,
+          commands: q1Game.replayLog,
+        },
+      },
+      rShort,
+    );
+    expect(sShort.status).toBe(409);
+
+    // Finished player rejected -> 409
+    dbState.player.is_finished = true;
+    const { res: rFinPlayer, state: sFinPlayer } = makeRes();
+    await multiplayerHandler(
+      {
+        method: 'POST',
+        headers: { 'x-mp-token': mpToken },
+        body: {
+          action: 'sync_progress',
+          roomId: 'room-mp01',
+          expectedRevision: 2,
+          commands: q2Game.replayLog,
+        },
+      },
+      rFinPlayer,
+    );
+    expect(sFinPlayer.status).toBe(409);
+
+    // Finished room rejected -> 409
+    dbState.player.is_finished = false;
+    dbState.roomStatus = 'finished';
+    const { res: rFinRoom, state: sFinRoom } = makeRes();
+    await multiplayerHandler(
+      {
+        method: 'POST',
+        headers: { 'x-mp-token': mpToken },
+        body: {
+          action: 'sync_progress',
+          roomId: 'room-mp01',
+          expectedRevision: 2,
+          commands: q2Game.replayLog,
+        },
+      },
+      rFinRoom,
+    );
+    expect(sFinRoom.status).toBe(409);
+  });
+
+  it('MP-03, MP-04, MP-05 & MP-07: enforces atomic auction settlement, finished checks, idempotent guest rejoin, and unique open auction', async () => {
+    const playersInRoom: Array<{
+      id: string;
+      room_id: string;
+      player_id: string;
+      user_id: string | null;
+      display_name: string;
+      company_name: string;
+      industry: string;
+      industry_id: string;
+      quarter: number;
+      cash: number;
+      revenue: number;
+      valuation: number;
+      equity: number;
+      ending_status: string | null;
+      is_finished: boolean;
+      progress_revision: number;
+    }> = [];
+
+    mockCreateClient.mockReturnValue({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: null } }) },
+      from: (table: string) => {
+        if (table === 'multiplayer_rooms') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: {
+                    id: 'room-guest',
+                    room_code: 'GST123',
+                    host_player_id: 'host_1',
+                    status: 'lobby',
+                    max_quarters: 16,
+                    seed: 'ROOM-GST123',
+                    market_sentiment: null,
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'multiplayer_players') {
+          return {
+            select: () => ({
+              eq: vi.fn().mockImplementation(async () => ({
+                data: [...playersInRoom],
+                error: null,
+              })),
+            }),
+            upsert: vi.fn(async (row: (typeof playersInRoom)[number]) => {
+              const idx = playersInRoom.findIndex(
+                (p) => p.player_id === row.player_id,
+              );
+              if (idx >= 0) {
+                playersInRoom[idx] = { ...playersInRoom[idx], ...row };
+              } else {
+                playersInRoom.push({
+                  ...row,
+                  id: `row-${playersInRoom.length + 1}`,
+                  progress_revision: 0,
+                });
+              }
+              return { error: null };
+            }),
+          };
+        }
+        return {};
+      },
+    });
+
+    // MP-05: First guest join creates 1 guest row and returns signed guestToken
+    const { res: rJoin1, state: sJoin1 } = makeRes();
+    await multiplayerHandler(
+      {
+        method: 'POST',
+        headers: {},
+        body: {
+          action: 'join_room',
+          roomCode: 'GST123',
+          playerId: 'spoofed_client_id',
+          profile: { founderName: 'Guest1', companyName: 'G1', industry: 'saas_ai' },
+        },
+      },
+      rJoin1,
+    );
+    expect(sJoin1.status).toBe(200);
+    const join1Body = sJoin1.body as {
+      playerId: string;
+      guestToken: string;
+    };
+    expect(join1Body.playerId).toMatch(/^guest_/);
+    expect(join1Body.playerId).not.toBe('spoofed_client_id');
+    expect(join1Body.guestToken).toBeTruthy();
+    expect(playersInRoom).toHaveLength(1);
+
+    // Repeating join_room with guestToken reuses the exact same player row
+    const { res: rJoin2, state: sJoin2 } = makeRes();
+    await multiplayerHandler(
+      {
+        method: 'POST',
+        headers: { 'x-mp-guest-token': join1Body.guestToken },
+        body: {
+          action: 'join_room',
+          roomCode: 'GST123',
+          playerId: 'another_spoofed_id',
+          profile: { founderName: 'Guest1', companyName: 'G1-Renamed', industry: 'saas_ai' },
+        },
+      },
+      rJoin2,
+    );
+    expect(sJoin2.status).toBe(200);
+    expect((sJoin2.body as { playerId: string }).playerId).toBe(join1Body.playerId);
+    expect(playersInRoom).toHaveLength(1);
+
+    // MP-07: auction_create returns 409 on Postgres unique index violation (23505)
+    mockCreateClient.mockReturnValue({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: null } }) },
+      from: (table: string) => {
+        if (table === 'multiplayer_rooms') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: vi.fn().mockResolvedValue({
+                  data: {
+                    id: 'room-auc-err',
+                    host_player_id: 'guest_p1',
+                    status: 'playing',
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'multiplayer_auctions') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+                }),
+              }),
+            }),
+            insert: () => ({
+              select: () => ({
+                single: vi.fn().mockResolvedValue({
+                  data: null,
+                  error: {
+                    code: '23505',
+                    message: 'duplicate key value violates unique constraint "uq_one_open_auction_per_room"',
+                  },
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'multiplayer_players') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  maybeSingle: vi.fn().mockResolvedValue({
+                    data: {
+                      id: 'p1',
+                      room_id: 'room-auc-err',
+                      player_id: 'guest_p1',
+                      company_name: 'Alpha',
+                      cash: 500_000,
+                      valuation: 1_000_000,
+                      is_finished: false,
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        return {};
+      },
+    });
+
+    const aucToken = signHmacToken(
+      {
+        typ: 'mp_session',
+        rid: 'room-auc-err',
+        pid: 'guest_p1',
+        uid: null,
+        exp: Date.now() + 60_000,
+      },
+      TEST_SECRET,
+    );
+    const { res: rAuc409, state: sAuc409 } = makeRes();
+    await multiplayerHandler(
+      {
+        method: 'POST',
+        headers: { 'x-mp-token': aucToken },
+        body: {
+          action: 'auction_create',
+          roomId: 'room-auc-err',
+          type: 'strategic_contract',
+        },
+      },
+      rAuc409,
+    );
+    expect(sAuc409.status).toBe(409);
+
+    // MP-03 & MP-04: auction_bid rejects finished player; auction_settle rejects insufficient cash and concurrent bid CAS miss
+    const p2Token = signHmacToken(
+      {
+        typ: 'mp_session',
+        rid: 'room-auc-2',
+        pid: 'guest_p2',
+        uid: null,
+        exp: Date.now() + 60_000,
+      },
+      TEST_SECRET,
+    );
+    const aucScenario = {
+      roomStatus: 'playing' as 'playing' | 'finished',
+      p2Finished: true,
+      p1Cash: 50_000,
+      casMiss: false,
+    };
+
+    mockCreateClient.mockReturnValue({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: null } }) },
+      rpc: vi.fn().mockResolvedValue({
+        data: null,
+        error: { code: '42883', message: 'function not found' },
+      }),
+      from: (table: string) => {
+        if (table === 'multiplayer_rooms') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: vi.fn().mockImplementation(async () => ({
+                  data: {
+                    id: 'room-auc-2',
+                    host_player_id: 'guest_p1',
+                    status: aucScenario.roomStatus,
+                  },
+                  error: null,
+                })),
+              }),
+            }),
+          };
+        }
+        if (table === 'multiplayer_auctions') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  maybeSingle: vi.fn().mockResolvedValue({
+                    data: {
+                      id: 'auc-2',
+                      room_id: 'room-auc-2',
+                      type: 'strategic_contract',
+                      title: 'Contract',
+                      description: 'Desc',
+                      target_player_id: null,
+                      target_company_name: 'Enterprise',
+                      target_valuation: 300_000,
+                      initiator_player_id: 'guest_p1',
+                      initiator_name: 'P1',
+                      starting_price: 80_000,
+                      current_bid: 100_000,
+                      leader_player_id: 'guest_p1',
+                      leader_name: 'P1',
+                      status: 'open',
+                      reward_summary: '+120 Users',
+                      bids: [],
+                      created_at: '2026-12-10T00:00:00Z',
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+            update: () => {
+              const chain = {
+                eq: () => chain,
+                select: () => ({
+                  maybeSingle: vi.fn().mockImplementation(async () => ({
+                    data: aucScenario.casMiss ? null : { id: 'auc-2', status: 'settled' },
+                    error: null,
+                  })),
+                }),
+              };
+              return chain;
+            },
+          };
+        }
+        if (table === 'multiplayer_players') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: (_col: string, pid: string) => ({
+                  maybeSingle: vi.fn().mockImplementation(async () => ({
+                    data:
+                      pid === 'guest_p2'
+                        ? {
+                            player_id: 'guest_p2',
+                            company_name: 'P2',
+                            cash: 500_000,
+                            is_finished: aucScenario.p2Finished,
+                          }
+                        : {
+                            player_id: 'guest_p1',
+                            company_name: 'P1',
+                            cash: aucScenario.p1Cash,
+                            is_finished: false,
+                          },
+                    error: null,
+                  })),
+                }),
+              }),
+            }),
+          };
+        }
+        return {};
+      },
+    });
+
+    // Finished bidder rejected -> 409
+    const { res: rBidFin, state: sBidFin } = makeRes();
+    await multiplayerHandler(
+      {
+        method: 'POST',
+        headers: { 'x-mp-token': p2Token },
+        body: {
+          action: 'auction_bid',
+          roomId: 'room-auc-2',
+          auctionId: 'auc-2',
+          amount: 120_000,
+        },
+      },
+      rBidFin,
+    );
+    expect(sBidFin.status).toBe(409);
+
+    // Leader has insufficient cash at settle -> 400
+    const p1Token = signHmacToken(
+      {
+        typ: 'mp_session',
+        rid: 'room-auc-2',
+        pid: 'guest_p1',
+        uid: null,
+        exp: Date.now() + 60_000,
+      },
+      TEST_SECRET,
+    );
+    const { res: rSettleCash, state: sSettleCash } = makeRes();
+    await multiplayerHandler(
+      {
+        method: 'POST',
+        headers: { 'x-mp-token': p1Token },
+        body: {
+          action: 'auction_settle',
+          roomId: 'room-auc-2',
+          auctionId: 'auc-2',
+          status: 'settled',
+        },
+      },
+      rSettleCash,
+    );
+    expect(sSettleCash.status).toBe(400);
+
+    // Concurrent bid invalidates settle via CAS -> 409
+    aucScenario.p1Cash = 500_000;
+    aucScenario.casMiss = true;
+    const { res: rSettleCas, state: sSettleCas } = makeRes();
+    await multiplayerHandler(
+      {
+        method: 'POST',
+        headers: { 'x-mp-token': p1Token },
+        body: {
+          action: 'auction_settle',
+          roomId: 'room-auc-2',
+          auctionId: 'auc-2',
+          status: 'settled',
+        },
+      },
+      rSettleCas,
+    );
+    expect(sSettleCas.status).toBe(409);
+
+    // Settling in finished room rejected -> 409
+    aucScenario.roomStatus = 'finished';
+    const { res: rSettleFin, state: sSettleFin } = makeRes();
+    await multiplayerHandler(
+      {
+        method: 'POST',
+        headers: { 'x-mp-token': p1Token },
+        body: {
+          action: 'auction_settle',
+          roomId: 'room-auc-2',
+          auctionId: 'auc-2',
+          status: 'settled',
+        },
+      },
+      rSettleFin,
+    );
+    expect(sSettleFin.status).toBe(409);
+  });
 });
