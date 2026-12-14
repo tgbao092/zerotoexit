@@ -189,6 +189,53 @@ export const ACTION_DEFINITIONS: Record<ActionId, ActionDefinition> = {
       failureLabel: 'Thanh tra phạt -$55K Tiền mặt, -10 Tinh thần',
     },
   },
+  poach_rival_squad: {
+    id: 'poach_rival_squad',
+    title: 'Chiêu mộ Nhóm Cốt lõi Đối thủ',
+    subtitle: 'Rival Squad Raid',
+    description:
+      'Săn trực tiếp nhóm kỹ sư & sản phẩm chủ lực của đối thủ dẫn đầu; có CMO/CTO giúp tăng mạnh tỷ lệ thành công.',
+    oneTimeCost: 24_000,
+    riskLevel: 'high',
+    tags: ['Cần đối thủ còn hoạt động', 'CMO/CTO tăng tỷ lệ thắng', 'Rủi ro bị phản công'],
+    gamble: {
+      successChance: 0.58,
+      successLabel:
+        '+7 Chất lượng SP, +10% Users, -12% DT & -3 SP đối thủ đầu, +6 Loyalty CTO',
+      failureLabel:
+        '-$18K Tiền mặt, -8 Tinh thần, -10 Loyalty CMO, +6% DT đối thủ đầu',
+    },
+  },
+  debt_for_speed_sprint: {
+    id: 'debt_for_speed_sprint',
+    title: 'Cắt góc Kỹ thuật để Chạy nước rút',
+    subtitle: 'Tech-Debt Blitz',
+    description:
+      'Bỏ qua kiểm thử & tái cấu trúc để tung gói thương mại gấp; có CTO giúp giảm rủi ro nhưng tích lũy nợ kỹ thuật.',
+    oneTimeCost: 12_000,
+    riskLevel: 'high',
+    tags: ['+14/+18 Nợ kỹ thuật', 'Ảnh hưởng Loyalty CTO', 'Tăng tốc Users & ARPU'],
+    gamble: {
+      successChance: 0.62,
+      successLabel: '+18% Người dùng, +5% ARPU, +14 Nợ kỹ thuật, -8 Loyalty CTO',
+      failureLabel: '-6 Tinh thần, -4 Chất lượng SP, +18 Nợ kỹ thuật, -14 Loyalty CTO',
+    },
+  },
+  cfo_structured_credit: {
+    id: 'cfo_structured_credit',
+    title: 'Hạn mức Tín dụng Vốn lưu động',
+    subtitle: 'CFO Working-Capital Line',
+    description:
+      'Mở hạn mức tín dụng ngắn hạn không pha loãng cổ phần (cần có CFO hoặc đã gọi ít nhất 1 vòng vốn).',
+    oneTimeCost: 6_000,
+    riskLevel: 'high',
+    tags: ['Cần CFO hoặc ≥ 1 vòng vốn', 'Không pha loãng CP', 'CFO & Bùng nổ Vốn tăng tỷ lệ'],
+    gamble: {
+      successChance: 0.6,
+      successLabel: '+$85K Tiền mặt, +$4K Burn nền, +8 Loyalty CFO',
+      failureLabel: '+$12K Chi phí quý, -6 Tinh thần, -12 Loyalty CFO',
+    },
+  },
 };
 
 export const ACTION_ORDER: ActionId[] = [
@@ -210,6 +257,9 @@ export const WILDCARD_ACTION_IDS: ActionId[] = [
   'hardcore_layoffs',
   'aggressive_data_monetization',
   'regulatory_arbitrage',
+  'poach_rival_squad',
+  'debt_for_speed_sprint',
+  'cfo_structured_credit',
 ];
 
 export function pickQuarterlyWildcards(
@@ -288,6 +338,37 @@ export function getEffectiveGambleInfo(
     if (isLowRunway && state.productScore >= 40) {
       bonus += 0.12;
       bonusLabel = bonusLabel ? `${bonusLabel}, +12% cứu nguy` : '+12% tập trung cứu nguy';
+    }
+  } else if (def.id === 'poach_rival_squad') {
+    if (hasCmo) {
+      bonus += 0.12;
+      bonusLabel = '+12% từ CMO';
+    }
+    if (hasCto) {
+      bonus += 0.08;
+      bonusLabel = bonusLabel ? `${bonusLabel}, +8% từ CTO` : '+8% từ CTO';
+    }
+  } else if (def.id === 'debt_for_speed_sprint') {
+    if (hasCto) {
+      bonus += 0.14;
+      bonusLabel = '+14% từ CTO';
+    }
+    if (isLowRunway) {
+      bonus += 0.08;
+      bonusLabel = bonusLabel ? `${bonusLabel}, +8% cứu nguy` : '+8% cứu nguy';
+    }
+  } else if (def.id === 'cfo_structured_credit') {
+    if (hasCfo) {
+      bonus += 0.18;
+      bonusLabel = '+18% từ CFO';
+    }
+    if (state.marketSentiment === 'capital_boom') {
+      bonus += 0.08;
+      bonusLabel = bonusLabel ? `${bonusLabel}, +8% Bùng nổ Vốn` : '+8% Bùng nổ Vốn';
+    }
+    if (isLowRunway) {
+      bonus += 0.1;
+      bonusLabel = bonusLabel ? `${bonusLabel}, +10% cứu nguy` : '+10% cứu nguy';
     }
   }
 
@@ -385,7 +466,7 @@ export function getAvailableActions(state: GameState): ActionAvailability[] {
     const withStreakTag = (tags: string[]) =>
       diminishingTag ? [...tags, diminishingTag] : tags;
 
-    if (id === 'competitive_strike' || id === 'predatory_pricing') {
+    if (id === 'competitive_strike' || id === 'predatory_pricing' || id === 'poach_rival_squad') {
       const hasActiveCompetitor = (state.competitors ?? []).some(
         (c) => !c.isAcquired,
       );
@@ -402,6 +483,35 @@ export function getAvailableActions(state: GameState): ActionAvailability[] {
           ? undefined
           : 'Bạn đã thâu tóm toàn bộ đối thủ trong ngành.',
         dynamicCost: lowRunwayPredatoryCost,
+        dynamicTags: withStreakTag(tags),
+        effectiveGamble,
+      };
+    }
+
+    if (id === 'cfo_structured_credit') {
+      const hasCfo = (state.executives ?? []).some((e) => e.role === 'CFO');
+      const unlocked = hasCfo || state.fundingRound >= 1;
+      return {
+        definition: def,
+        available: unlocked,
+        reason: unlocked
+          ? undefined
+          : 'Cần có CFO hoặc đã hoàn tất ít nhất 1 vòng gọi vốn.',
+        dynamicCost: def.oneTimeCost,
+        dynamicTags: withStreakTag(def.tags),
+        effectiveGamble,
+      };
+    }
+
+    if (id === 'debt_for_speed_sprint') {
+      const tags =
+        state.techDebt >= 30
+          ? [...def.tags, `Nợ kỹ thuật hiện tại: ${state.techDebt}/100`]
+          : def.tags;
+      return {
+        definition: def,
+        available: true,
+        dynamicCost: def.oneTimeCost,
         dynamicTags: withStreakTag(tags),
         effectiveGamble,
       };

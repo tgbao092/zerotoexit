@@ -1581,6 +1581,144 @@ export const MARKET_EVENTS: MarketEvent[] = [
       },
     ],
   },
+  {
+    id: 'market_shift_tech_wave',
+    title: 'Làn sóng Đổi mới Công nghệ & AI Bùng phát',
+    category: 'Thị trường',
+    description:
+      'Chu kỳ công nghệ mới mở ra làn sóng nâng cấp sản phẩm; thị trường thưởng mạnh cho startup tăng trưởng nhanh.',
+    choices: [
+      {
+        id: 'ride_tech_wave_shift',
+        label: 'Bơm ngân sách R&D bắt trọn làn sóng công nghệ',
+        description: 'Tăng chi phí quý để đẩy sản phẩm và mở rộng tập người dùng mới.',
+        impactHint: '+$12K Chi phí quý, +4 Chất lượng SP, +8% Người dùng · Chuyển pha: Sóng Công nghệ',
+        effect: {
+          burnDelta: 12_000,
+          productDelta: 4,
+          usersMultiplier: 1.08,
+          marketSentimentOverride: 'tech_wave',
+        },
+      },
+      {
+        id: 'monetize_wave_enterprise',
+        label: 'Đóng gói tính năng mới bán thêm cho khách doanh nghiệp',
+        description: 'Nâng ARPU nhưng đội ngũ chịu thêm áp lực triển khai.',
+        impactHint: '+$8K Chi phí quý, +5% ARPU, -2 Tinh thần · Chuyển pha: Sóng Công nghệ',
+        effect: {
+          burnDelta: 8_000,
+          arpuMultiplier: 1.05,
+          moraleDelta: -2,
+          marketSentimentOverride: 'tech_wave',
+        },
+      },
+      {
+        id: 'stay_pragmatic_margin',
+        label: 'Giữ kỷ luật chi phí, ưu tiên biên lợi nhuận an toàn',
+        description: 'Hạ burn nền và giữ nhịp ổn định khi thị trường bước vào pha thận trọng.',
+        impactHint: '-$4K Burn nền, +2 Tinh thần · Chuyển pha: Vĩ mô Thận trọng',
+        effect: {
+          baseBurnDelta: -4_000,
+          moraleDelta: 2,
+          marketSentimentOverride: 'macro_caution',
+        },
+      },
+    ],
+  },
+  {
+    id: 'market_shift_capital_boom',
+    title: 'Dòng vốn Đầu tư Mạo hiểm Đảo chiều Tích cực',
+    category: 'Thị trường',
+    description:
+      'Các quỹ đầu tư giải ngân trở lại mạnh mẽ, ưu tiên các startup có định hướng gọi vốn và tăng trưởng rõ ràng.',
+    choices: [
+      {
+        id: 'ride_capital_boom_roadshow',
+        label: 'Tổ chức Roadshow kết nối các quỹ lớn',
+        description: 'Tốn chi phí quan hệ nhà đầu tư nhưng nâng bội số định giá và gắn kết CFO.',
+        impactHint: '+$10K Chi phí quý, +0.25x Định giá, +8 Loyalty CFO · Chuyển pha: Bùng nổ Vốn',
+        effect: {
+          burnDelta: 10_000,
+          valuationMultiplierDelta: 0.25,
+          executiveLoyaltyDeltas: { CFO: 8 },
+          marketSentimentOverride: 'capital_boom',
+        },
+      },
+      {
+        id: 'raise_warm_pre_commitment',
+        label: 'Chốt cam kết vốn sớm với nhà đầu tư hiện hữu',
+        description: 'Nhận ngay tiền mặt bổ sung, đổi lại pha loãng nhẹ cổ phần.',
+        impactHint: '+$40K Tiền mặt, -2% Cổ phần · Chuyển pha: Bùng nổ Vốn',
+        effect: {
+          cashDelta: 40_000,
+          equityDelta: -2,
+          marketSentimentOverride: 'capital_boom',
+        },
+      },
+      {
+        id: 'reinvest_product_moat',
+        label: 'Từ chối chạy theo vốn, dồn lực xây hào lũy sản phẩm',
+        description: 'Cải thiện chất lượng và trả bớt nợ kỹ thuật để đón sóng công nghệ.',
+        impactHint: '+5 Chất lượng SP, -10 Nợ kỹ thuật, +3 Tinh thần · Chuyển pha: Sóng Công nghệ',
+        effect: {
+          productDelta: 5,
+          techDebtDelta: -10,
+          moraleDelta: 3,
+          marketSentimentOverride: 'tech_wave',
+        },
+      },
+    ],
+  },
+  {
+    id: 'market_shift_macro_caution',
+    title: 'Thị trường Chuyển pha Thắt chặt Thanh khoản',
+    category: 'Thị trường',
+    description:
+      'Nhà đầu tư và khách hàng chuyển sang ưu tiên hiệu quả dòng tiền, cắt giảm các khoản chi thử nghiệm.',
+    choices: [
+      {
+        id: 'shift_profitability_discipline',
+        label: 'Siết chi phí vận hành theo kỷ luật dòng tiền',
+        description: 'Giảm burn nền và củng cố niềm tin của CFO dù tinh thần giảm nhẹ.',
+        impactHint: '-$6K Burn nền, -3 Tinh thần, +8 Loyalty CFO · Chuyển pha: Vĩ mô Thận trọng',
+        effect: {
+          baseBurnDelta: -6_000,
+          moraleDelta: -3,
+          executiveLoyaltyDeltas: { CFO: 8 },
+          marketSentimentOverride: 'macro_caution',
+        },
+      },
+      {
+        id: 'defend_retention_value',
+        label: 'Tập trung giữ chân khách trả phí cao & dọn nợ kỹ thuật',
+        description: 'Tăng ARPU và độ ổn định hệ thống, chấp nhận mất nhẹ khách nhỏ.',
+        impactHint: '+4% ARPU, -4% Người dùng, -8 Nợ kỹ thuật · Chuyển pha: Vĩ mô Thận trọng',
+        effect: {
+          arpuMultiplier: 1.04,
+          usersMultiplier: 0.96,
+          techDebtDelta: -8,
+          marketSentimentOverride: 'macro_caution',
+        },
+      },
+      {
+        id: 'contrarian_market_grab',
+        label: 'Đi ngược đám đông: đốt ngân sách chiếm thị phần khi đối thủ co cụm',
+        description: 'Tốn chi phí quý để kéo người dùng mới và ép doanh thu đối thủ dẫn đầu.',
+        impactHint: '+$16K Chi phí quý, +10% Users, -3 Tinh thần, -7% DT đối thủ đầu · Chuyển pha: Sóng Công nghệ',
+        effect: {
+          burnDelta: 16_000,
+          usersMultiplier: 1.1,
+          moraleDelta: -3,
+          rivalEffect: {
+            target: 'leader',
+            revenueMultiplier: 0.93,
+            reactionLabel: 'Bị chiếm thị phần khi co cụm phòng thủ',
+          },
+          marketSentimentOverride: 'tech_wave',
+        },
+      },
+    ],
+  },
   ...INDUSTRY_EVENTS,
 ];
 
@@ -1884,6 +2022,162 @@ export function buildConsequenceEvent(
           },
         ],
       };
+
+    case 'consequence_rival_counterstrike': {
+      const rivalName = rival?.name ?? 'Đối thủ dẫn đầu';
+      return {
+        id: 'consequence_rival_counterstrike',
+        title: `${rivalName} mở chiến dịch phản công toàn diện`,
+        category: 'Đối thủ',
+        causalLink,
+        description: `Trước đà tăng trưởng hoặc đòn săn nhân sự của bạn, ${rivalName} tung gói ưu đãi giữ khách và giành lại hợp đồng trọng điểm.`,
+        choices: [
+          {
+            id: 'counterstrike_match_defense',
+            label: 'Tăng ngân sách phòng thủ & giữ chân khách hàng',
+            description: 'Chặn đứng đà phản công của đối thủ nhưng tốn chi phí quý và sức đội ngũ.',
+            impactHint: '+$14K Chi phí quý, -3 Tinh thần, -8% DT đối thủ đầu',
+            effect: {
+              burnDelta: 14_000,
+              moraleDelta: -3,
+              rivalEffect: {
+                target: 'leader',
+                revenueMultiplier: 0.92,
+                reactionLabel: 'Bị chặn đứng đợt phản công',
+              },
+            },
+          },
+          {
+            id: 'counterstrike_lock_enterprise',
+            label: 'Khóa gói doanh nghiệp trả trước theo đề xuất CMO',
+            description: 'Thu tiền mặt và tăng ARPU nhưng mất nhẹ nhóm khách nhỏ.',
+            impactHint: '+$15K Tiền mặt, +4% ARPU, -5% Người dùng, +6 Loyalty CMO',
+            effect: {
+              cashDelta: 15_000,
+              arpuMultiplier: 1.04,
+              usersMultiplier: 0.95,
+              executiveLoyaltyDeltas: { CMO: 6 },
+            },
+          },
+          {
+            id: 'counterstrike_absorb_focus',
+            label: 'Không chạy đua chi phí, tập trung nâng cấp sản phẩm',
+            description: 'Nhường một phần thị phần ngắn hạn cho đối thủ để giữ tinh thần và chất lượng SP.',
+            impactHint: '-7% Người dùng, +3 Chất lượng SP, +2 Tinh thần, +7% DT đối thủ đầu',
+            effect: {
+              usersMultiplier: 0.93,
+              productDelta: 3,
+              moraleDelta: 2,
+              rivalEffect: {
+                target: 'leader',
+                revenueMultiplier: 1.07,
+                reactionLabel: 'Giành lại thị phần sau đợt phản công',
+              },
+            },
+          },
+        ],
+      };
+    }
+
+    case 'consequence_clevel_strategy_clash':
+      return {
+        id: 'consequence_clevel_strategy_clash',
+        title: 'Xung đột Chiến lược Ban Điều hành C-Level',
+        category: 'Nội bộ',
+        causalLink,
+        description:
+          'Áp lực dòng tiền, nợ kỹ thuật hoặc bất đồng định hướng khiến các lãnh đạo C-Level tranh cãi gay gắt về thứ tự ưu tiên quý này.',
+        choices: [
+          {
+            id: 'clash_back_cfo_discipline',
+            label: 'Ủng hộ CFO — Siết kỷ luật chi tiêu & burn nền',
+            description: 'Hạ chi phí cố định và tăng gắn kết CFO nhưng giảm nhẹ tăng trưởng và loyalty CMO.',
+            impactHint: '-$5K Burn nền, -4% Người dùng, +12 Loyalty CFO, -8 Loyalty CMO',
+            effect: {
+              baseBurnDelta: -5_000,
+              usersMultiplier: 0.96,
+              executiveLoyaltyDeltas: { CFO: 12, CMO: -8 },
+            },
+          },
+          {
+            id: 'clash_back_cto_architecture',
+            label: 'Ủng hộ CTO — Dồn lực vá kiến trúc & giảm nợ kỹ thuật',
+            description: 'Tăng chất lượng SP và giảm mạnh nợ kỹ thuật nhưng tốn chi phí quý.',
+            impactHint: '+$10K Chi phí quý, +5 Chất lượng SP, -15 Nợ kỹ thuật, +12 Loyalty CTO, -6 Loyalty CFO',
+            effect: {
+              burnDelta: 10_000,
+              productDelta: 5,
+              techDebtDelta: -15,
+              executiveLoyaltyDeltas: { CTO: 12, CFO: -6 },
+            },
+          },
+          {
+            id: 'clash_compromise_charter',
+            label: 'Thỏa hiệp phân bổ ngân sách đồng đều cho cả ba khối',
+            description: 'Chi thêm tiền mặt để hạ nhiệt nội bộ và giữ loyalty toàn ban điều hành.',
+            impactHint: '-$14K Tiền mặt, +5 Tinh thần, -6 Nợ kỹ thuật, +6 Loyalty CTO/CMO/CFO',
+            effect: {
+              cashDelta: -14_000,
+              moraleDelta: 5,
+              techDebtDelta: -6,
+              executiveLoyaltyDeltas: { CTO: 6, CMO: 6, CFO: 6 },
+            },
+          },
+        ],
+      };
+
+    case 'consequence_tech_debt_credibility': {
+      const rivalName = rival?.name ?? 'Đối thủ dẫn đầu';
+      return {
+        id: 'consequence_tech_debt_credibility',
+        title: `${rivalName} khai thác lỗ hổng ổn định hệ thống`,
+        category: 'Đối thủ',
+        causalLink,
+        description: `Nợ kỹ thuật tích tụ sau những đợt chạy nước rút bị ${rivalName} đem ra so sánh trực tiếp trước khách hàng doanh nghiệp.`,
+        choices: [
+          {
+            id: 'credibility_public_hardening',
+            label: 'Công bố lộ trình khắc phục & bơm ngân sách gia cố hạ tầng',
+            description: 'Giảm mạnh nợ kỹ thuật và lấy lại niềm tin CTO.',
+            impactHint: '+$12K Chi phí quý, +4 Chất lượng SP, -18 Nợ kỹ thuật, +8 Loyalty CTO',
+            effect: {
+              burnDelta: 12_000,
+              productDelta: 4,
+              techDebtDelta: -18,
+              executiveLoyaltyDeltas: { CTO: 8 },
+            },
+          },
+          {
+            id: 'credibility_sla_rebate',
+            label: 'Hoàn phí SLA cho khách lớn & tối ưu lõi ổn định',
+            description: 'Giảm nhẹ doanh thu quý để giữ chân khách và kìm đối thủ.',
+            impactHint: '-9% Doanh thu quý, +2 Tinh thần, -8 Nợ kỹ thuật, -5% DT đối thủ đầu',
+            effect: {
+              revenueMultiplier: 0.91,
+              moraleDelta: 2,
+              techDebtDelta: -8,
+              rivalEffect: {
+                target: 'leader',
+                revenueMultiplier: 0.95,
+                reactionLabel: 'Không lôi kéo được khách hàng doanh nghiệp',
+              },
+            },
+          },
+          {
+            id: 'credibility_push_roadmap',
+            label: 'Phớt lờ chỉ trích, tiếp tục đẩy tính năng thương mại',
+            description: 'Không tốn chi phí quý nhưng mất khách và tích thêm nợ kỹ thuật.',
+            impactHint: '-7% Người dùng, -5 Tinh thần, +6 Nợ kỹ thuật, -10 Loyalty CTO',
+            effect: {
+              usersMultiplier: 0.93,
+              moraleDelta: -5,
+              techDebtDelta: 6,
+              executiveLoyaltyDeltas: { CTO: -10 },
+            },
+          },
+        ],
+      };
+    }
   }
 }
 
@@ -1944,6 +2238,9 @@ export function pickMarketEvent(
     }
     if (e.id === 'late_regional_expansion') {
       return (context.quarter ?? 1) >= 8;
+    }
+    if (e.id.startsWith('market_shift_')) {
+      return (context.quarter ?? 1) >= 5;
     }
     return true;
   };

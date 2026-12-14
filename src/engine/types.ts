@@ -41,7 +41,10 @@ export type ActionId =
   | 'founder_stunt_pr'
   | 'hardcore_layoffs'
   | 'aggressive_data_monetization'
-  | 'regulatory_arbitrage';
+  | 'regulatory_arbitrage'
+  | 'poach_rival_squad'
+  | 'debt_for_speed_sprint'
+  | 'cfo_structured_credit';
 
 export type ActionRiskLevel = 'standard' | 'high' | 'extreme';
 
@@ -93,7 +96,10 @@ export type ConsequenceEventId =
   | 'consequence_ai_breakthrough_reward'
   | 'consequence_distressed_buyout'
   | 'consequence_layoff_exodus'
-  | 'consequence_tech_debt_outage';
+  | 'consequence_tech_debt_outage'
+  | 'consequence_rival_counterstrike'
+  | 'consequence_clevel_strategy_clash'
+  | 'consequence_tech_debt_credibility';
 
 export interface PendingConsequence {
   id: ConsequenceEventId;
@@ -284,6 +290,8 @@ export interface EventChoiceEffect {
   valuationMultiplierDelta?: number;
   immediateExitTier?: 'acquisition';
   exitValuationDiscount?: number;
+  techDebtDelta?: number;
+  marketSentimentOverride?: MarketSentimentId;
   auctionAction?: AuctionActionEffect;
   executiveLoyaltyDeltas?: Partial<Record<ExecutiveRole, number>>;
   poachResolution?: {

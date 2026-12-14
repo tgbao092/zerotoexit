@@ -1120,7 +1120,7 @@ export function resolveQuarterEvent(
 
   const cto = state.executives.find((e) => e.role === 'CTO');
   const cmo = state.executives.find((e) => e.role === 'CMO');
-  const sentiment = state.marketSentiment;
+  let sentiment = state.marketSentiment;
   const { effectiveTam, saturation } = computeMarketSaturation(state);
   const growthSaturationFactor = Math.max(0.08, saturation);
   const effectiveCac = computeEffectiveCac(state);
@@ -1149,6 +1149,9 @@ export function resolveQuarterEvent(
   let predatoryPricingQuarters = state.predatoryPricingQuarters;
   let actionRevenueMultiplier = 1;
   let extraBurnFromActions = 0;
+  let extraTechDebtFromActions = 0;
+  let rivalSquadRaidOutcome: 'win' | 'fail' | null = null;
+  let debtSprintFailed = false;
   const gambleOutcomes: GambleOutcome[] = [];
   const cLevelLoyaltyDeltaFromActions: Partial<Record<ExecutiveRole, number>> = {};
 
@@ -1413,6 +1416,83 @@ export function resolveQuarterEvent(
         });
         break;
       }
+      case 'poach_rival_squad': {
+        const { success, effectiveChance } = rollActionGamble(actionId);
+        if (success) {
+          productScore += 7;
+          users = Math.round(users * 1.1);
+          rivalSquadRaidOutcome = 'win';
+          cLevelLoyaltyDeltaFromActions.CTO =
+            (cLevelLoyaltyDeltaFromActions.CTO ?? 0) + 6;
+        } else {
+          cash -= 18_000;
+          morale -= 8;
+          rivalSquadRaidOutcome = 'fail';
+          cLevelLoyaltyDeltaFromActions.CMO =
+            (cLevelLoyaltyDeltaFromActions.CMO ?? 0) - 10;
+        }
+        gambleOutcomes.push({
+          actionId,
+          actionTitle: def.title,
+          success,
+          effectiveChance,
+          summary: success
+            ? def.gamble!.successLabel
+            : def.gamble!.failureLabel,
+        });
+        break;
+      }
+      case 'debt_for_speed_sprint': {
+        const { success, effectiveChance } = rollActionGamble(actionId);
+        if (success) {
+          users = Math.round(users * 1.18);
+          arpu = Math.round(arpu * 1.05);
+          extraTechDebtFromActions += 14;
+          cLevelLoyaltyDeltaFromActions.CTO =
+            (cLevelLoyaltyDeltaFromActions.CTO ?? 0) - 8;
+        } else {
+          morale -= 6;
+          productScore -= 4;
+          extraTechDebtFromActions += 18;
+          debtSprintFailed = true;
+          cLevelLoyaltyDeltaFromActions.CTO =
+            (cLevelLoyaltyDeltaFromActions.CTO ?? 0) - 14;
+        }
+        gambleOutcomes.push({
+          actionId,
+          actionTitle: def.title,
+          success,
+          effectiveChance,
+          summary: success
+            ? def.gamble!.successLabel
+            : def.gamble!.failureLabel,
+        });
+        break;
+      }
+      case 'cfo_structured_credit': {
+        const { success, effectiveChance } = rollActionGamble(actionId);
+        if (success) {
+          cash += 85_000;
+          baseBurnRate += 4_000;
+          cLevelLoyaltyDeltaFromActions.CFO =
+            (cLevelLoyaltyDeltaFromActions.CFO ?? 0) + 8;
+        } else {
+          extraBurnFromActions += 12_000;
+          morale -= 6;
+          cLevelLoyaltyDeltaFromActions.CFO =
+            (cLevelLoyaltyDeltaFromActions.CFO ?? 0) - 12;
+        }
+        gambleOutcomes.push({
+          actionId,
+          actionTitle: def.title,
+          success,
+          effectiveChance,
+          summary: success
+            ? def.gamble!.successLabel
+            : def.gamble!.failureLabel,
+        });
+        break;
+      }
     }
   }
 
@@ -1465,6 +1545,7 @@ export function resolveQuarterEvent(
       : rawOrganicDelta;
 
   const eff = choice.effect;
+  sentiment = eff.marketSentimentOverride ?? state.marketSentiment;
   let auctionAcquiredRivalId: string | null = null;
   let auctionWinningRivalId: string | null = null;
   let auctionNote: string | null = null;
@@ -1555,7 +1636,10 @@ export function resolveQuarterEvent(
     ctoPower: cto?.power ?? 0,
     engCount,
     morale,
-    scalingTechDebtDelta: scalingTrap.techDebtDelta,
+    scalingTechDebtDelta:
+      scalingTrap.techDebtDelta +
+      extraTechDebtFromActions +
+      (eff.techDebtDelta ?? 0),
     difficulty: state.difficulty,
   });
 
@@ -1817,6 +1901,40 @@ export function resolveQuarterEvent(
     predatoryHitRivals,
     rivalPressure.rivalReactions,
   );
+  if (rivalSquadRaidOutcome) {
+    const activeForRaid = nextCompetitors.filter((c) => !c.isAcquired);
+    const raidLeaderId =
+      activeForRaid.length > 0
+        ? activeForRaid.reduce((best, cur) =>
+            cur.revenue > best.revenue ? cur : best,
+          ).id
+        : null;
+    if (raidLeaderId) {
+      nextCompetitors = nextCompetitors.map((c) => {
+        if (c.id !== raidLeaderId || c.isAcquired) return c;
+        if (rivalSquadRaidOutcome === 'win') {
+          const nextRev = Math.max(5_000, Math.round(c.revenue * 0.88));
+          const nextProd = clamp(c.productScore - 3, 10, 99);
+          const nextVal = Math.round(nextRev * 4 * (3 + nextProd / 25));
+          return {
+            ...c,
+            revenue: nextRev,
+            productScore: nextProd,
+            valuation: nextVal,
+            lastReaction: 'Mất nhóm nhân sự cốt lõi vào tay đối thủ',
+          };
+        }
+        const nextRev = Math.round(c.revenue * 1.06);
+        const nextVal = Math.round(nextRev * 4 * (3 + c.productScore / 25));
+        return {
+          ...c,
+          revenue: nextRev,
+          valuation: nextVal,
+          lastReaction: 'Giữ chân đội ngũ và phản công truyền thông',
+        };
+      });
+    }
+  }
   if (auctionAcquiredRivalId) {
     nextCompetitors = nextCompetitors.map((c) =>
       c.id === auctionAcquiredRivalId
@@ -1907,6 +2025,17 @@ export function resolveQuarterEvent(
       ? `Đối thủ bắt bài chuỗi lặp (${maxCoreStreak + 1} quý): giảm -${Math.round(spamRevPenalty * 100)}% doanh thu — hãy xoay vòng chiến thuật`
       : null;
 
+  const sentimentLabelMap: Record<MarketSentimentId, string> = {
+    tech_wave: 'Sóng Công nghệ',
+    capital_boom: 'Bùng nổ Vốn',
+    macro_caution: 'Vĩ mô Thận trọng',
+  };
+  const sentimentShiftNote =
+    eff.marketSentimentOverride &&
+    eff.marketSentimentOverride !== state.marketSentiment
+      ? `Thị trường chuyển pha: ${sentimentLabelMap[eff.marketSentimentOverride]}`
+      : null;
+
   const pressureNotes = [
     ...diminishingNotes,
     auctionNote,
@@ -1914,6 +2043,7 @@ export function resolveQuarterEvent(
     burnEscalation.note,
     rivalPressure.note,
     spamPressureNote,
+    sentimentShiftNote,
     moralePressureNote,
     ...baseCompoundRisk.notes,
   ].filter((note): note is string => Boolean(note));
@@ -2018,6 +2148,87 @@ export function resolveQuarterEvent(
       sourceQuarter: state.quarter,
       sourceLabel: `Thanh khoản/tinh thần yếu trước ${deepPocketRival.name}`,
       rivalId: deepPocketRival.id,
+    });
+  }
+
+  const recentlyHadConsequence = (
+    id: PendingConsequence['id'],
+    titleSnippet: string,
+  ) =>
+    state.activeEvent?.id === id ||
+    state.history.slice(-4).some((h) => h.eventTitle.includes(titleSnippet));
+
+  const activeLeaderForConsequence = advancedCompetitors
+    .filter((c) => !c.isAcquired)
+    .sort((a, b) => b.revenue - a.revenue)[0];
+
+  const recentSnapshots = state.history.slice(-2);
+  const hasThreeQuarterRevStreak =
+    recentSnapshots.length >= 2 &&
+    quarterRevenue > state.revenue &&
+    state.revenue > recentSnapshots[recentSnapshots.length - 1].revenue &&
+    recentSnapshots[recentSnapshots.length - 1].revenue >
+      recentSnapshots[recentSnapshots.length - 2].revenue;
+
+  if (
+    activeLeaderForConsequence &&
+    !recentlyHadConsequence('consequence_rival_counterstrike', 'phản công toàn diện') &&
+    (rivalSquadRaidOutcome === 'win' ||
+      (hasThreeQuarterRevStreak &&
+        state.quarter >= 5 &&
+        state.quarter <= 14))
+  ) {
+    queueConsequence({
+      id: 'consequence_rival_counterstrike',
+      triggerQuarter: state.quarter + 1,
+      sourceQuarter: state.quarter,
+      sourceLabel:
+        rivalSquadRaidOutcome === 'win'
+          ? `Săn nhóm cốt lõi của ${activeLeaderForConsequence.name}`
+          : 'Chuỗi tăng trưởng doanh thu 3 quý liên tiếp',
+      rivalId: activeLeaderForConsequence.id,
+    });
+  }
+
+  if (
+    nextExecutives.length >= 2 &&
+    state.quarter >= 3 &&
+    !recentlyHadConsequence(
+      'consequence_clevel_strategy_clash',
+      'Xung đột Chiến lược Ban Điều hành',
+    ) &&
+    ((newCash > 0 && newCash < totalQuarterBurn * 2.2) ||
+      baseCompoundRisk.nextTechDebt >= 35 ||
+      nextExecutives.some((e) => e.loyalty < 55))
+  ) {
+    queueConsequence({
+      id: 'consequence_clevel_strategy_clash',
+      triggerQuarter: state.quarter + 1,
+      sourceQuarter: state.quarter,
+      sourceLabel:
+        baseCompoundRisk.nextTechDebt >= 35
+          ? `Nợ kỹ thuật ${baseCompoundRisk.nextTechDebt}/100 gây bất đồng ưu tiên`
+          : 'Áp lực thanh khoản & gắn kết Ban điều hành',
+    });
+  }
+
+  if (
+    activeLeaderForConsequence &&
+    !recentlyHadConsequence(
+      'consequence_tech_debt_credibility',
+      'khai thác lỗ hổng ổn định',
+    ) &&
+    (debtSprintFailed ||
+      (baseCompoundRisk.nextTechDebt >= 42 && state.quarter >= 4))
+  ) {
+    queueConsequence({
+      id: 'consequence_tech_debt_credibility',
+      triggerQuarter: state.quarter + 1,
+      sourceQuarter: state.quarter,
+      sourceLabel: debtSprintFailed
+        ? 'Cắt góc kỹ thuật thất bại'
+        : `Nợ kỹ thuật lên ${baseCompoundRisk.nextTechDebt}/100`,
+      rivalId: activeLeaderForConsequence.id,
     });
   }
 
@@ -2154,6 +2365,7 @@ export function resolveQuarterEvent(
     competitors: advancedCompetitors,
     executives: nextExecutives,
     executivePool: nextExecutivePool,
+    marketSentiment: sentiment,
     pendingConsequences: nextConsequences,
     quarterlyWildcardActions: pickQuarterlyWildcards(state.industry, 3, rng),
     predatoryPricingQuarters,
