@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Briefcase, Radio, Swords, Users } from 'lucide-react';
+import { Briefcase, FileSpreadsheet, Radio, Swords, Users } from 'lucide-react';
 import type {
   Competitor,
   DepartmentHeadcount,
@@ -83,7 +83,7 @@ export function RightInspectorPanel({
       aria-label="Bảng theo dõi thị trường và phòng chơi"
     >
       <div
-        className="grid grid-cols-3 gap-1 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1 text-xs"
+        className="grid grid-cols-2 gap-1 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1 text-xs sm:grid-cols-4"
         role="tablist"
         aria-label="Ngăn thông tin phụ"
       >
@@ -137,6 +137,21 @@ export function RightInspectorPanel({
             <Users className="h-3.5 w-3.5 shrink-0 text-[var(--status-info)]" aria-hidden="true" />
           )}
           <span className="truncate">Realtime</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'log'}
+          onClick={() => setActiveTab('log')}
+          className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--status-info)] ${
+            activeTab === 'log'
+              ? 'border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+              : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-[var(--status-valuation)]" aria-hidden="true" />
+          <span className="truncate">Nhật ký</span>
         </button>
       </div>
 

@@ -39,7 +39,7 @@ export function QuarterLog({ history, embedded = false }: QuarterLogProps) {
             </p>
           </div>
         ) : (
-          <div className="max-h-64 overflow-y-auto pr-1">
+          <div className="max-h-[60vh] overflow-y-auto pr-1">
             <ul role="list" className="divide-y divide-[var(--border-subtle)]">
               {completedQuarters.map((item) => {
                 const isPositive = item.netCashFlow >= 0;
@@ -121,7 +121,7 @@ export function QuarterLog({ history, embedded = false }: QuarterLogProps) {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[780px] border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              <tr className="sticky top-0 z-10 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                 <th scope="col" className="px-3.5 py-2 sm:px-4">
                   Quý
                 </th>

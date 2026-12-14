@@ -218,10 +218,10 @@ export function KpiGrid({
   const recent = history.slice(-8);
 
   return (
-    <section aria-label="Chỉ số cốt lõi" className="space-y-2.5">
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+    <section aria-label="Chỉ số cốt lõi" className="space-y-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <article
-          className={`rounded-lg border p-3.5 transition-colors ${cashFlash} ${
+          className={`rounded-lg border p-3 transition-colors ${cashFlash} ${
             isLowCash
               ? 'surface-danger kpi-accent-danger'
               : 'kpi-accent-positive border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]'
@@ -270,7 +270,7 @@ export function KpiGrid({
         </article>
 
         <article
-          className={`kpi-accent-info rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 transition-colors hover:border-[var(--border-strong)] ${revFlash}`}
+          className={`kpi-accent-info rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 transition-colors hover:border-[var(--border-strong)] ${revFlash}`}
         >
           <div className="flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
@@ -304,7 +304,7 @@ export function KpiGrid({
         </article>
 
         <article
-          className={`kpi-accent-valuation rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 transition-colors hover:border-[var(--border-strong)] ${valFlash}`}
+          className={`kpi-accent-valuation rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 transition-colors hover:border-[var(--border-strong)] ${valFlash}`}
         >
           <div className="flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
@@ -341,7 +341,7 @@ export function KpiGrid({
         </article>
 
         <article
-          className={`kpi-accent-warning rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 transition-colors hover:border-[var(--border-strong)] ${burnFlash}`}
+          className={`kpi-accent-warning rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 transition-colors hover:border-[var(--border-strong)] ${burnFlash}`}
         >
           <div className="flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
@@ -377,9 +377,9 @@ export function KpiGrid({
         </article>
       </div>
 
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <article
-          className={`rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 transition-colors hover:border-[var(--border-strong)] ${usersFlash}`}
+          className={`rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 transition-colors hover:border-[var(--border-strong)] ${usersFlash}`}
         >
           <div className="flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
@@ -412,7 +412,7 @@ export function KpiGrid({
           </div>
         </article>
 
-        <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 transition-colors hover:border-[var(--border-strong)]">
+        <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 transition-colors hover:border-[var(--border-strong)]">
           <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
               <Layers className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
@@ -446,7 +446,7 @@ export function KpiGrid({
         </article>
 
         <article
-          className={`rounded-lg border px-3.5 py-2.5 transition-colors ${
+          className={`rounded-lg border px-3 py-2 transition-colors ${
             isLowMorale
               ? 'surface-danger'
               : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]'

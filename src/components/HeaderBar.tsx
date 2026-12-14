@@ -163,9 +163,9 @@ export function HeaderBar({
     'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-info)]';
 
   return (
-    <header className="surface-glass border-b border-[var(--border-subtle)] backdrop-blur-md lg:sticky lg:top-0 lg:z-30">
+    <header className="surface-glass shrink-0 border-b border-[var(--border-subtle)] backdrop-blur-md">
       <div className="mx-auto max-w-[1440px] px-3 sm:px-5 lg:px-6">
-        <div className="flex flex-col gap-2.5 py-2.5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-2 py-2 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 items-center gap-2.5">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)]">
               <TrendingUp className="h-4 w-4" aria-hidden="true" />
@@ -214,7 +214,7 @@ export function HeaderBar({
 
           <div className="flex flex-wrap items-center gap-2">
             <nav
-              className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5"
+              className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 lg:hidden"
               aria-label="Chế độ xem"
             >
               <button

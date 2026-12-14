@@ -215,6 +215,14 @@
   border-top-color: var(--status-danger);
 }
 
+.sidebar-tab-active {
+  border-color: var(--border-subtle);
+  border-left-width: 2px;
+  border-left-color: var(--status-positive);
+  background-color: color-mix(in srgb, var(--status-positive) 9%, var(--bg-elevated));
+  color: var(--text-primary);
+}
+
 .animate-flash-up {
   animation: flash-up 650ms ease-out;
 }
