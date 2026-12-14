@@ -8,6 +8,7 @@ import { HeaderBar } from './components/HeaderBar';
 import { KpiGrid } from './components/KpiGrid';
 import { MarketNewsTicker } from './components/MarketNewsTicker';
 import { MobileBottomNav } from './components/MobileBottomNav';
+import { QuarterLog } from './components/QuarterLog';
 import { RightInspectorPanel } from './components/RightInspectorPanel';
 import { RunwayOnboardingBanner } from './components/RunwayOnboardingBanner';
 import { StartHubScreen } from './components/StartHubScreen';
@@ -44,7 +45,7 @@ const RunSetupModal = lazy(() =>
 const viewFallback = (
   <div
     role="status"
-    className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-8 text-center text-sm text-[var(--text-primary)]"
+    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-8 text-center text-sm text-[var(--text-primary)]"
   >
     Đang tải dữ liệu...
   </div>
@@ -55,7 +56,7 @@ const modalFallback = (
     role="status"
     className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
   >
-    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-3 text-sm font-medium text-[var(--text-primary)] shadow-lg">
+    <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-3 text-sm font-medium text-[var(--text-primary)]">
       Đang tải...
     </div>
   </div>
@@ -222,7 +223,7 @@ export default function App() {
                   {c.riskWarnings.length > 0 && game.phase !== 'gameover' && (
                     <div
                       role="status"
-                      className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200"
+                      className="flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200"
                     >
                       <AlertTriangle
                         className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400"
@@ -242,28 +243,28 @@ export default function App() {
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
-                    <div
-                      className={`lg:col-span-3 ${
-                        c.mobileSection === 'overview'
-                          ? 'block'
-                          : 'hidden lg:block'
-                      }`}
-                    >
-                      <KpiGrid
-                        cash={game.cash}
-                        revenue={game.revenue}
-                        burnRate={game.lastQuarterBurn}
-                        valuation={game.valuation}
-                        productScore={game.productScore}
-                        users={game.users}
-                        morale={game.morale}
-                        delta={game.lastQuarterDelta}
-                        history={game.history}
-                      />
-                    </div>
+                  <div
+                    className={
+                      c.mobileSection === 'overview'
+                        ? 'block'
+                        : 'hidden lg:block'
+                    }
+                  >
+                    <KpiGrid
+                      cash={game.cash}
+                      revenue={game.revenue}
+                      burnRate={game.lastQuarterBurn}
+                      valuation={game.valuation}
+                      productScore={game.productScore}
+                      users={game.users}
+                      morale={game.morale}
+                      delta={game.lastQuarterDelta}
+                      history={game.history}
+                    />
+                  </div>
 
-                    <div className="space-y-4 lg:col-span-6">
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
+                    <div className="space-y-4 lg:col-span-8">
                       <div
                         className={
                           c.mobileSection === 'overview'
@@ -299,7 +300,7 @@ export default function App() {
                     </div>
 
                     <div
-                      className={`lg:col-span-3 ${
+                      className={`lg:col-span-4 ${
                         c.mobileSection === 'market'
                           ? 'block'
                           : 'hidden lg:block'
@@ -337,6 +338,16 @@ export default function App() {
                         onLeaveRoom={mp.handleLeaveRoom}
                       />
                     </div>
+                  </div>
+
+                  <div
+                    className={
+                      c.mobileSection === 'overview'
+                        ? 'block'
+                        : 'hidden lg:block'
+                    }
+                  >
+                    <QuarterLog history={game.history} />
                   </div>
                 </>
               )}

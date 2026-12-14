@@ -33,7 +33,7 @@ export function MobileBottomNav({
           type="button"
           onClick={() => onChangeSection('overview')}
           aria-current={activeSection === 'overview' ? 'page' : undefined}
-          className={`flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+          className={`flex min-h-14 cursor-pointer flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
             activeSection === 'overview'
               ? 'text-emerald-600 dark:text-emerald-400'
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -47,7 +47,7 @@ export function MobileBottomNav({
           type="button"
           onClick={() => onChangeSection('actions')}
           aria-current={activeSection === 'actions' ? 'page' : undefined}
-          className={`relative flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+          className={`relative flex min-h-14 cursor-pointer flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
             activeSection === 'actions'
               ? 'text-emerald-600 dark:text-emerald-400'
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -63,7 +63,7 @@ export function MobileBottomNav({
           type="button"
           onClick={() => onChangeSection('market')}
           aria-current={activeSection === 'market' ? 'page' : undefined}
-          className={`relative flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+          className={`relative flex min-h-14 cursor-pointer flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
             activeSection === 'market'
               ? 'text-emerald-600 dark:text-emerald-400'
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -71,7 +71,7 @@ export function MobileBottomNav({
         >
           <Swords className="h-4 w-4" aria-hidden="true" />
           <span>
-            Đối thủ &amp; Log
+            Thị trường
             {hasLiveRoom ? ' ●' : ''}
           </span>
         </button>
@@ -88,7 +88,7 @@ export function MobileBottomNav({
           <button
             type="button"
             onClick={onOpenIpo}
-            className={`flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+            className={`flex min-h-14 cursor-pointer flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
               canIpo
                 ? 'text-amber-600 dark:text-amber-300'
                 : 'text-[var(--text-secondary)] hover:text-amber-600 dark:hover:text-amber-200'

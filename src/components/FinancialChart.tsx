@@ -13,7 +13,7 @@ export function FinancialChart({ history }: FinancialChartProps) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   const width = 660;
-  const height = 248;
+  const height = 264;
   const padLeft = 62;
   const padRight = 18;
   const padTop = 18;
@@ -59,7 +59,7 @@ export function FinancialChart({ history }: FinancialChartProps) {
 
   return (
     <section
-      className="flex flex-col rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs dark:shadow-none sm:p-5"
+      className="flex flex-col rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5"
       aria-label="Biểu đồ tài chính và định giá"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -84,10 +84,10 @@ export function FinancialChart({ history }: FinancialChartProps) {
               type="button"
               aria-pressed={mode === 'cashflow'}
               onClick={() => setMode('cashflow')}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                 mode === 'cashflow'
-                  ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs dark:shadow-none'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  ? 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                  : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               Dòng tiền
@@ -96,10 +96,10 @@ export function FinancialChart({ history }: FinancialChartProps) {
               type="button"
               aria-pressed={mode === 'valuation'}
               onClick={() => setMode('valuation')}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                 mode === 'valuation'
-                  ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs dark:shadow-none'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  ? 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                  : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               Định giá
@@ -135,7 +135,7 @@ export function FinancialChart({ history }: FinancialChartProps) {
       <div className="relative w-full">
         <svg
           viewBox={`0 0 ${width} ${height}`}
-          className="h-56 w-full overflow-visible"
+          className="h-60 w-full overflow-visible sm:h-64"
           role="img"
           aria-label="Biểu đồ theo dõi chỉ số tài chính qua các quý"
         >
@@ -306,33 +306,61 @@ export function FinancialChart({ history }: FinancialChartProps) {
       </div>
 
       {activePoint && (
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2 text-xs">
-          <span className="font-mono tabular-nums font-semibold text-[var(--text-primary)]">
-            {activePoint.quarter === 0 ? 'Khởi điểm (Q0)' : `Quý ${activePoint.quarter}`}
-          </span>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono tabular-nums">
-            <span className="text-emerald-600 dark:text-emerald-400">
-              Tiền mặt: {formatCurrency(activePoint.cash)}
-            </span>
-            <span className="text-sky-600 dark:text-sky-400">
-              Doanh thu: {formatCurrency(activePoint.revenue)}
-            </span>
-            <span className="text-amber-600 dark:text-amber-400">
-              Burn: {formatCurrency(activePoint.burnRate)}
-            </span>
-            <span
-              className={
+        <div className="mt-3 grid grid-cols-2 gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-xs sm:grid-cols-6">
+          <div>
+            <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+              Mốc thời gian
+            </div>
+            <div className="mt-0.5 font-mono tabular-nums font-semibold text-[var(--text-primary)]">
+              {activePoint.quarter === 0 ? 'Khởi điểm (Q0)' : `Quý ${activePoint.quarter}`}
+            </div>
+          </div>
+          <div>
+            <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+              Tiền mặt
+            </div>
+            <div className="mt-0.5 font-mono tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">
+              {formatCurrency(activePoint.cash)}
+            </div>
+          </div>
+          <div>
+            <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+              Doanh thu
+            </div>
+            <div className="mt-0.5 font-mono tabular-nums font-semibold text-sky-600 dark:text-sky-400">
+              {formatCurrency(activePoint.revenue)}
+            </div>
+          </div>
+          <div>
+            <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+              Burn Rate
+            </div>
+            <div className="mt-0.5 font-mono tabular-nums font-semibold text-amber-600 dark:text-amber-400">
+              {formatCurrency(activePoint.burnRate)}
+            </div>
+          </div>
+          <div>
+            <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+              Dòng tiền ròng
+            </div>
+            <div
+              className={`mt-0.5 font-mono tabular-nums font-semibold ${
                 activePoint.netCashFlow >= 0
-                  ? 'text-emerald-600 dark:text-emerald-300'
+                  ? 'text-emerald-600 dark:text-emerald-400'
                   : 'text-rose-600 dark:text-rose-400'
-              }
+              }`}
             >
-              Ròng: {activePoint.netCashFlow >= 0 ? '+' : ''}
+              {activePoint.netCashFlow >= 0 ? '+' : ''}
               {formatCurrency(activePoint.netCashFlow)}
-            </span>
-            <span className="text-cyan-700 dark:text-cyan-300">
-              Định giá: {formatCurrency(activePoint.valuation)}
-            </span>
+            </div>
+          </div>
+          <div>
+            <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+              Định giá
+            </div>
+            <div className="mt-0.5 font-mono tabular-nums font-semibold text-cyan-700 dark:text-cyan-300">
+              {formatCurrency(activePoint.valuation)}
+            </div>
           </div>
         </div>
       )}

@@ -111,68 +111,15 @@
   font-variant-numeric: tabular-nums;
 }
 
-.terminal-mood-healthy {
-  background-image: radial-gradient(
-    ellipse 80% 45% at 50% -10%,
-    rgba(16, 185, 129, 0.08),
-    transparent 70%
-  );
-}
-
-.dark .terminal-mood-healthy {
-  background-image: radial-gradient(
-    ellipse 80% 45% at 50% -10%,
-    rgba(16, 185, 129, 0.12),
-    transparent 70%
-  );
-}
-
-.terminal-mood-warning {
-  background-image: radial-gradient(
-    ellipse 80% 45% at 50% -10%,
-    rgba(245, 158, 11, 0.09),
-    transparent 70%
-  );
-}
-
-.dark .terminal-mood-warning {
-  background-image: radial-gradient(
-    ellipse 80% 45% at 50% -10%,
-    rgba(245, 158, 11, 0.14),
-    transparent 70%
-  );
-}
-
-.terminal-mood-crisis {
-  background-image: radial-gradient(
-    ellipse 80% 45% at 50% -10%,
-    rgba(244, 63, 94, 0.09),
-    transparent 70%
-  );
-}
-
-.dark .terminal-mood-crisis {
-  background-image: radial-gradient(
-    ellipse 80% 45% at 50% -10%,
-    rgba(244, 63, 94, 0.16),
-    transparent 70%
-  );
-}
-
-.terminal-mood-ipo {
-  background-image: radial-gradient(
-    ellipse 80% 45% at 50% -10%,
-    rgba(234, 179, 8, 0.09),
-    transparent 70%
-  );
-}
-
+.terminal-mood-healthy,
+.dark .terminal-mood-healthy,
+.terminal-mood-warning,
+.dark .terminal-mood-warning,
+.terminal-mood-crisis,
+.dark .terminal-mood-crisis,
+.terminal-mood-ipo,
 .dark .terminal-mood-ipo {
-  background-image: radial-gradient(
-    ellipse 80% 45% at 50% -10%,
-    rgba(234, 179, 8, 0.16),
-    transparent 70%
-  );
+  background-image: none;
 }
 
 @keyframes flash-up {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Briefcase, FileSpreadsheet, Radio, Swords, Users } from 'lucide-react';
+import { Briefcase, Radio, Swords, Users } from 'lucide-react';
 import type {
   Competitor,
   DepartmentHeadcount,
@@ -79,11 +79,11 @@ export function RightInspectorPanel({
 
   return (
     <aside
-      className="flex flex-col rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 shadow-xs dark:shadow-none"
-      aria-label="Bảng theo dõi thị trường, phòng chơi và nhật ký"
+      className="flex flex-col rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4"
+      aria-label="Bảng theo dõi thị trường và phòng chơi"
     >
       <div
-        className="mb-3 grid grid-cols-4 gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1 text-[11px]"
+        className="mb-3 grid grid-cols-3 gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1 text-xs"
         role="tablist"
         aria-label="Ngăn thông tin phụ"
       >
@@ -92,13 +92,13 @@ export function RightInspectorPanel({
           role="tab"
           aria-selected={activeTab === 'competitors'}
           onClick={() => setActiveTab('competitors')}
-          className={`inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-1.5 font-medium transition-colors ${
+          className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-medium transition-colors ${
             activeTab === 'competitors'
-              ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs dark:shadow-none'
-              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              ? 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+              : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <Swords className="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+          <Swords className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
           <span className="truncate">Đối thủ</span>
         </button>
 
@@ -107,13 +107,13 @@ export function RightInspectorPanel({
           role="tab"
           aria-selected={activeTab === 'executives'}
           onClick={() => setActiveTab('executives')}
-          className={`inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-1.5 font-medium transition-colors ${
+          className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-medium transition-colors ${
             activeTab === 'executives'
-              ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs dark:shadow-none'
-              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              ? 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+              : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <Briefcase className="h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+          <Briefcase className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
           <span className="truncate">C-Level</span>
         </button>
 
@@ -122,39 +122,21 @@ export function RightInspectorPanel({
           role="tab"
           aria-selected={activeTab === 'multiplayer'}
           onClick={() => setActiveTab('multiplayer')}
-          className={`inline-flex items-center justify-center gap-1 rounded-md px-2 py-1.5 font-medium transition-colors ${
+          className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-medium transition-colors ${
             activeTab === 'multiplayer'
-              ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs dark:shadow-none'
-              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              ? 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+              : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
           {isRoomActive ? (
             <Radio
-              className="h-3 w-3 shrink-0 animate-pulse text-sky-600 dark:text-sky-400"
+              className="h-3.5 w-3.5 shrink-0 animate-pulse text-sky-600 dark:text-sky-400"
               aria-hidden="true"
             />
           ) : (
-            <Users className="h-3 w-3 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+            <Users className="h-3.5 w-3.5 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden="true" />
           )}
           <span className="truncate">Realtime</span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'log'}
-          onClick={() => setActiveTab('log')}
-          className={`inline-flex items-center justify-center gap-1 rounded-md px-2 py-1.5 font-medium transition-colors ${
-            activeTab === 'log'
-              ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs dark:shadow-none'
-              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-          }`}
-        >
-          <FileSpreadsheet
-            className="h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-400"
-            aria-hidden="true"
-          />
-          <span className="truncate">Nhật ký</span>
         </button>
       </div>
 
@@ -213,7 +195,7 @@ export function RightInspectorPanel({
             <button
               type="button"
               onClick={onOpenMultiplayer}
-              className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2 text-xs font-semibold text-sky-700 transition-colors hover:bg-sky-100 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500/25"
+              className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)]"
             >
               <Users className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{room ? `Mở sảnh ${room.room_code}` : 'Mở phòng chơi'}</span>

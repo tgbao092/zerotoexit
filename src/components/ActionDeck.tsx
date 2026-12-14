@@ -26,13 +26,13 @@ interface ActionDeckProps {
 
 const INDUSTRY_SELECTED_STYLES: Record<IndustryId, string> = {
   saas_ai:
-    'border-cyan-500 bg-cyan-50/90 shadow-sm shadow-cyan-500/15 dark:border-cyan-400 dark:bg-cyan-500/10 dark:shadow-[0_0_20px_rgba(34,211,238,0.16)]',
+    'border-cyan-600 bg-cyan-50/45 dark:border-cyan-400 dark:bg-cyan-500/10',
   fintech:
-    'border-emerald-500 bg-emerald-50/90 shadow-sm shadow-emerald-500/15 dark:border-emerald-400 dark:bg-emerald-500/10 dark:shadow-[0_0_20px_rgba(16,185,129,0.16)]',
+    'border-emerald-600 bg-emerald-50/45 dark:border-emerald-400 dark:bg-emerald-500/10',
   commerce:
-    'border-amber-500 bg-amber-50/90 shadow-sm shadow-amber-500/15 dark:border-amber-400 dark:bg-amber-500/10 dark:shadow-[0_0_20px_rgba(245,158,11,0.16)]',
+    'border-amber-600 bg-amber-50/45 dark:border-amber-400 dark:bg-amber-500/10',
   edtech_health:
-    'border-sky-500 bg-sky-50/90 shadow-sm shadow-sky-500/15 dark:border-sky-400 dark:bg-sky-500/10 dark:shadow-[0_0_20px_rgba(56,189,248,0.16)]',
+    'border-sky-600 bg-sky-50/45 dark:border-sky-400 dark:bg-sky-500/10',
 };
 
 function computeForecast(
@@ -183,7 +183,7 @@ export function ActionDeck({
 
   return (
     <section
-      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs dark:shadow-none sm:p-5"
+      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5"
       aria-label="Quyết định chiến thuật trong quý"
     >
       <div className="mb-3.5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -219,7 +219,7 @@ export function ActionDeck({
             type="button"
             disabled={!canSubmit}
             onClick={onSubmitQuarter}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-[var(--bg-elevated)] disabled:text-[var(--text-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400"
+            className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-[var(--bg-elevated)] disabled:text-[var(--text-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400"
           >
             <span className="tabular-nums">Chốt Quý {quarter}</span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -309,10 +309,10 @@ export function ActionDeck({
             const shortcutLabel = idx === 9 ? '0' : String(idx + 1);
 
             const defaultBorderClass = isExtremeRisk
-              ? 'border-fuchsia-200 bg-fuchsia-50/40 hover:-translate-y-0.5 hover:border-fuchsia-400 hover:bg-fuchsia-50/70 dark:border-fuchsia-500/45 dark:bg-fuchsia-950/15 dark:hover:border-fuchsia-400 dark:hover:bg-fuchsia-950/25'
+              ? 'cursor-pointer border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-fuchsia-400 hover:bg-[var(--bg-elevated)] dark:hover:border-fuchsia-400/70'
               : isHighRisk
-                ? 'border-amber-200 bg-amber-50/40 hover:-translate-y-0.5 hover:border-amber-400 hover:bg-amber-50/70 dark:border-amber-500/45 dark:bg-amber-950/15 dark:hover:border-amber-400 dark:hover:bg-amber-950/25'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:-translate-y-0.5 hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)]';
+                ? 'cursor-pointer border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-amber-400 hover:bg-[var(--bg-elevated)] dark:hover:border-amber-400/70'
+                : 'cursor-pointer border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)]';
 
             return (
               <button
@@ -321,9 +321,9 @@ export function ActionDeck({
                 aria-pressed={isSelected}
                 disabled={isButtonDisabled}
                 onClick={() => onToggleAction(definition.id)}
-                className={`group relative flex flex-col justify-between rounded-lg border p-3.5 text-left transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 ${
+                className={`group relative flex flex-col justify-between rounded-lg border p-3.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 ${
                   isSelected
-                    ? selectedClass
+                    ? `cursor-pointer ${selectedClass}`
                     : isLocked
                       ? 'cursor-not-allowed border-[var(--border-subtle)] bg-[var(--bg-subtle)] opacity-60'
                       : isMaxReached

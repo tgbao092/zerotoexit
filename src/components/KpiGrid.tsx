@@ -161,7 +161,7 @@ function InfoTooltip({
           }
           onToggle(id);
         }}
-        className="rounded-full p-0.5 text-[var(--text-muted)] transition-colors hover:text-emerald-600 focus-visible:text-emerald-600 focus-visible:outline-none dark:hover:text-emerald-300 dark:focus-visible:text-emerald-300"
+        className="cursor-pointer rounded-full p-0.5 text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
       >
         <HelpCircle className="h-3 w-3" aria-hidden="true" />
       </button>
@@ -216,26 +216,26 @@ export function KpiGrid({
   const recent = history.slice(-8);
 
   return (
-    <section aria-label="Chỉ số cốt lõi" className="space-y-2.5">
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-1">
+    <section aria-label="Chỉ số cốt lõi" className="space-y-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <article
-          className={`rounded-xl border p-3.5 shadow-xs transition-colors dark:shadow-none ${cashFlash} ${
+          className={`rounded-lg border p-4 transition-colors ${cashFlash} ${
             isLowCash
-              ? 'border-rose-300 bg-rose-50/80 dark:border-rose-500/45 dark:bg-rose-950/25'
+              ? 'border-rose-300 bg-rose-50/70 dark:border-rose-500/45 dark:bg-rose-950/25'
               : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
           }`}
         >
-          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
               <DollarSign
                 className={`h-3.5 w-3.5 ${
                   isLowCash
                     ? 'text-rose-600 dark:text-rose-400'
-                    : 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-[var(--text-muted)]'
                 }`}
                 aria-hidden="true"
               />
-              Tiền mặt (Cash)
+              <span>Tiền mặt (Cash)</span>
               <InfoTooltip
                 id="cash"
                 label="Tiền mặt"
@@ -249,11 +249,11 @@ export function KpiGrid({
               stroke={isLowCash ? 'var(--status-danger)' : 'var(--status-positive)'}
             />
           </div>
-          <div className="mt-1.5 flex items-baseline justify-between gap-2">
+          <div className="mt-2.5 flex items-baseline justify-between gap-2">
             <AnimatedNumber
               value={cash}
               formatter={formatCurrency}
-              className={`font-mono tabular-nums text-xl font-semibold tracking-tight ${
+              className={`font-mono tabular-nums text-2xl font-bold tracking-tight ${
                 isLowCash
                   ? 'text-rose-700 dark:text-rose-300'
                   : 'text-[var(--text-primary)]'
@@ -268,12 +268,12 @@ export function KpiGrid({
         </article>
 
         <article
-          className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 shadow-xs dark:shadow-none ${revFlash}`}
+          className={`rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 ${revFlash}`}
         >
-          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
-              <Activity className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
-              Doanh thu / quý
+              <Activity className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+              <span>Doanh thu / quý</span>
               <InfoTooltip
                 id="revenue"
                 label="Doanh thu"
@@ -287,11 +287,11 @@ export function KpiGrid({
               stroke="var(--status-info)"
             />
           </div>
-          <div className="mt-1.5 flex items-baseline justify-between gap-2">
+          <div className="mt-2.5 flex items-baseline justify-between gap-2">
             <AnimatedNumber
               value={revenue}
               formatter={formatCurrency}
-              className="font-mono tabular-nums text-xl font-semibold tracking-tight text-[var(--text-primary)]"
+              className="font-mono tabular-nums text-2xl font-bold tracking-tight text-[var(--text-primary)]"
             />
             <DeltaBadge
               value={delta?.revenue}
@@ -302,15 +302,15 @@ export function KpiGrid({
         </article>
 
         <article
-          className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 shadow-xs dark:shadow-none ${valFlash}`}
+          className={`rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 ${valFlash}`}
         >
-          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
               <TrendingUp
-                className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400"
+                className="h-3.5 w-3.5 text-[var(--text-muted)]"
                 aria-hidden="true"
               />
-              Định giá (Valuation)
+              <span>Định giá (Valuation)</span>
               <InfoTooltip
                 id="valuation"
                 label="Định giá"
@@ -324,11 +324,11 @@ export function KpiGrid({
               stroke="var(--status-valuation)"
             />
           </div>
-          <div className="mt-1.5 flex items-baseline justify-between gap-2">
+          <div className="mt-2.5 flex items-baseline justify-between gap-2">
             <AnimatedNumber
               value={valuation}
               formatter={formatCurrency}
-              className="font-mono tabular-nums text-xl font-semibold tracking-tight text-cyan-700 dark:text-cyan-300"
+              className="font-mono tabular-nums text-2xl font-bold tracking-tight text-[var(--text-primary)]"
             />
             <DeltaBadge
               value={delta?.valuation}
@@ -339,18 +339,19 @@ export function KpiGrid({
         </article>
 
         <article
-          className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 shadow-xs dark:shadow-none ${burnFlash}`}
+          className={`rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 ${burnFlash}`}
         >
-          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
-              <Flame className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-              Burn Rate / quý
+              <Flame className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+              <span>Burn Rate / quý</span>
               <InfoTooltip
                 id="burn"
                 label="Burn Rate"
                 text="Tiền đốt mỗi quý (chi phí nền + lương C-Level + thẻ). Nếu Doanh thu ≥ Burn Rate, Runway đạt Tự chủ dòng tiền."
                 activeId={activeTooltip}
                 onToggle={toggleTooltip}
+                align="right"
               />
             </span>
             <MiniSparkline
@@ -358,11 +359,11 @@ export function KpiGrid({
               stroke="var(--status-warning)"
             />
           </div>
-          <div className="mt-1.5 flex items-baseline justify-between gap-2">
+          <div className="mt-2.5 flex items-baseline justify-between gap-2">
             <AnimatedNumber
               value={burnRate}
               formatter={formatCurrency}
-              className="font-mono tabular-nums text-xl font-semibold tracking-tight text-[var(--text-primary)]"
+              className="font-mono tabular-nums text-2xl font-bold tracking-tight text-[var(--text-primary)]"
             />
             <DeltaBadge
               value={delta?.burnRate}
@@ -372,14 +373,16 @@ export function KpiGrid({
             />
           </div>
         </article>
+      </div>
 
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <article
-          className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 shadow-xs dark:shadow-none ${usersFlash}`}
+          className={`rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 ${usersFlash}`}
         >
-          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
-              <Users className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-              Người dùng
+              <Users className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+              <span>Người dùng</span>
               <InfoTooltip
                 id="users"
                 label="Người dùng"
@@ -397,7 +400,7 @@ export function KpiGrid({
             <AnimatedNumber
               value={users}
               formatter={formatCompactNumber}
-              className="font-mono tabular-nums text-xl font-semibold tracking-tight text-[var(--text-primary)]"
+              className="font-mono tabular-nums text-lg font-bold tracking-tight text-[var(--text-primary)]"
             />
             <DeltaBadge
               value={delta?.users}
@@ -407,66 +410,74 @@ export function KpiGrid({
           </div>
         </article>
 
-        <div className="grid grid-cols-2 gap-2.5">
-          <article className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 shadow-xs dark:shadow-none">
-            <div className="flex items-center justify-between text-[11px] font-medium text-[var(--text-secondary)]">
-              <span className="inline-flex items-center gap-1">
-                Chất lượng SP
-                <InfoTooltip
-                  id="product"
-                  label="Chất lượng SP"
-                  text="Tăng nhờ Phát triển tính năng và CTO; cần ≥ 70 để mở khóa IPO."
-                  activeId={activeTooltip}
-                  onToggle={toggleTooltip}
-                />
-              </span>
-              <Layers className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
-            </div>
-            <div className="mt-1.5 flex items-baseline gap-1">
-              <span className="font-mono tabular-nums text-lg font-semibold text-[var(--text-primary)]">
+        <article className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3">
+          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
+            <span className="inline-flex items-center gap-1.5">
+              <Layers className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+              <span>Chất lượng SP</span>
+              <InfoTooltip
+                id="product"
+                label="Chất lượng SP"
+                text="Tăng nhờ Phát triển tính năng và CTO; cần ≥ 70 để mở khóa IPO."
+                activeId={activeTooltip}
+                onToggle={toggleTooltip}
+              />
+            </span>
+            <span className="font-mono tabular-nums text-[11px] text-[var(--text-muted)]">
+              IPO ≥ 70
+            </span>
+          </div>
+          <div className="mt-1.5 flex items-baseline justify-between gap-2">
+            <div className="flex items-baseline gap-1">
+              <span className="font-mono tabular-nums text-lg font-bold text-[var(--text-primary)]">
                 {productScore}
               </span>
-              <span className="text-[11px] text-[var(--text-muted)]">/100</span>
+              <span className="font-mono tabular-nums text-xs text-[var(--text-muted)]">/100</span>
             </div>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+            <div className="h-1.5 w-28 overflow-hidden rounded-full bg-[var(--bg-elevated)]">
               <div
                 className="h-full bg-sky-500 transition-all duration-300"
                 style={{ width: `${productScore}%` }}
               />
             </div>
-          </article>
+          </div>
+        </article>
 
-          <article
-            className={`rounded-xl border p-3.5 shadow-xs dark:shadow-none ${
-              isLowMorale
-                ? 'border-rose-300 bg-rose-50/80 dark:border-rose-500/45 dark:bg-rose-950/25'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
-            }`}
-          >
-            <div className="flex items-center justify-between text-[11px] font-medium text-[var(--text-secondary)]">
-              <span className="inline-flex items-center gap-1">
-                Tinh thần
-                <InfoTooltip
-                  id="morale"
-                  label="Tinh thần"
-                  text="Tăng nhờ Chăm sóc đội ngũ; giảm khi làm quá sức hoặc cắt giảm nhân sự. Về 0 là thua."
-                  activeId={activeTooltip}
-                  onToggle={toggleTooltip}
-                  align="right"
-                />
-              </span>
+        <article
+          className={`rounded-lg border px-4 py-3 ${
+            isLowMorale
+              ? 'border-rose-300 bg-rose-50/70 dark:border-rose-500/45 dark:bg-rose-950/25'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
+          }`}
+        >
+          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-secondary)]">
+            <span className="inline-flex items-center gap-1.5">
               <HeartHandshake
                 className={`h-3.5 w-3.5 ${
                   isLowMorale
                     ? 'text-rose-600 dark:text-rose-400'
-                    : 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-[var(--text-muted)]'
                 }`}
                 aria-hidden="true"
               />
-            </div>
-            <div className="mt-1.5 flex items-baseline gap-1">
+              <span>Tinh thần</span>
+              <InfoTooltip
+                id="morale"
+                label="Tinh thần"
+                text="Tăng nhờ Chăm sóc đội ngũ; giảm khi làm quá sức hoặc cắt giảm nhân sự. Về 0 là thua."
+                activeId={activeTooltip}
+                onToggle={toggleTooltip}
+                align="right"
+              />
+            </span>
+            <span className="font-mono tabular-nums text-[11px] text-[var(--text-muted)]">
+              {isLowMorale ? 'Nguy cơ' : 'Ổn định'}
+            </span>
+          </div>
+          <div className="mt-1.5 flex items-baseline justify-between gap-2">
+            <div className="flex items-baseline gap-1">
               <span
-                className={`font-mono tabular-nums text-lg font-semibold ${
+                className={`font-mono tabular-nums text-lg font-bold ${
                   isLowMorale
                     ? 'text-rose-700 dark:text-rose-300'
                     : 'text-[var(--text-primary)]'
@@ -474,9 +485,9 @@ export function KpiGrid({
               >
                 {morale}
               </span>
-              <span className="text-[11px] text-[var(--text-muted)]">/100</span>
+              <span className="font-mono tabular-nums text-xs text-[var(--text-muted)]">/100</span>
             </div>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+            <div className="h-1.5 w-28 overflow-hidden rounded-full bg-[var(--bg-elevated)]">
               <div
                 className={`h-full transition-all duration-300 ${
                   isLowMorale
@@ -488,8 +499,8 @@ export function KpiGrid({
                 style={{ width: `${morale}%` }}
               />
             </div>
-          </article>
-        </div>
+          </div>
+        </article>
       </div>
     </section>
   );
