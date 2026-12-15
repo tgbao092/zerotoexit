@@ -178,12 +178,12 @@ export function HeaderBar({
   const RunwayIcon = runwayConfig.Icon;
 
   const utilityBtnClass =
-    'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-info)]';
+    'inline-flex shrink-0 whitespace-nowrap cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-info)]';
 
   return (
     <header className="surface-glass shrink-0 border-b border-[var(--border-subtle)] backdrop-blur-md">
       <div className="mx-auto max-w-[1440px] px-3 sm:px-5 lg:px-6">
-        <div className="flex flex-col gap-2 py-2 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-1.5 py-1.5 sm:gap-2 sm:py-2 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 items-center gap-2.5">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)]">
               <TrendingUp className="h-4 w-4" aria-hidden="true" />
@@ -193,10 +193,10 @@ export function HeaderBar({
                 <h1 className="text-sm font-semibold tracking-tight text-[var(--text-primary)] sm:text-base">
                   Zero-to-Exit
                 </h1>
-                <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 text-xs font-medium text-[var(--text-primary)]">
+                <span className="max-w-[160px] truncate rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 text-xs font-medium text-[var(--text-primary)] sm:max-w-none">
                   {companyName}
                 </span>
-                <span className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
+                <span className="hidden rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] sm:inline-flex">
                   {industryName}
                 </span>
                 {difficulty === 'hard' && (
@@ -225,7 +225,7 @@ export function HeaderBar({
                           ? ` · Tin chốt ván: "${newsSnapshot.headline}"`
                           : ''
                     }`}
-                    className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${SENTIMENT_TONE_CLASSES[marketSentiment]}`}
+                    className={`hidden rounded-md border px-2 py-0.5 text-[11px] font-medium sm:inline-flex ${SENTIMENT_TONE_CLASSES[marketSentiment]}`}
                   >
                     Thị trường: {MARKET_SENTIMENT_CONFIG[marketSentiment].shortLabel}
                   </span>
@@ -234,16 +234,16 @@ export function HeaderBar({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="no-scrollbar flex w-full min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:gap-2 sm:overflow-visible lg:w-auto">
             <nav
-              className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 lg:hidden"
+              className="inline-flex shrink-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 lg:hidden"
               aria-label="Chế độ xem"
             >
               <button
                 type="button"
                 aria-current={activeView === 'dashboard' ? 'page' : undefined}
                 onClick={() => onChangeView('dashboard')}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                   activeView === 'dashboard'
                     ? 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
                     : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -256,7 +256,7 @@ export function HeaderBar({
                 type="button"
                 aria-current={activeView === 'leaderboard' ? 'page' : undefined}
                 onClick={() => onChangeView('leaderboard')}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                   activeView === 'leaderboard'
                     ? 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
                     : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -270,7 +270,7 @@ export function HeaderBar({
                   type="button"
                   aria-current={activeView === 'history' ? 'page' : undefined}
                   onClick={() => onChangeView('history')}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                  className={`inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                     activeView === 'history'
                       ? 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
                       : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -284,7 +284,7 @@ export function HeaderBar({
 
             {hasIpoed && ipoTicker ? (
               <div
-                className="tone-warning inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold"
+                className="tone-warning inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-xs font-semibold"
                 title="Công ty đã niêm yết đại chúng"
               >
                 <Landmark className="h-3.5 w-3.5" aria-hidden="true" />
@@ -296,7 +296,7 @@ export function HeaderBar({
               <button
                 type="button"
                 onClick={onOpenIpo}
-                className="tone-warning-interactive inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-warning)]"
+                className="tone-warning-interactive inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-warning)]"
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-[var(--status-warning)] animate-pulse" aria-hidden="true" />
                 <Landmark className="h-3.5 w-3.5" aria-hidden="true" />
@@ -338,7 +338,7 @@ export function HeaderBar({
             </button>
 
             {authUser ? (
-              <div className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1 text-xs">
+              <div className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1 text-xs">
                 <User className="h-3.5 w-3.5 text-[var(--text-secondary)]" aria-hidden="true" />
                 <span
                   className="max-w-28 truncate font-medium text-[var(--text-primary)]"
@@ -385,10 +385,10 @@ export function HeaderBar({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)]/75 py-1.5 text-xs">
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <div className="flex items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1">
-              <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+        <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)]/75 py-1.5 text-xs sm:flex-wrap">
+          <div className="no-scrollbar flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-initial sm:flex-wrap sm:gap-2 sm:overflow-visible">
+            <div className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1">
+              <span className="hidden text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)] sm:inline">
                 Tiến độ
               </span>
               <span className="font-mono tabular-nums text-xs font-semibold text-[var(--text-primary)]">
@@ -397,7 +397,7 @@ export function HeaderBar({
                   : `Quý ${quarter}/${maxQuarters}`}
               </span>
               <div
-                className="h-1.5 w-14 overflow-hidden rounded-full bg-[var(--border-subtle)]"
+                className="hidden h-1.5 w-14 overflow-hidden rounded-full bg-[var(--border-subtle)] sm:block"
                 role="progressbar"
                 aria-valuenow={quarter}
                 aria-valuemin={1}
@@ -416,20 +416,20 @@ export function HeaderBar({
             </div>
 
             <div
-              className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 ${runwayConfig.badgeClass}`}
+              className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1 ${runwayConfig.badgeClass}`}
               title="Runway = Tiền mặt / (Tiền đốt ròng mỗi tháng). Dưới 6 tháng: Cảnh báo (cân nhắc gọi vốn sớm) · Dưới 3 tháng: Nguy cấp (Down-round bị ép định giá & 1.5x–2x Pref) · Doanh thu ≥ Burn Rate: Tự chủ dòng tiền."
               aria-label={`Runway: ${runwayConfig.label} (${runwayConfig.statusText})`}
             >
               <RunwayIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="text-[10px] font-medium uppercase tracking-wider opacity-85">
-                Runway ({runwayConfig.statusText}):
+                Runway<span className="hidden sm:inline"> ({runwayConfig.statusText})</span>:
               </span>
               <span className="font-mono tabular-nums text-xs font-semibold">
                 {runwayConfig.label}
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1">
+            <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1">
               <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
                 Định giá
               </span>
@@ -439,7 +439,7 @@ export function HeaderBar({
             </div>
 
             <div
-              className="flex items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1"
+              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1"
               title={equityTooltip}
               aria-label={`Cổ phần Founder ${equity}%${hasExitObligations ? ' (có nghĩa vụ Nợ/Liq. Pref khi Exit)' : ''}`}
             >
@@ -460,7 +460,7 @@ export function HeaderBar({
 
             {typeof techDebt === 'number' && (
               <div
-                className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 ${
+                className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1 ${
                   techDebt >= 45
                     ? 'tone-danger'
                     : techDebt >= 30
