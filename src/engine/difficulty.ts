@@ -557,7 +557,7 @@ export function evaluateEndgameExit(params: {
   let exitTier: ExitTier = forcedTier ?? 'sme';
   let exitTitle = 'SME — Công ty vừa và nhỏ bền vững';
   let exitSummary =
-    'Startup của bạn sống sót qua sóng gió, tạo dòng tiền ổn định và vận hành độc lập sinh lời.';
+    'Startup của bạn trụ vững hết 16 quý, bảo toàn giá trị cho nhà sáng lập và vận hành độc lập ở quy mô SME (chưa đạt ngưỡng M&A/IPO).';
 
   const ipoEligibility = getIpoCriteria({
     difficulty,
@@ -606,7 +606,7 @@ export function evaluateEndgameExit(params: {
   ) {
     return {
       victory: false,
-      failureReason: 'bankruptcy',
+      failureReason: 'unprofitable_exit',
       failureSummary:
         'Chế độ Hard: kết thúc 16 quý nhưng doanh thu chưa đạt ngưỡng tự chủ dòng tiền (>= 100% Burn) và chưa đủ chuẩn M&A/IPO.',
       valuation,

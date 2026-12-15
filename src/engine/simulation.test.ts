@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getOutcomeDetails } from '../components/EndgameModal';
 import {
   ACTION_DEFINITIONS,
   computeGrowthCampaignForecast,
@@ -2886,5 +2887,196 @@ describe('Technical Audit Regression Suite (MP-03, MP-04, MP-06, SIM-01, ECON-01
     expect(withGrowth.users - withoutGrowth.users).toBeLessThanOrEqual(
       forecast.estimatedUsers,
     );
+  });
+
+  it('standardizes SME victory on Standard vs unprofitable_exit on Hard, preserving bankruptcy, waterfall_wipeout, and forced exits', () => {
+    const wfPositive = computeExitWaterfall(2_000_000, 80, []);
+    const wfZero = computeExitWaterfall(2_000_000, 80, [
+      {
+        roundIndex: 0,
+        roundName: 'Series A',
+        quarter: 4,
+        termSheet: 'aggressive_2x',
+        cashRaised: 2_000_000,
+        equityDiluted: 20,
+        liquidationPreferenceMultiple: 2,
+        convertibleDebt: 0,
+      },
+    ]);
+
+    // 1. Standard: revenue < burn at Q16, Founder payout > 0, below M&A/IPO -> SME victory
+    const stdUnprofitableSme = evaluateEndgameExit({
+      difficulty: 'standard',
+      finalRevenue: 80_000,
+      initialRevenue: 15_000,
+      valuation: 2_000_000,
+      productScore: 65,
+      equity: 80,
+      lastQuarterBurn: 140_000,
+      morale: 70,
+      quartersSurvived: 16,
+      waterfall: wfPositive,
+    });
+    expect(stdUnprofitableSme.victory).toBe(true);
+    expect(stdUnprofitableSme.exitTier).toBe('sme');
+    expect(stdUnprofitableSme.founderPayout).toBeGreaterThan(0);
+    expect(stdUnprofitableSme.failureReason).toBeUndefined();
+
+    const evt = MARKET_EVENTS.find((e) => e.id === 'ai_productivity_boom')!;
+    const stdQ16 = resolveQuarterEvent(
+      {
+        ...createInitialState('saas_ai', 'standard', { difficulty: 'standard' }),
+        quarter: 16,
+        cash: 1_200_000,
+        users: 600,
+        baseBurnRate: 140_000,
+        phase: 'event',
+        activeEvent: evt,
+        pendingActions: ['team_culture', 'ops_optimization'],
+      },
+      'cut_contractor_cost',
+    );
+    expect(stdQ16.phase).toBe('gameover');
+    expect(stdQ16.cash).toBeGreaterThan(0);
+    expect(stdQ16.revenue).toBeLessThan(stdQ16.lastQuarterBurn);
+    expect(stdQ16.valuation).toBeLessThan(IPO_THRESHOLDS.endgameAcquisitionValuation);
+    expect(stdQ16.endgame?.victory).toBe(true);
+    expect(stdQ16.endgame?.exitTier).toBe('sme');
+    expect(stdQ16.endgame?.founderPayout).toBeGreaterThan(0);
+
+    // 2. Hard: revenue < burn, cash > 0, below M&A/IPO -> unprofitable_exit (not bankruptcy)
+    const hardUnprofitable = evaluateEndgameExit({
+      difficulty: 'hard',
+      finalRevenue: 80_000,
+      initialRevenue: 15_000,
+      valuation: 2_000_000,
+      productScore: 65,
+      equity: 80,
+      lastQuarterBurn: 140_000,
+      morale: 70,
+      quartersSurvived: 16,
+      waterfall: wfPositive,
+    });
+    expect(hardUnprofitable.victory).toBe(false);
+    expect(hardUnprofitable.failureReason).toBe('unprofitable_exit');
+    expect(hardUnprofitable.failureReason).not.toBe('bankruptcy');
+    expect(hardUnprofitable.founderPayout).toBe(0);
+
+    const hardQ16 = resolveQuarterEvent(
+      {
+        ...createInitialState('saas_ai', 'standard', { difficulty: 'hard' }),
+        quarter: 16,
+        cash: 1_200_000,
+        users: 600,
+        baseBurnRate: 140_000,
+        phase: 'event',
+        activeEvent: evt,
+        pendingActions: ['team_culture', 'ops_optimization'],
+      },
+      'cut_contractor_cost',
+    );
+    expect(hardQ16.phase).toBe('gameover');
+    expect(hardQ16.cash).toBeGreaterThan(0);
+    expect(hardQ16.revenue).toBeLessThan(hardQ16.lastQuarterBurn);
+    expect(hardQ16.endgame?.victory).toBe(false);
+    expect(hardQ16.endgame?.failureReason).toBe('unprofitable_exit');
+    expect(hardQ16.endgame?.failureReason).not.toBe('bankruptcy');
+
+    // 3. Hard: revenue >= burn, Founder payout > 0, below M&A/IPO -> SME victory
+    const hardProfitableSme = evaluateEndgameExit({
+      difficulty: 'hard',
+      finalRevenue: 150_000,
+      initialRevenue: 15_000,
+      valuation: 2_000_000,
+      productScore: 65,
+      equity: 80,
+      lastQuarterBurn: 140_000,
+      morale: 70,
+      quartersSurvived: 16,
+      waterfall: wfPositive,
+    });
+    expect(hardProfitableSme.victory).toBe(true);
+    expect(hardProfitableSme.exitTier).toBe('sme');
+
+    // 4. Cash <= 0 on both Standard and Hard -> bankruptcy
+    for (const diff of ['standard', 'hard'] as const) {
+      const bankruptRun = resolveQuarterEvent(
+        {
+          ...createInitialState('saas_ai', 'standard', { difficulty: diff }),
+          quarter: 6,
+          cash: 5_000,
+          baseBurnRate: 140_000,
+          phase: 'event',
+          activeEvent: evt,
+          pendingActions: ['team_culture', 'ops_optimization'],
+        },
+        'reinvest_speed',
+      );
+      expect(bankruptRun.phase).toBe('gameover');
+      expect(bankruptRun.cash).toBeLessThanOrEqual(0);
+      expect(bankruptRun.endgame?.victory).toBe(false);
+      expect(bankruptRun.endgame?.failureReason).toBe('bankruptcy');
+    }
+
+    // 5. Founder payout = 0 -> waterfall_wipeout (even on Hard with revenue < burn)
+    const hardWipeout = evaluateEndgameExit({
+      difficulty: 'hard',
+      finalRevenue: 80_000,
+      initialRevenue: 15_000,
+      valuation: 2_000_000,
+      productScore: 65,
+      equity: 80,
+      lastQuarterBurn: 140_000,
+      morale: 70,
+      quartersSurvived: 16,
+      waterfall: wfZero,
+    });
+    expect(hardWipeout.victory).toBe(false);
+    expect(hardWipeout.failureReason).toBe('waterfall_wipeout');
+    expect(hardWipeout.founderPayout).toBe(0);
+
+    // 6. Forced M&A and Forced IPO on Hard remain unaffected when revenue < burn
+    const forcedAcq = evaluateEndgameExit({
+      difficulty: 'hard',
+      finalRevenue: 80_000,
+      initialRevenue: 15_000,
+      valuation: 2_000_000,
+      productScore: 65,
+      equity: 80,
+      lastQuarterBurn: 140_000,
+      morale: 70,
+      quartersSurvived: 10,
+      waterfall: wfPositive,
+      forcedTier: 'acquisition',
+    });
+    expect(forcedAcq.victory).toBe(true);
+    expect(forcedAcq.exitTier).toBe('acquisition');
+
+    const forcedIpo = evaluateEndgameExit({
+      difficulty: 'hard',
+      finalRevenue: 80_000,
+      initialRevenue: 15_000,
+      valuation: 2_000_000,
+      productScore: 65,
+      equity: 80,
+      lastQuarterBurn: 140_000,
+      morale: 70,
+      quartersSurvived: 12,
+      waterfall: wfPositive,
+      forcedTier: 'ipo',
+    });
+    expect(forcedIpo.victory).toBe(true);
+    expect(forcedIpo.exitTier).toBe('ipo');
+
+    // 7. EndgameModal outcome details copy alignment
+    const smeUi = getOutcomeDetails(stdUnprofitableSme);
+    expect(smeUi.causeExplanation).toContain('Standard không bắt buộc Doanh thu ≥ Burn');
+    expect(smeUi.causeExplanation).not.toContain('dòng tiền dương/ổn định');
+
+    const unprofUi = getOutcomeDetails(hardUnprofitable);
+    expect(unprofUi.stageLabel).toContain('Hard');
+    expect(unprofUi.headline).toContain('Chưa tự chủ dòng tiền');
+    expect(unprofUi.headline).not.toContain('Phá sản');
+    expect(unprofUi.headline).not.toContain('Tan rã');
   });
 });
