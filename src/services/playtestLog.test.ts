@@ -92,7 +92,7 @@ describe('playtestLog service', () => {
     });
   });
 
-  it('resolves all 6 completed outcomes and abandoned state accurately', () => {
+  it('resolves all 7 completed outcomes and abandoned state accurately', () => {
     const baseReport: EndgameReport = {
       victory: false,
       valuation: 0,
@@ -113,6 +113,15 @@ describe('playtestLog service', () => {
         makeGameWithEndgame({ ...baseReport, failureReason: 'burnout' }),
       ),
     ).toBe('burnout');
+    expect(
+      resolvePlaytestOutcome(
+        makeGameWithEndgame({
+          ...baseReport,
+          failureReason: 'unprofitable_exit',
+          quartersSurvived: 16,
+        }),
+      ),
+    ).toBe('unprofitable_exit');
     expect(
       resolvePlaytestOutcome(
         makeGameWithEndgame({

@@ -516,6 +516,7 @@ function simulateRuns(
   let bankrupt = 0;
   let burnout = 0;
   let wipeout = 0;
+  let unprofitableExit = 0;
   let totalTurns = 0;
   let lowRunwayRuns = 0;
   let earlyLowRunwayRuns = 0;
@@ -567,6 +568,7 @@ function simulateRuns(
       payouts.push(0);
       if (end.failureReason === 'bankruptcy') bankrupt += 1;
       else if (end.failureReason === 'waterfall_wipeout') wipeout += 1;
+      else if (end.failureReason === 'unprofitable_exit') unprofitableExit += 1;
       else burnout += 1;
     }
     q16Revenues.push(end.finalRevenue);
@@ -599,6 +601,7 @@ function simulateRuns(
     burnoutCount: burnout,
     burnoutPct: toPct(burnout, runsPerStrategy),
     wipeoutPct: toPct(wipeout, runsPerStrategy),
+    unprofitableExitPct: toPct(unprofitableExit, runsPerStrategy),
     lowRunwayPct: toPct(lowRunwayRuns, runsPerStrategy),
     earlyLowRunwayPct: toPct(earlyLowRunwayRuns, runsPerStrategy),
     industryWinRates,
@@ -756,6 +759,7 @@ console.table(
     'Burnouts': r.burnoutCount,
     'Burnout%': r.burnoutPct,
     'Wipeout%': r.wipeoutPct,
+    'Unprof%': r.unprofitableExitPct,
     'LowRW%': r.lowRunwayPct,
     'Q1-3 RW%': r.earlyLowRunwayPct,
     'Med Payout': formatCurrency(r.medianPayout),

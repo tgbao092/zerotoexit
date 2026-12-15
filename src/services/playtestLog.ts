@@ -1,5 +1,7 @@
 import type {
   DifficultyLevel,
+  ExitTier,
+  FailureReason,
   FundingRoundRecord,
   GameMode,
   GameState,
@@ -9,14 +11,7 @@ import type {
 export const PLAYTEST_LOG_STORAGE_KEY = 'zte_playtest_summaries_v1';
 export const MAX_PLAYTEST_ENTRIES = 30;
 
-export type PlaytestOutcome =
-  | 'bankruptcy'
-  | 'burnout'
-  | 'waterfall_wipeout'
-  | 'sme'
-  | 'acquisition'
-  | 'ipo'
-  | 'abandoned';
+export type PlaytestOutcome = FailureReason | ExitTier | 'abandoned';
 
 export interface PlaytestRunSummary {
   recordedAt: string;
