@@ -71,7 +71,11 @@ export type GamePhase = 'planning' | 'event' | 'gameover';
 
 export type ExitTier = 'ipo' | 'acquisition' | 'sme';
 
-export type FailureReason = 'bankruptcy' | 'burnout' | 'waterfall_wipeout';
+export type FailureReason =
+  | 'bankruptcy'
+  | 'burnout'
+  | 'waterfall_wipeout'
+  | 'unprofitable_exit';
 
 export type EventCategory = 'Thị trường' | 'Đối thủ' | 'Khách hàng' | 'Nội bộ';
 

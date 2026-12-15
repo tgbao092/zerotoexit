@@ -52,7 +52,7 @@ interface OutcomeDetails {
   causeExplanation: string;
 }
 
-function getOutcomeDetails(report: EndgameReport): OutcomeDetails {
+export function getOutcomeDetails(report: EndgameReport): OutcomeDetails {
   if (report.victory) {
     if (report.exitTier === 'ipo') {
       return {
@@ -74,7 +74,7 @@ function getOutcomeDetails(report: EndgameReport): OutcomeDetails {
       stageLabel: `Hoàn thành ${report.quartersSurvived} Quý — Phá đảo`,
       headline: report.exitTitle ?? 'SME — Công ty vừa và nhỏ bền vững',
       causeExplanation:
-        'Bạn giữ công ty sống sót hết 16 quý với dòng tiền dương/ổn định, nhưng định giá chưa đạt ngưỡng M&A hoặc IPO.',
+        'Bạn giữ công ty trụ vững hết 16 quý với phần Founder thực nhận > $0, nhưng định giá chưa đạt ngưỡng M&A hoặc IPO (Standard không bắt buộc Doanh thu ≥ Burn; chế độ Hard yêu cầu Doanh thu ≥ Burn để nhận SME).',
     };
   }
 
@@ -84,6 +84,14 @@ function getOutcomeDetails(report: EndgameReport): OutcomeDetails {
       headline: 'Phá sản — Cạn kiệt tiền mặt',
       causeExplanation:
         'Tiền mặt cuối quý về ≤ $0 do Burn Rate vượt quá Doanh thu + Tiền dự trữ (Runway cạn kiệt).',
+    };
+  }
+  if (report.failureReason === 'unprofitable_exit') {
+    return {
+      stageLabel: `Thất bại tại Quý ${report.quartersSurvived} (Hard)`,
+      headline: 'Chưa tự chủ dòng tiền — Không đạt chuẩn Exit Hard',
+      causeExplanation:
+        'Công ty trụ hết 16 quý nhưng Doanh thu cuối quý vẫn thấp hơn Burn Rate và chưa đạt chuẩn M&A/IPO. Chế độ Hard không cấp kết cục SME khi vẫn còn đốt tiền.',
     };
   }
   if (report.failureReason === 'waterfall_wipeout') {
@@ -108,6 +116,7 @@ export function EndgameModal({
   difficulty = 'standard',
   cash,
   morale,
+  burnRate,
   fundingRounds = [],
   playtestSummary = null,
   syncStatus,
@@ -310,6 +319,16 @@ export function EndgameModal({
                   {formatCurrency(report.finalRevenue)}
                 </div>
               </div>
+              {burnRate !== undefined && (
+                <div>
+                  <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                    Burn Rate cuối quý
+                  </div>
+                  <div className="mt-1 font-mono tabular-nums text-sm font-semibold text-[var(--text-primary)]">
+                    {formatCurrency(burnRate)}
+                  </div>
+                </div>
+              )}
               {cash !== undefined && (
                 <div>
                   <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
@@ -344,7 +363,8 @@ export function EndgameModal({
           )}
         </div>
 
-        {report.waterfall && (
+        {report.waterfall &&
+          (report.victory || report.failureReason === 'waterfall_wipeout') && (
           <div className="mt-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3.5 text-xs">
             <div className="font-semibold text-[var(--text-primary)]">
               Bảng phân bổ tiền Exit (Exit Waterfall)

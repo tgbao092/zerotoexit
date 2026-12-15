@@ -117,7 +117,7 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
                   </li>
                   <li>
                     <strong className="text-[var(--text-primary)]">3. Trụ vững 16 Quý (SME):</strong>{' '}
-                    Sống sót qua 4 năm vận hành (nếu định giá dưới ngưỡng M&amp;A) để vận hành độc lập bền vững và chốt tài sản Founder.
+                    Sống sót hết 16 quý với phần Founder thực nhận &gt; $0 (khi định giá dưới ngưỡng M&amp;A/IPO). Standard không bắt buộc Doanh thu ≥ Burn; chế độ Hard yêu cầu Doanh thu ≥ Burn để nhận SME.
                   </li>
                 </ul>
               </div>
@@ -125,7 +125,7 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
               <div className="rounded-lg border border-rose-200 bg-rose-50/70 p-3.5 dark:border-rose-500/35 dark:bg-rose-500/5">
                 <div className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-rose-700 dark:text-rose-300">
                   <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-                  <span>3 Điều kiện Thua cuộc</span>
+                  <span>4 Điều kiện Thua cuộc</span>
                 </div>
                 <ul className="space-y-1.5">
                   <li>
@@ -139,6 +139,10 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
                   <li>
                     <strong className="text-rose-800 dark:text-rose-200">Thoái vốn trắng tay (Waterfall Wipeout):</strong>{' '}
                     Khi Exit nhưng Nợ Convertible Note + Ưu tiên thanh lý (Liquidation Preference) của nhà đầu tư nuốt trọn giá trị bán công ty → Founder thực nhận $0.
+                  </li>
+                  <li>
+                    <strong className="text-rose-800 dark:text-rose-200">Chưa tự chủ dòng tiền cuối trận (Hard):</strong>{' '}
+                    Ở chế độ Hard, nếu hết 16 quý mà Doanh thu &lt; Burn Rate và chưa đạt chuẩn M&amp;A/IPO thì không được tính SME.
                   </li>
                 </ul>
               </div>
