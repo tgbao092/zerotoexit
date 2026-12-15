@@ -141,6 +141,9 @@ export default function App() {
               gameMode={game.gameMode}
               difficulty={game.difficulty}
               macroCycle={game.macroCycle}
+              marketRegime={game.marketRegime}
+              activeMacroShock={game.activeMacroShock}
+              macroShockQuartersLeft={game.macroShockQuartersLeft}
               marketSentiment={game.marketSentiment}
               initialMarketSentiment={game.initialMarketSentiment}
               newsSnapshot={game.newsSnapshot}

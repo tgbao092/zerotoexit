@@ -6,6 +6,10 @@ export type DifficultyLevel = 'standard' | 'hard';
 
 export type MacroCycle = 'boom' | 'normal' | 'recession';
 
+export type MacroShockId = 'recession' | 'credit_crunch' | 'big_rival_entry';
+
+export type MarketRegimeId = 'growth_era' | 'efficiency_era';
+
 export type IpoStrategy = 'conservative' | 'ambitious';
 
 export interface IpoOfferingOptions {
@@ -453,6 +457,11 @@ export interface GameState {
   initialGameMode: GameMode;
   difficulty: DifficultyLevel;
   macroCycle: MacroCycle;
+  marketRegime?: MarketRegimeId;
+  activeMacroShock?: MacroShockId | null;
+  macroShockQuartersLeft?: number;
+  lastMacroShock?: MacroShockId | null;
+  macroShocksTriggered?: number;
   seed: string;
   seedToken?: string | null;
   initialMarketSentiment: MarketSentimentId | null;

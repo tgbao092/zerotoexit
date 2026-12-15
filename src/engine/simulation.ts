@@ -26,6 +26,8 @@ import {
   INITIAL_EXECUTIVE_POOL,
   LOW_RUNWAY_WARNING_MONTHS,
   MACRO_CYCLE_CONFIG,
+  MACRO_SHOCK_CONFIG,
+  MARKET_REGIME_CONFIG,
   MAX_ENDLESS_QUARTERS,
   MAX_QUARTERS,
   MAX_VALUATION,
@@ -117,7 +119,9 @@ import type {
   IpoOfferingOptions,
   IpoStrategy,
   MacroCycle,
+  MacroShockId,
   MarketNewsSnapshot,
+  MarketRegimeId,
   MarketSentimentId,
   PendingConsequence,
   QuarterSnapshot,
@@ -137,6 +141,10 @@ export function getMacroCycleForQuarter(
   const order: MacroCycle[] = ['boom', 'normal', 'recession'];
   const idx = Math.floor((Math.max(1, quarter) - 1) / 8) % order.length;
   return order[idx];
+}
+
+export function getMarketRegimeForQuarter(quarter: number): MarketRegimeId {
+  return quarter >= 8 ? 'efficiency_era' : 'growth_era';
 }
 
 export function computeQuarterlyRevenue(
@@ -233,6 +241,26 @@ export function normalizeGameState(state: GameState): GameState {
         : null,
     initialGameMode: state.initialGameMode ?? state.gameMode,
     difficulty: state.difficulty === 'hard' ? 'hard' : 'standard',
+    marketRegime:
+      state.marketRegime ?? getMarketRegimeForQuarter(state.quarter),
+    activeMacroShock:
+      state.activeMacroShock && state.activeMacroShock in MACRO_SHOCK_CONFIG
+        ? state.activeMacroShock
+        : null,
+    macroShockQuartersLeft:
+      typeof state.macroShockQuartersLeft === 'number' &&
+      Number.isFinite(state.macroShockQuartersLeft)
+        ? Math.max(0, Math.round(state.macroShockQuartersLeft))
+        : 0,
+    lastMacroShock:
+      state.lastMacroShock && state.lastMacroShock in MACRO_SHOCK_CONFIG
+        ? state.lastMacroShock
+        : null,
+    macroShocksTriggered:
+      typeof state.macroShocksTriggered === 'number' &&
+      Number.isFinite(state.macroShocksTriggered)
+        ? Math.max(0, Math.round(state.macroShocksTriggered))
+        : 0,
     techDebt:
       typeof state.techDebt === 'number' && Number.isFinite(state.techDebt)
         ? clamp(Math.round(state.techDebt), 0, 100)
@@ -448,6 +476,11 @@ export function createInitialState(
     initialGameMode: gameMode,
     difficulty,
     macroCycle,
+    marketRegime: getMarketRegimeForQuarter(1),
+    activeMacroShock: null,
+    macroShockQuartersLeft: 0,
+    lastMacroShock: null,
+    macroShocksTriggered: 0,
     seed,
     seedToken: options?.seedToken ?? null,
     initialMarketSentiment,
@@ -887,6 +920,8 @@ export function executeActiveIpo(
     gameMode: 'endless',
     maxQuarters: MAX_ENDLESS_QUARTERS,
     macroCycle: nextMacro,
+    activeMacroShock: null,
+    macroShockQuartersLeft: 0,
     cash: accounting.companyCashAfter,
     founderCash: accounting.founderCashAfter,
     equity: accounting.capTable.founderPct,
@@ -1141,6 +1176,12 @@ export function resolveQuarterEvent(
 
   const industryConfig = INDUSTRIES[state.industry] ?? INDUSTRIES.saas_ai;
   const macroCfg = MACRO_CYCLE_CONFIG[state.macroCycle];
+  const activeShock =
+    state.gameMode === 'standard' ? (state.activeMacroShock ?? null) : null;
+  const isEfficiencyEra = state.gameMode === 'standard' && state.quarter >= 8;
+  const hasRivalCounter =
+    state.pendingActions.includes('competitive_strike') ||
+    state.pendingActions.includes('b2b_sales');
 
   const cto = state.executives.find((e) => e.role === 'CTO');
   const cmo = state.executives.find((e) => e.role === 'CMO');
@@ -1274,8 +1315,19 @@ export function resolveQuarterEvent(
           const offer =
             offers.find((o) => o.type === chosenType) ?? offers[0];
           if (offer) {
-            cash += offer.cashGain;
-            equity = clamp(equity - offer.equityDilution, 1, 100);
+            const creditCrunchCashFactor =
+              activeShock === 'credit_crunch' ? 0.75 : 1;
+            const creditCrunchDilution =
+              activeShock === 'credit_crunch' ? 5 : 0;
+            const actualCashGain = Math.round(
+              offer.cashGain * creditCrunchCashFactor,
+            );
+            const actualDilution =
+              creditCrunchDilution > 0
+                ? Math.min(44, offer.equityDilution + creditCrunchDilution)
+                : offer.equityDilution;
+            cash += actualCashGain;
+            equity = clamp(equity - actualDilution, 1, 100);
             baseBurnRate += offer.baseBurnIncrease;
             morale += offer.moraleBonus;
             valuationMultiplierBonus += offer.valuationMultiplierBonus;
@@ -1284,8 +1336,8 @@ export function resolveQuarterEvent(
               roundName: round.name,
               quarter: state.quarter,
               termSheet: offer.type,
-              cashRaised: offer.cashGain,
-              equityDiluted: offer.equityDilution,
+              cashRaised: actualCashGain,
+              equityDiluted: actualDilution,
               liquidationPreferenceMultiple: offer.liquidationPreferenceMultiple,
               convertibleDebt: offer.convertibleDebt,
             });
@@ -1696,6 +1748,12 @@ export function resolveQuarterEvent(
   productScore -= techDebtDecay + baseCompoundRisk.extraProductDecay;
   morale += Math.min(4, Math.floor(opsCount / 2));
 
+  const bigRivalChurn =
+    activeShock === 'big_rival_entry'
+      ? hasRivalCounter
+        ? 0.012
+        : 0.025
+      : 0;
   const churnFloor = productScore >= 75 ? 0.015 : 0.03;
   const churnRate = clamp(
     0.03 -
@@ -1703,9 +1761,10 @@ export function resolveQuarterEvent(
       ((100 - clamp(productScore, 0, 100)) / 100) * 0.045 +
       ((100 - clamp(morale, 0, 100)) / 100) * 0.008 +
       baseCompoundRisk.extraMoraleChurn +
-      rivalPressure.extraChurn,
+      rivalPressure.extraChurn +
+      bigRivalChurn,
     churnFloor,
-    0.16,
+    0.18,
   );
   if (productScore >= 45 || (state.industry === 'commerce' && productScore >= 40)) {
     const commerceViralMult = state.industry === 'commerce' ? 1.25 : 1;
@@ -1790,12 +1849,27 @@ export function resolveQuarterEvent(
   ) {
     arpu = Math.round(arpu * 1.025);
   }
+  const bigRivalArpuFactor =
+    activeShock === 'big_rival_entry'
+      ? hasRivalCounter
+        ? 0.96
+        : 0.92
+      : 1;
   const effectiveArpu = Math.round(
-    (isPredatoryActive ? arpu * 0.7 : arpu) * rivalPressure.arpuPenaltyFactor,
+    (isPredatoryActive ? arpu * 0.7 : arpu) *
+      rivalPressure.arpuPenaltyFactor *
+      bigRivalArpuFactor,
   );
   if (isPredatoryActive) {
     extraBurnFromActions += 18_000;
     predatoryPricingQuarters -= 1;
+  }
+  if (
+    isEfficiencyEra &&
+    state.pendingActions.includes('growth_campaign') &&
+    (state.actionStreaks?.growth_campaign ?? 0) >= 1
+  ) {
+    extraBurnFromActions += 34_000;
   }
 
   let quarterRevenue = computeQuarterlyRevenue(
@@ -1815,6 +1889,19 @@ export function resolveQuarterEvent(
   }
   if (spamRevPenalty > 0) {
     quarterRevenue = Math.round(quarterRevenue * (1 - spamRevPenalty));
+  }
+  if (activeShock === 'recession') {
+    quarterRevenue = Math.round(
+      quarterRevenue * (state.difficulty === 'hard' ? 0.82 : 0.86),
+    );
+  }
+  if (
+    isEfficiencyEra &&
+    !state.pendingActions.includes('ops_optimization') &&
+    !state.pendingActions.includes('b2b_sales') &&
+    users >= 800
+  ) {
+    quarterRevenue = Math.round(quarterRevenue * 0.85);
   }
 
   const activeCfo = nextExecutives.find((e) => e.role === 'CFO');
@@ -1865,6 +1952,9 @@ export function resolveQuarterEvent(
       quarterRevenue = Math.round(quarterRevenue * 1.1);
     }
   }
+  if (activeShock === 'credit_crunch') {
+    totalQuarterBurn = Math.round(totalQuarterBurn * 1.08);
+  }
 
   const newCash = cash + quarterRevenue - totalQuarterBurn;
   const netCashFlow = newCash - state.cash;
@@ -1900,6 +1990,7 @@ export function resolveQuarterEvent(
     state.industry,
   );
 
+  const shockValuationBonus = activeShock === 'recession' ? -0.5 : 0;
   const quarterValuation =
     isBankrupt || isBurnout
       ? 0
@@ -1908,7 +1999,7 @@ export function resolveQuarterEvent(
           initialRevenue,
           productScore,
           valuationMultiplierBonus,
-          macroCfg.valuationBonus,
+          macroCfg.valuationBonus + shockValuationBonus,
           cfoValuationBonus,
           sentimentValMult,
         );
@@ -1920,6 +2011,23 @@ export function resolveQuarterEvent(
     predatoryHitRivals,
     rivalPressure.rivalReactions,
   );
+  if (
+    activeShock === 'big_rival_entry' &&
+    (state.macroShockQuartersLeft ?? 0) === 2
+  ) {
+    nextCompetitors = nextCompetitors.map((c) => {
+      if (c.isAcquired) return c;
+      const nextRev = Math.round(c.revenue * 1.18);
+      const nextProd = clamp(c.productScore + 6, 10, 98);
+      return {
+        ...c,
+        revenue: nextRev,
+        productScore: nextProd,
+        valuation: Math.round(nextRev * 4 * (3 + nextProd / 25)),
+        lastReaction: 'Ông lớn mới gia nhập đẩy mạnh cạnh tranh',
+      };
+    });
+  }
   if (rivalSquadRaidOutcome) {
     const activeForRaid = nextCompetitors.filter((c) => !c.isAcquired);
     const raidLeaderId =
@@ -2055,6 +2163,14 @@ export function resolveQuarterEvent(
       ? `Thị trường chuyển pha: ${sentimentLabelMap[eff.marketSentimentOverride]}`
       : null;
 
+  const regimeShiftNote =
+    state.gameMode === 'standard' && state.quarter === 8
+      ? `${MARKET_REGIME_CONFIG.efficiency_era.label}: ${MARKET_REGIME_CONFIG.efficiency_era.effectSummary}`
+      : null;
+  const macroShockNote = activeShock
+    ? `${MACRO_SHOCK_CONFIG[activeShock].label}: ${MACRO_SHOCK_CONFIG[activeShock].effectSummary}`
+    : null;
+
   const pressureNotes = [
     ...diminishingNotes,
     auctionNote,
@@ -2063,6 +2179,8 @@ export function resolveQuarterEvent(
     rivalPressure.note,
     spamPressureNote,
     sentimentShiftNote,
+    regimeShiftNote,
+    macroShockNote,
     moralePressureNote,
     ...baseCompoundRisk.notes,
   ].filter((note): note is string => Boolean(note));
@@ -2348,11 +2466,49 @@ export function resolveQuarterEvent(
   }
 
   const nextMacroCycle = getMacroCycleForQuarter(nextQuarter, state.gameMode);
+  const nextMarketRegime = getMarketRegimeForQuarter(nextQuarter);
+
+  let nextActiveMacroShock: MacroShockId | null =
+    state.activeMacroShock ?? null;
+  let nextMacroShockQuartersLeft = state.macroShockQuartersLeft ?? 0;
+  let nextLastMacroShock: MacroShockId | null = state.lastMacroShock ?? null;
+  let nextMacroShocksTriggered = state.macroShocksTriggered ?? 0;
+
+  if (nextPhase !== 'planning' || state.gameMode !== 'standard') {
+    nextActiveMacroShock = null;
+    nextMacroShockQuartersLeft = 0;
+  } else if (nextMacroShockQuartersLeft > 1) {
+    nextMacroShockQuartersLeft -= 1;
+  } else if (nextMacroShockQuartersLeft === 1) {
+    nextActiveMacroShock = null;
+    nextMacroShockQuartersLeft = 0;
+  } else if (
+    nextQuarter >= 4 &&
+    nextQuarter <= 15 &&
+    nextMacroShocksTriggered < 3
+  ) {
+    const triggerChance = state.difficulty === 'hard' ? 0.22 : 0.18;
+    if (rng() < triggerChance) {
+      const candidates: MacroShockId[] = (
+        ['recession', 'credit_crunch', 'big_rival_entry'] as MacroShockId[]
+      ).filter((s) => s !== nextLastMacroShock);
+      const picked = candidates[Math.floor(rng() * candidates.length)];
+      nextActiveMacroShock = picked;
+      nextLastMacroShock = picked;
+      nextMacroShockQuartersLeft = 2;
+      nextMacroShocksTriggered += 1;
+    }
+  }
 
   return {
     ...state,
     quarter: nextQuarter,
     macroCycle: nextMacroCycle,
+    marketRegime: nextMarketRegime,
+    activeMacroShock: nextActiveMacroShock,
+    macroShockQuartersLeft: nextMacroShockQuartersLeft,
+    lastMacroShock: nextLastMacroShock,
+    macroShocksTriggered: nextMacroShocksTriggered,
     phase: nextPhase,
     rngStep: state.rngStep + 1,
     replayLog: [

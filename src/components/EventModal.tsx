@@ -1,6 +1,115 @@
 import { useEffect, useRef } from 'react';
 import { AlertOctagon, Handshake, Zap } from 'lucide-react';
-import type { MarketEvent } from '../engine/types';
+import type { EventChoiceEffect, MarketEvent } from '../engine/types';
+
+export interface QualitativeImpactTag {
+  category: 'cash' | 'morale' | 'risk';
+  label: string;
+  toneClass: string;
+}
+
+export function getQualitativeImpactTags(
+  effect: EventChoiceEffect,
+): QualitativeImpactTag[] {
+  const tags: QualitativeImpactTag[] = [];
+
+  if (
+    effect.immediateExitTier === 'acquisition' ||
+    effect.auctionAction?.mode === 'accept_takeover'
+  ) {
+    tags.push({
+      category: 'cash',
+      label: 'Tiền mặt: chốt thoái vốn',
+      toneClass: 'tone-info',
+    });
+  } else {
+    const bidAmount =
+      effect.auctionAction?.mode === 'bid'
+        ? (effect.auctionAction.bidAmount ?? 0)
+        : 0;
+    const cashScore =
+      (effect.cashDelta ?? 0) -
+      (effect.burnDelta ?? 0) -
+      (effect.baseBurnDelta ?? 0) * 3 -
+      bidAmount +
+      ((effect.revenueMultiplier ?? 1) - 1) * 120_000 +
+      ((effect.arpuMultiplier ?? 1) - 1) * 100_000;
+    const absCash = Math.abs(cashScore);
+    if (absCash >= 1_000) {
+      const severity =
+        absCash >= 25_000 ? 'nặng' : absCash >= 10_000 ? 'vừa' : 'nhẹ';
+      const direction = cashScore > 0 ? 'tăng' : 'giảm';
+      tags.push({
+        category: 'cash',
+        label: `Tiền mặt: ${direction} ${severity}`,
+        toneClass: cashScore > 0 ? 'tone-positive' : 'tone-warning',
+      });
+    }
+  }
+
+  if (effect.moraleDelta && effect.moraleDelta !== 0) {
+    const absMorale = Math.abs(effect.moraleDelta);
+    const severity =
+      absMorale >= 6 ? 'nặng' : absMorale >= 3 ? 'vừa' : 'nhẹ';
+    const direction = effect.moraleDelta > 0 ? 'tăng' : 'giảm';
+    tags.push({
+      category: 'morale',
+      label: `Tinh thần: ${direction} ${severity}`,
+      toneClass: effect.moraleDelta > 0 ? 'tone-positive' : 'tone-warning',
+    });
+  }
+
+  let riskScore = 0;
+  if (effect.crashIfLowProduct) riskScore += 3;
+  if (effect.poachResolution?.mode === 'vision_persuade') riskScore += 2;
+  if (effect.auctionAction?.mode === 'bid') riskScore += 2;
+  if (effect.equityDelta && effect.equityDelta < 0) {
+    riskScore += Math.abs(effect.equityDelta) >= 5 ? 2 : 1;
+  }
+  if (effect.techDebtDelta && effect.techDebtDelta > 0) {
+    riskScore += effect.techDebtDelta >= 10 ? 2 : 1;
+  }
+  if (effect.baseBurnDelta && effect.baseBurnDelta > 0) {
+    riskScore += effect.baseBurnDelta >= 5_000 ? 2 : 1;
+  }
+  if (
+    (effect.revenueMultiplier !== undefined && effect.revenueMultiplier < 1) ||
+    (effect.usersMultiplier !== undefined && effect.usersMultiplier < 1)
+  ) {
+    const minMult = Math.min(
+      effect.revenueMultiplier ?? 1,
+      effect.usersMultiplier ?? 1,
+    );
+    riskScore += minMult <= 0.9 ? 2 : 1;
+  }
+  if (
+    effect.valuationMultiplierDelta !== undefined &&
+    effect.valuationMultiplierDelta < 0
+  ) {
+    riskScore += 1;
+  }
+
+  if (riskScore > 0) {
+    const severity =
+      riskScore >= 3 ? 'nặng' : riskScore >= 2 ? 'vừa' : 'nhẹ';
+    tags.push({
+      category: 'risk',
+      label: `Rủi ro: ${severity}`,
+      toneClass: riskScore >= 3 ? 'tone-danger' : 'tone-warning',
+    });
+  }
+
+  if (tags.length === 0) {
+    tags.push({
+      category: 'risk',
+      label: 'Rủi ro: nhẹ',
+      toneClass:
+        'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]',
+    });
+  }
+
+  return tags;
+}
 
 interface EventModalProps {
   quarter: number;
@@ -137,8 +246,15 @@ export function EventModal({
                   {choice.description}
                 </p>
               </div>
-              <div className="mt-2.5 inline-block self-start rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[11px] font-medium text-sky-700 dark:text-sky-300">
-                Tác động: {choice.impactHint}
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {getQualitativeImpactTags(choice.effect).map((tag) => (
+                  <span
+                    key={`${choice.id}-${tag.category}`}
+                    className={`rounded border px-2 py-0.5 text-[11px] font-medium ${tag.toneClass}`}
+                  >
+                    {tag.label}
+                  </span>
+                ))}
               </div>
             </button>
           ))}

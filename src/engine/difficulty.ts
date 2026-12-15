@@ -188,7 +188,7 @@ export function computeBurnEscalation(params: {
     Math.pow(Math.max(0, normalizedUsers - 940), 0.894) * 208 +
       Math.pow(Math.max(0, normalizedUsers - 2_800), 1.02) * 44 +
       stageIndex * 5_200 +
-      executivesCount * 50_000,
+      executivesCount * 47_000,
   );
 
   const escalationCost = Math.round(

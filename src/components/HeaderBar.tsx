@@ -17,14 +17,21 @@ import {
   User,
   Users,
 } from 'lucide-react';
-import { MACRO_CYCLE_CONFIG, MARKET_SENTIMENT_CONFIG } from '../engine/constants';
+import {
+  MACRO_CYCLE_CONFIG,
+  MACRO_SHOCK_CONFIG,
+  MARKET_REGIME_CONFIG,
+  MARKET_SENTIMENT_CONFIG,
+} from '../engine/constants';
 import { calculateRunwayMonths, formatCurrency } from '../engine/simulation';
 import type {
   DifficultyLevel,
   FundingRoundRecord,
   GameMode,
   MacroCycle,
+  MacroShockId,
   MarketNewsSnapshot,
+  MarketRegimeId,
   MarketSentimentId,
 } from '../engine/types';
 import type { AuthUser } from '../services/auth';
@@ -53,6 +60,9 @@ interface HeaderBarProps {
   gameMode: GameMode;
   difficulty?: DifficultyLevel;
   macroCycle: MacroCycle;
+  marketRegime?: MarketRegimeId;
+  activeMacroShock?: MacroShockId | null;
+  macroShockQuartersLeft?: number;
   marketSentiment?: MarketSentimentId | null;
   initialMarketSentiment?: MarketSentimentId | null;
   newsSnapshot?: MarketNewsSnapshot | null;
@@ -89,6 +99,9 @@ export function HeaderBar({
   gameMode,
   difficulty = 'standard',
   macroCycle,
+  marketRegime,
+  activeMacroShock,
+  macroShockQuartersLeft = 0,
   marketSentiment,
   initialMarketSentiment,
   newsSnapshot,
@@ -214,6 +227,23 @@ export function HeaderBar({
                     className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${MACRO_TONE_CLASSES[macroCycle]}`}
                   >
                     Vĩ mô: {macroCfg.label}
+                  </span>
+                )}
+                {gameMode === 'standard' && marketRegime === 'efficiency_era' && (
+                  <span
+                    title={MARKET_REGIME_CONFIG.efficiency_era.effectSummary}
+                    className="tone-warning hidden rounded-md border px-2 py-0.5 text-[11px] font-medium sm:inline-flex"
+                  >
+                    {MARKET_REGIME_CONFIG.efficiency_era.shortLabel}
+                  </span>
+                )}
+                {gameMode === 'standard' && activeMacroShock && (
+                  <span
+                    title={`${MACRO_SHOCK_CONFIG[activeMacroShock].label}: ${MACRO_SHOCK_CONFIG[activeMacroShock].effectSummary}`}
+                    className="tone-danger rounded-md border px-2 py-0.5 text-[11px] font-semibold"
+                  >
+                    Sốc: {MACRO_SHOCK_CONFIG[activeMacroShock].shortLabel}
+                    {macroShockQuartersLeft > 0 ? ` (${macroShockQuartersLeft}Q)` : ''}
                   </span>
                 )}
                 {marketSentiment && (

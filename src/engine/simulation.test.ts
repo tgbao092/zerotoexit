@@ -56,6 +56,7 @@ import {
   fireExecutive,
   getAcquisitionCost,
   getMacroCycleForQuarter,
+  getMarketRegimeForQuarter,
   getMoraleWarningState,
   getRunwayWarningState,
   hasHardModeBurnScrutiny,
@@ -75,6 +76,7 @@ import type { GameState } from './types';
 import {
   EXPERT_STRATEGIES,
   NON_EXPERT_STRATEGIES,
+  pickFixedPolicyActions,
   STRATEGIES,
   simulateStrategyRuns,
 } from './balanceBots';
@@ -1037,13 +1039,40 @@ describe('Economy Rebalance Invariants (tune/economy-balance)', () => {
       ]),
     );
 
-    // Expert bots: strong skill expression, capped <= 90% on Standard & Hard
+    // Expert bots: 75–90% Standard, 55–70% Hard
     for (const expert of EXPERT_STRATEGIES) {
-      expect(stdWinRates[expert]).toBeGreaterThanOrEqual(50);
+      expect(stdWinRates[expert]).toBeGreaterThanOrEqual(75);
       expect(stdWinRates[expert]).toBeLessThanOrEqual(90);
-      expect(hardWinRates[expert]).toBeGreaterThanOrEqual(25);
-      expect(hardWinRates[expert]).toBeLessThanOrEqual(90);
+      expect(hardWinRates[expert]).toBeGreaterThanOrEqual(55);
+      expect(hardWinRates[expert]).toBeLessThanOrEqual(70);
     }
+
+    // Best fixed policy on Standard must stay <= 65%
+    let fixedWins = 0;
+    const fixedRuns = 300;
+    const fixedSpec = {
+      pair: ['product_sprint', 'growth_campaign'] as ['product_sprint', 'growth_campaign'],
+      runwayThreshold: 6,
+      moraleThreshold: 55,
+    };
+    for (let idx = 0; idx < fixedRuns; idx += 1) {
+      const rng = mulberry32(50_000 + idx * 97);
+      const industry = INDUSTRY_LIST[idx % INDUSTRY_LIST.length].id;
+      let state = createInitialState(industry, 'standard', { difficulty: 'standard' });
+      while (state.phase !== 'gameover') {
+        const avail = getAvailableActions(state)
+          .filter((a) => a.available)
+          .map((a) => a.definition.id);
+        const pair = pickFixedPolicyActions(state, avail, fixedSpec);
+        state = submitQuarterActions(state, pair, rng);
+        const evt = state.activeEvent!;
+        const choiceIdx = evt.id === 'midgame_acquisition_offer' ? 1 : 0;
+        state = resolveQuarterEvent(state, evt.choices[choiceIdx].id, rng);
+      }
+      if (state.endgame?.victory) fixedWins += 1;
+    }
+    const fixedWinRate = Number(((fixedWins / fixedRuns) * 100).toFixed(1));
+    expect(fixedWinRate).toBeLessThanOrEqual(65);
 
     // Every single non-expert bot on Hard must stay <= 40%
     for (const nonExpert of NON_EXPERT_STRATEGIES) {
@@ -1065,6 +1094,111 @@ describe('Economy Rebalance Invariants (tune/economy-balance)', () => {
       expect(stdWinRates[spamBot]).toBeLessThanOrEqual(35);
     }
   }, 30_000);
+
+  it('applies Q8 efficiency_era regime shift, macro shocks (recession, credit_crunch, big_rival_entry), and replays deterministically', () => {
+    expect(getMarketRegimeForQuarter(7)).toBe('growth_era');
+    expect(getMarketRegimeForQuarter(8)).toBe('efficiency_era');
+
+    const base = createInitialState('saas_ai', 'standard', { seed: 'SHOCK-TEST' });
+    expect(base.marketRegime).toBe('growth_era');
+    expect(base.activeMacroShock).toBeNull();
+
+    // Legacy backfill
+    const legacy = { ...base } as Record<string, unknown>;
+    delete legacy.marketRegime;
+    delete legacy.activeMacroShock;
+    delete legacy.macroShockQuartersLeft;
+    const normalized = normalizeGameState({
+      ...(legacy as unknown as GameState),
+      quarter: 9,
+    });
+    expect(normalized.marketRegime).toBe('efficiency_era');
+    expect(normalized.activeMacroShock).toBeNull();
+    expect(normalized.macroShockQuartersLeft).toBe(0);
+
+    // Q8 CAC shift in Standard mode
+    const q7Cac = computeEffectiveCac({ ...base, quarter: 7, users: 1_000 });
+    const q8Cac = computeEffectiveCac({ ...base, quarter: 8, users: 1_000 });
+    expect(q8Cac).toBeGreaterThan(q7Cac);
+
+    const event = MARKET_EVENTS.find((e) => e.id === 'ai_productivity_boom')!;
+    const stagedBase: GameState = {
+      ...base,
+      quarter: 6,
+      cash: 600_000,
+      phase: 'event',
+      activeEvent: event,
+      pendingActions: ['product_sprint', 'b2b_sales'],
+    };
+
+    // Recession compresses revenue and valuation
+    const normalTurn = resolveQuarterEvent(stagedBase, 'cut_contractor_cost', () => 0.99);
+    const recessionTurn = resolveQuarterEvent(
+      { ...stagedBase, activeMacroShock: 'recession', macroShockQuartersLeft: 2 },
+      'cut_contractor_cost',
+      () => 0.99,
+    );
+    expect(recessionTurn.revenue).toBeLessThan(normalTurn.revenue);
+    expect(recessionTurn.valuation).toBeLessThan(normalTurn.valuation);
+    expect(recessionTurn.macroShockQuartersLeft).toBe(1);
+
+    // Credit crunch discounts fundraise cash, increases dilution & burn
+    const fundraiseStaged: GameState = {
+      ...stagedBase,
+      pendingActions: ['fundraise', 'product_sprint'],
+    };
+    const normalRaise = resolveQuarterEvent(fundraiseStaged, 'cut_contractor_cost', () => 0.99);
+    const crunchRaise = resolveQuarterEvent(
+      { ...fundraiseStaged, activeMacroShock: 'credit_crunch', macroShockQuartersLeft: 2 },
+      'cut_contractor_cost',
+      () => 0.99,
+    );
+    expect(crunchRaise.fundingRounds[0].cashRaised).toBeLessThan(
+      normalRaise.fundingRounds[0].cashRaised,
+    );
+    expect(crunchRaise.fundingRounds[0].equityDiluted).toBeGreaterThan(
+      normalRaise.fundingRounds[0].equityDiluted,
+    );
+    expect(crunchRaise.lastQuarterBurn).toBeGreaterThan(normalRaise.lastQuarterBurn);
+
+    // Big rival entry lowers users/revenue and boosts rivals on initial shock quarter
+    const rivalTurn = resolveQuarterEvent(
+      {
+        ...stagedBase,
+        pendingActions: ['product_sprint', 'ops_optimization'],
+        activeMacroShock: 'big_rival_entry',
+        macroShockQuartersLeft: 2,
+      },
+      'cut_contractor_cost',
+      () => 0.99,
+    );
+    expect(rivalTurn.revenue).toBeLessThan(normalTurn.revenue);
+    expect(rivalTurn.competitors[0].revenue).toBeGreaterThan(
+      normalTurn.competitors[0].revenue,
+    );
+
+    // Deterministic replay parity across Q1..Q8
+    let live = createInitialState('saas_ai', 'standard', { seed: 'REGIME-REPLAY-8' });
+    for (let q = 1; q <= 8 && live.phase !== 'gameover'; q += 1) {
+      const avail = getAvailableActions(live)
+        .filter((a) => a.available)
+        .map((a) => a.definition.id);
+      const pair: [typeof avail[number], typeof avail[number]] = [avail[0], avail[1]];
+      live = submitQuarterActions(live, pair);
+      live = resolveQuarterEvent(live, live.activeEvent!.choices[0].id);
+    }
+    const replayed = replayGameRun({
+      industry: 'saas_ai',
+      gameMode: 'standard',
+      seed: 'REGIME-REPLAY-8',
+      marketSentiment: null,
+      commands: live.replayLog,
+    });
+    expect(replayed.marketRegime).toBe(live.marketRegime);
+    expect(replayed.activeMacroShock).toBe(live.activeMacroShock);
+    expect(replayed.cash).toBe(live.cash);
+    expect(replayed.valuation).toBe(live.valuation);
+  });
 });
 
 describe('Daily Challenge, Seeded PRNG & Deterministic Replay', () => {

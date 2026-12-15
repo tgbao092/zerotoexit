@@ -10,6 +10,8 @@ import type {
   IndustryConfig,
   IndustryId,
   MacroCycle,
+  MacroShockId,
+  MarketRegimeId,
   MarketSentimentId,
   TermSheetType,
 } from './types.js';
@@ -99,6 +101,51 @@ export const MACRO_CYCLE_CONFIG: Record<
     revenueMultiplier: 0.88,
     valuationBonus: -0.7,
     badgeClass: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
+  },
+};
+
+export const MACRO_SHOCK_CONFIG: Record<
+  MacroShockId,
+  {
+    label: string;
+    shortLabel: string;
+    effectSummary: string;
+  }
+> = {
+  recession: {
+    label: 'Sốc suy thoái vĩ mô',
+    shortLabel: 'Suy thoái',
+    effectSummary: 'Doanh thu quý bị nén và bội số định giá siết chặt.',
+  },
+  credit_crunch: {
+    label: 'Thắt chặt tín dụng',
+    shortLabel: 'Siết vốn',
+    effectSummary: 'Gọi vốn bị chiết khấu, pha loãng cao hơn và chi phí vốn tăng.',
+  },
+  big_rival_entry: {
+    label: 'Ông lớn gia nhập thị trường',
+    shortLabel: 'Đối thủ lớn',
+    effectSummary: 'Churn tăng và áp lực giá mạnh trừ khi chủ động phản công hoặc bán B2B.',
+  },
+};
+
+export const MARKET_REGIME_CONFIG: Record<
+  MarketRegimeId,
+  {
+    label: string;
+    shortLabel: string;
+    effectSummary: string;
+  }
+> = {
+  growth_era: {
+    label: 'Kỷ nguyên Tăng trưởng (Q1–Q7)',
+    shortLabel: 'Pha Tăng trưởng',
+    effectSummary: 'Thị trường ưu tiên tốc độ mở rộng user và Product-Market Fit.',
+  },
+  efficiency_era: {
+    label: 'Kỷ nguyên Hiệu quả (Q8+)',
+    shortLabel: 'Pha Hiệu quả (Q8+)',
+    effectSummary: 'CAC tăng cao và thị trường phạt đốt tiền mở rộng thiếu bền vững.',
   },
 };
 
@@ -447,6 +494,12 @@ export function computeEffectiveCac(state: GameState): number {
   const cmoCacFactor = cmo ? Math.max(0.64, 1 - cmo.power * 0.12) : 1;
   const salesCacFactor = Math.max(0.7, 1 - salesCount * 0.03);
   const sentimentCacFactor = state.marketSentiment === 'tech_wave' ? 0.85 : 1;
+  const regimeCacFactor =
+    state.gameMode === 'standard' && state.quarter >= 8
+      ? state.difficulty === 'hard'
+        ? 1.55
+        : 1.45
+      : 1;
   return Math.max(
     25,
     Math.round(
@@ -455,7 +508,8 @@ export function computeEffectiveCac(state: GameState): number {
         qualityCacMult *
         cmoCacFactor *
         salesCacFactor *
-        sentimentCacFactor,
+        sentimentCacFactor *
+        regimeCacFactor,
     ),
   );
 }
