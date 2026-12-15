@@ -1,48 +1,50 @@
 import { describe, expect, it } from 'vitest';
 import { MARKET_EVENTS } from '../engine/events';
-import { getQualitativeImpactTags } from './EventModal';
+import { getChoiceImpactBadges } from './EventModal';
 
-describe('EventModal qualitative impact tags', () => {
-  it('classifies cash, morale, and risk effects into light/medium/heavy qualitative labels without raw numbers', () => {
-    const heavyGain = getQualitativeImpactTags({
-      cashDelta: 40_000,
-      moraleDelta: 6,
-      techDebtDelta: 12,
+describe('EventModal exact numeric impact badges', () => {
+  it('renders only non-zero deltas with clear +/- signs alongside Vietnamese labels', () => {
+    const badges = getChoiceImpactBadges({
+      cashDelta: -30_000,
+      moraleDelta: -8,
+      baseBurnDelta: 5_000,
+      productDelta: 4,
+      revenueMultiplier: 0.85,
+      techDebtDelta: 10,
+      burnDelta: 0,
+      usersDelta: 0,
+      arpuMultiplier: 1,
     });
-    expect(heavyGain.map((t) => t.label)).toEqual([
-      'Tiền mặt: tăng nặng',
-      'Tinh thần: tăng nặng',
-      'Rủi ro: vừa',
+
+    expect(badges.map((b) => b.label)).toEqual([
+      'Tiền mặt -$30k',
+      'Burn +$5k/q',
+      'Doanh thu -15%',
+      'Chất lượng +4',
+      'Tinh thần -8',
+      'Nợ KT +10',
     ]);
-
-    const mediumLoss = getQualitativeImpactTags({
-      burnDelta: 14_000,
-      moraleDelta: -4,
-      crashIfLowProduct: {
-        threshold: 60,
-        usersMultiplier: 0.7,
-        moraleDelta: -8,
-      },
-    });
-    expect(mediumLoss.map((t) => t.label)).toEqual([
-      'Tiền mặt: giảm vừa',
-      'Tinh thần: giảm vừa',
-      'Rủi ro: nặng',
-    ]);
-
-    const neutral = getQualitativeImpactTags({
-      auctionAction: { mode: 'pass' },
-    });
-    expect(neutral.map((t) => t.label)).toEqual(['Rủi ro: nhẹ']);
   });
 
-  it('never exposes raw numbers, $, or % across all static MARKET_EVENTS choices', () => {
+  it('falls back to a neutral badge when all deltas are zero or absent', () => {
+    expect(
+      getChoiceImpactBadges({
+        cashDelta: 0,
+        moraleDelta: 0,
+        revenueMultiplier: 1,
+        auctionAction: { mode: 'pass' },
+      }).map((b) => b.label),
+    ).toEqual(['Không đổi']);
+  });
+
+  it('produces valid non-empty badges with no NaN or undefined across all static MARKET_EVENTS', () => {
     for (const event of MARKET_EVENTS) {
       for (const choice of event.choices) {
-        const tags = getQualitativeImpactTags(choice.effect);
-        expect(tags.length).toBeGreaterThan(0);
-        for (const tag of tags) {
-          expect(tag.label).not.toMatch(/[\d$%]/);
+        const badges = getChoiceImpactBadges(choice.effect);
+        expect(badges.length).toBeGreaterThan(0);
+        for (const badge of badges) {
+          expect(badge.label.length).toBeGreaterThan(0);
+          expect(badge.label).not.toMatch(/NaN|undefined/);
         }
       }
     }

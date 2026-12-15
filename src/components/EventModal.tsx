@@ -2,113 +2,167 @@ import { useEffect, useRef } from 'react';
 import { AlertOctagon, Handshake, Zap } from 'lucide-react';
 import type { EventChoiceEffect, MarketEvent } from '../engine/types';
 
-export interface QualitativeImpactTag {
-  category: 'cash' | 'morale' | 'risk';
+export interface ImpactBadge {
+  key: string;
   label: string;
   toneClass: string;
 }
 
-export function getQualitativeImpactTags(
-  effect: EventChoiceEffect,
-): QualitativeImpactTag[] {
-  const tags: QualitativeImpactTag[] = [];
+function formatSignedUsd(value: number): string {
+  const sign = value > 0 ? '+' : '-';
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000) {
+    const m = abs / 1_000_000;
+    return `${sign}$${Number.isInteger(m) ? m : m.toFixed(1)}M`;
+  }
+  if (abs >= 1_000) {
+    const k = abs / 1_000;
+    return `${sign}$${Number.isInteger(k) ? k : k.toFixed(1)}k`;
+  }
+  return `${sign}$${Math.round(abs)}`;
+}
 
-  if (
+function formatSignedNum(value: number): string {
+  return `${value > 0 ? '+' : ''}${value}`;
+}
+
+function formatSignedPctFromMult(mult: number): string | null {
+  const pct = Math.round((mult - 1) * 100);
+  if (pct === 0) return null;
+  return `${pct > 0 ? '+' : ''}${pct}%`;
+}
+
+export function getChoiceImpactBadges(
+  effect: EventChoiceEffect,
+): ImpactBadge[] {
+  const badges: ImpactBadge[] = [];
+  const push = (key: string, label: string, positive: boolean, neutral = false) => {
+    badges.push({
+      key,
+      label,
+      toneClass: neutral
+        ? 'tone-info'
+        : positive
+          ? 'tone-positive'
+          : 'tone-warning',
+    });
+  };
+
+  if (effect.cashDelta) {
+    push('cash', `Tiền mặt ${formatSignedUsd(effect.cashDelta)}`, effect.cashDelta > 0);
+  }
+  if (effect.burnDelta) {
+    push('burn', `Chi phí ${formatSignedUsd(effect.burnDelta)}`, effect.burnDelta < 0);
+  }
+  if (effect.baseBurnDelta) {
+    push(
+      'baseBurn',
+      `Burn ${formatSignedUsd(effect.baseBurnDelta)}/q`,
+      effect.baseBurnDelta < 0,
+    );
+  }
+  if (effect.revenueMultiplier !== undefined) {
+    const pct = formatSignedPctFromMult(effect.revenueMultiplier);
+    if (pct) push('revenue', `Doanh thu ${pct}`, effect.revenueMultiplier > 1);
+  }
+  if (effect.arpuMultiplier !== undefined) {
+    const pct = formatSignedPctFromMult(effect.arpuMultiplier);
+    if (pct) push('arpu', `ARPU ${pct}`, effect.arpuMultiplier > 1);
+  }
+  if (effect.usersMultiplier !== undefined) {
+    const pct = formatSignedPctFromMult(effect.usersMultiplier);
+    if (pct) push('usersMult', `Users ${pct}`, effect.usersMultiplier > 1);
+  }
+  if (effect.usersDelta) {
+    push('users', `Users ${formatSignedNum(effect.usersDelta)}`, effect.usersDelta > 0);
+  }
+  if (effect.productDelta) {
+    push(
+      'product',
+      `Chất lượng ${formatSignedNum(effect.productDelta)}`,
+      effect.productDelta > 0,
+    );
+  }
+  if (effect.moraleDelta) {
+    push(
+      'morale',
+      `Tinh thần ${formatSignedNum(effect.moraleDelta)}`,
+      effect.moraleDelta > 0,
+    );
+  }
+  if (effect.equityDelta) {
+    push(
+      'equity',
+      `Cổ phần ${formatSignedNum(effect.equityDelta)}%`,
+      effect.equityDelta > 0,
+    );
+  }
+  if (effect.valuationMultiplierDelta) {
+    const val = Number(effect.valuationMultiplierDelta.toFixed(2));
+    if (val !== 0) {
+      push('valuation', `Định giá ${val > 0 ? '+' : ''}${val}x`, val > 0);
+    }
+  }
+  if (effect.techDebtDelta) {
+    push(
+      'techDebt',
+      `Nợ KT ${formatSignedNum(effect.techDebtDelta)}`,
+      effect.techDebtDelta < 0,
+    );
+  }
+  if (effect.crashIfLowProduct) {
+    badges.push({
+      key: 'crashRisk',
+      label: `Rủi ro SP<${effect.crashIfLowProduct.threshold}`,
+      toneClass: 'tone-danger',
+    });
+  }
+  if (effect.auctionAction?.mode === 'bid' && effect.auctionAction.bidAmount) {
+    push(
+      'auctionBid',
+      `Đấu giá ${formatSignedUsd(-effect.auctionAction.bidAmount)}`,
+      false,
+    );
+  } else if (
     effect.immediateExitTier === 'acquisition' ||
     effect.auctionAction?.mode === 'accept_takeover'
   ) {
-    tags.push({
-      category: 'cash',
-      label: 'Tiền mặt: chốt thoái vốn',
-      toneClass: 'tone-info',
+    const dealLabel = effect.exitDealValue
+      ? `M&A ${formatSignedUsd(effect.exitDealValue).slice(1)}`
+      : 'M&A thoái vốn';
+    push('exit', dealLabel, true, true);
+  }
+  if (effect.poachResolution?.mode === 'vision_persuade') {
+    badges.push({
+      key: 'poachRisk',
+      label: 'Rủi ro giữ C-Level',
+      toneClass: 'tone-warning',
     });
-  } else {
-    const bidAmount =
-      effect.auctionAction?.mode === 'bid'
-        ? (effect.auctionAction.bidAmount ?? 0)
-        : 0;
-    const cashScore =
-      (effect.cashDelta ?? 0) -
-      (effect.burnDelta ?? 0) -
-      (effect.baseBurnDelta ?? 0) * 3 -
-      bidAmount +
-      ((effect.revenueMultiplier ?? 1) - 1) * 120_000 +
-      ((effect.arpuMultiplier ?? 1) - 1) * 100_000;
-    const absCash = Math.abs(cashScore);
-    if (absCash >= 1_000) {
-      const severity =
-        absCash >= 25_000 ? 'nặng' : absCash >= 10_000 ? 'vừa' : 'nhẹ';
-      const direction = cashScore > 0 ? 'tăng' : 'giảm';
-      tags.push({
-        category: 'cash',
-        label: `Tiền mặt: ${direction} ${severity}`,
-        toneClass: cashScore > 0 ? 'tone-positive' : 'tone-warning',
-      });
+  }
+  if (effect.rivalEffect) {
+    if (effect.rivalEffect.revenueMultiplier !== undefined) {
+      const pct = formatSignedPctFromMult(effect.rivalEffect.revenueMultiplier);
+      if (pct) push('rivalRev', `Đối thủ DT ${pct}`, effect.rivalEffect.revenueMultiplier < 1);
+    }
+    if (effect.rivalEffect.productDelta) {
+      push(
+        'rivalProd',
+        `Đối thủ SP ${formatSignedNum(effect.rivalEffect.productDelta)}`,
+        effect.rivalEffect.productDelta < 0,
+      );
     }
   }
 
-  if (effect.moraleDelta && effect.moraleDelta !== 0) {
-    const absMorale = Math.abs(effect.moraleDelta);
-    const severity =
-      absMorale >= 6 ? 'nặng' : absMorale >= 3 ? 'vừa' : 'nhẹ';
-    const direction = effect.moraleDelta > 0 ? 'tăng' : 'giảm';
-    tags.push({
-      category: 'morale',
-      label: `Tinh thần: ${direction} ${severity}`,
-      toneClass: effect.moraleDelta > 0 ? 'tone-positive' : 'tone-warning',
-    });
-  }
-
-  let riskScore = 0;
-  if (effect.crashIfLowProduct) riskScore += 3;
-  if (effect.poachResolution?.mode === 'vision_persuade') riskScore += 2;
-  if (effect.auctionAction?.mode === 'bid') riskScore += 2;
-  if (effect.equityDelta && effect.equityDelta < 0) {
-    riskScore += Math.abs(effect.equityDelta) >= 5 ? 2 : 1;
-  }
-  if (effect.techDebtDelta && effect.techDebtDelta > 0) {
-    riskScore += effect.techDebtDelta >= 10 ? 2 : 1;
-  }
-  if (effect.baseBurnDelta && effect.baseBurnDelta > 0) {
-    riskScore += effect.baseBurnDelta >= 5_000 ? 2 : 1;
-  }
-  if (
-    (effect.revenueMultiplier !== undefined && effect.revenueMultiplier < 1) ||
-    (effect.usersMultiplier !== undefined && effect.usersMultiplier < 1)
-  ) {
-    const minMult = Math.min(
-      effect.revenueMultiplier ?? 1,
-      effect.usersMultiplier ?? 1,
-    );
-    riskScore += minMult <= 0.9 ? 2 : 1;
-  }
-  if (
-    effect.valuationMultiplierDelta !== undefined &&
-    effect.valuationMultiplierDelta < 0
-  ) {
-    riskScore += 1;
-  }
-
-  if (riskScore > 0) {
-    const severity =
-      riskScore >= 3 ? 'nặng' : riskScore >= 2 ? 'vừa' : 'nhẹ';
-    tags.push({
-      category: 'risk',
-      label: `Rủi ro: ${severity}`,
-      toneClass: riskScore >= 3 ? 'tone-danger' : 'tone-warning',
-    });
-  }
-
-  if (tags.length === 0) {
-    tags.push({
-      category: 'risk',
-      label: 'Rủi ro: nhẹ',
+  if (badges.length === 0) {
+    badges.push({
+      key: 'none',
+      label: 'Không đổi',
       toneClass:
         'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]',
     });
   }
 
-  return tags;
+  return badges;
 }
 
 interface EventModalProps {
@@ -230,7 +284,7 @@ export function EventModal({
               ref={idx === 0 ? firstChoiceRef : undefined}
               type="button"
               onClick={() => onSelectChoice(choice.id)}
-              className={`flex w-full flex-col justify-between rounded-lg border text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 ${
+              className={`flex w-full min-w-0 flex-col justify-between rounded-lg border text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 ${
                 event.choices.length >= 3 ? 'p-3.5' : 'p-4'
               } ${
                 isAcquisitionOffer && idx === 0
@@ -246,13 +300,13 @@ export function EventModal({
                   {choice.description}
                 </p>
               </div>
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                {getQualitativeImpactTags(choice.effect).map((tag) => (
+              <div className="mt-2.5 flex min-w-0 flex-wrap gap-1.5">
+                {getChoiceImpactBadges(choice.effect).map((badge) => (
                   <span
-                    key={`${choice.id}-${tag.category}`}
-                    className={`rounded border px-2 py-0.5 text-[11px] font-medium ${tag.toneClass}`}
+                    key={`${choice.id}-${badge.key}`}
+                    className={`inline-flex max-w-full items-center rounded border px-1.5 py-0.5 font-mono text-[11px] font-medium leading-tight break-words ${badge.toneClass}`}
                   >
-                    {tag.label}
+                    {badge.label}
                   </span>
                 ))}
               </div>
