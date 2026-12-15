@@ -4,15 +4,19 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
+function safeNumber(value: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
 export function computeExitWaterfall(
   grossExitValue: number,
   founderEquityPct: number,
   fundingRounds: FundingRoundRecord[] = [],
 ): ExitWaterfall {
-  const safeExit = Math.max(0, Math.round(grossExitValue));
-  const safeFounderPct = clamp(founderEquityPct, 0, 100);
+  const safeExit = Math.max(0, Math.round(safeNumber(grossExitValue)));
+  const safeFounderPct = clamp(safeNumber(founderEquityPct), 0, 100);
   const totalDebt = fundingRounds.reduce(
-    (sum, r) => sum + Math.max(0, r.convertibleDebt),
+    (sum, r) => sum + Math.max(0, Math.round(safeNumber(r.convertibleDebt))),
     0,
   );
   const debtRepayment = Math.min(safeExit, totalDebt);
@@ -20,7 +24,13 @@ export function computeExitWaterfall(
 
   const totalPrefClaim = fundingRounds.reduce(
     (sum, r) =>
-      sum + Math.max(0, Math.round(r.cashRaised * r.liquidationPreferenceMultiple)),
+      sum +
+      Math.max(
+        0,
+        Math.round(
+          safeNumber(r.cashRaised) * safeNumber(r.liquidationPreferenceMultiple),
+        ),
+      ),
     0,
   );
   const investorCommonPct = Math.max(0, (100 - safeFounderPct) / 100);

@@ -1838,10 +1838,22 @@ export function buildCLevelConflictEvent(
   };
 }
 
+function formatShortUsd(value: number): string {
+  const abs = Math.abs(value);
+  if (abs >= 999_950) {
+    return `$${(abs / 1_000_000).toFixed(2)}M`;
+  }
+  if (abs >= 1_000) {
+    return `$${Math.round(abs / 1_000)}K`;
+  }
+  return `$${Math.round(abs)}`;
+}
+
 export function buildConsequenceEvent(
   consequence: PendingConsequence,
   competitors: Competitor[],
   difficulty: DifficultyLevel = 'standard',
+  currentValuation?: number,
 ): MarketEvent {
   const causalLink = `Hệ quả từ Quý ${consequence.sourceQuarter}: ${consequence.sourceLabel}`;
   const rival =
@@ -1935,21 +1947,41 @@ export function buildConsequenceEvent(
       const buyerName = rival?.name ?? 'Tập đoàn dẫn đầu';
       const discountFactor = difficulty === 'hard' ? 0.68 : 0.78;
       const discountPct = Math.round((1 - discountFactor) * 100);
+      const offerAmount =
+        typeof currentValuation === 'number' &&
+        Number.isFinite(currentValuation) &&
+        currentValuation > 0
+          ? Math.max(0, Math.round(currentValuation * discountFactor))
+          : undefined;
+      const offerText =
+        offerAmount !== undefined
+          ? `${formatShortUsd(offerAmount)} (-${discountPct}% định giá hiện tại)`
+          : `mức chiết khấu -${discountPct}%`;
       return {
         id: 'consequence_distressed_buyout',
         title: `${buyerName} gửi đề nghị thâu tóm giá thấp`,
         category: 'Đối thủ',
         causalLink,
-        description: `Nhận thấy quỹ tiền mặt hoặc tinh thần của bạn đang suy yếu, ${buyerName} (${rival?.personality === 'deep_pocket' ? 'Giàu vốn' : 'Đối thủ lớn'}) đề nghị mua lại công ty ngay với mức chiết khấu -${discountPct}%.`,
+        description: `Nhận thấy quỹ tiền mặt hoặc tinh thần của bạn đang suy yếu, ${buyerName} (${rival?.personality === 'deep_pocket' ? 'Giàu vốn' : 'Đối thủ lớn'}) đề nghị mua lại công ty ngay với giá ${offerText}.`,
         choices: [
           {
             id: 'accept_distressed_exit',
-            label: `Chấp nhận bán lại (-${discountPct}% định giá) để chốt thoái vốn`,
-            description: `Kết thúc ván ngay với trạng thái M&A (Acquired) ở mức ${Math.round(discountFactor * 100)}% định giá hiện tại.`,
-            impactHint: `Kết thúc ván ngay · M&A (-${discountPct}% định giá)`,
+            label:
+              offerAmount !== undefined
+                ? `Chấp nhận bán lại (${formatShortUsd(offerAmount)} · -${discountPct}%) để chốt thoái vốn`
+                : `Chấp nhận bán lại (-${discountPct}% định giá) để chốt thoái vốn`,
+            description:
+              offerAmount !== undefined
+                ? `Kết thúc ván ngay với trạng thái M&A (Acquired) ở mức giá chốt ${formatShortUsd(offerAmount)} qua Exit Waterfall.`
+                : `Kết thúc ván ngay với trạng thái M&A (Acquired) ở mức ${Math.round(discountFactor * 100)}% định giá hiện tại.`,
+            impactHint:
+              offerAmount !== undefined
+                ? `Kết thúc ván ngay · M&A ${formatShortUsd(offerAmount)} (-${discountPct}%)`
+                : `Kết thúc ván ngay · M&A (-${discountPct}% định giá)`,
             effect: {
               immediateExitTier: 'acquisition',
               exitValuationDiscount: discountFactor,
+              ...(offerAmount !== undefined ? { exitDealValue: offerAmount } : {}),
             },
           },
           {
@@ -2339,7 +2371,33 @@ export function pickMarketEvent(
   }
 
   const index = Math.min(pool.length - 1, Math.floor(rng() * pool.length));
-  const chosen = pool[index];
+  let chosen = pool[index];
+  if (
+    chosen.id === 'midgame_acquisition_offer' &&
+    typeof context.valuation === 'number' &&
+    Number.isFinite(context.valuation) &&
+    context.valuation > 0
+  ) {
+    const offerAmount = Math.max(0, Math.round(context.valuation * 1.1));
+    chosen = {
+      ...chosen,
+      description: `Một tập đoàn công nghệ khu vực gửi thư đề nghị mua lại toàn bộ startup của bạn với giá ${formatShortUsd(offerAmount)} (+10% định giá hiện tại).`,
+      choices: chosen.choices.map((c) =>
+        c.id === 'accept_early_exit'
+          ? {
+              ...c,
+              label: `Chấp nhận bán công ty (${formatShortUsd(offerAmount)}) & Chốt lời ngay`,
+              description: `Kết thúc hành trình ngay với trạng thái M&A (Acquired) tại giá thương vụ ${formatShortUsd(offerAmount)} qua Exit Waterfall.`,
+              impactHint: `Kết thúc ván ngay · M&A ${formatShortUsd(offerAmount)}`,
+              effect: {
+                immediateExitTier: 'acquisition',
+                exitDealValue: offerAmount,
+              },
+            }
+          : c,
+      ),
+    };
+  }
   const nextSeenIds =
     unseen.length > 0
       ? [...seenEventIds, chosen.id]

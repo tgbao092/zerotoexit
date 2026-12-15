@@ -20,7 +20,7 @@ Tài liệu này phục vụ các phiên playtest quan sát 5–10 người chơ
   - Mục tiêu: phát hiện điểm rơi bỏ cuộc sớm (thường Q2–Q5 do thiếu tiền bất ngờ hoặc quá tải thông tin).
 - [ ] **Tín hiệu 2 — Mức độ hiểu nguyên nhân thua / Exit:**
   - Người chơi có trả lời đúng ngay lý do ván kết thúc trong 1 câu không?
-  - Bao phủ đủ 7 kết cục: `bankruptcy` (cạn tiền), `burnout` (tinh thần về 0), `waterfall_wipeout` (trắng tay vì nợ / Liq. Pref), `unprofitable_exit` (Hard hết 16 quý nhưng `revenue < burn`, chưa đạt M&A/IPO), `sme` (trụ 16 quý, Founder payout > 0, dưới ngưỡng M&A/IPO; Standard không bắt buộc doanh thu >= burn, Hard yêu cầu doanh thu >= burn), `acquisition` (M&A), `ipo` (IPO).
+  - Bao phủ đủ 7 kết cục: `bankruptcy` (cạn tiền), `burnout` (tinh thần về 0), `waterfall_wipeout` (trắng tay vì nợ / Liq. Pref), `unprofitable_exit` (Hard hết 16 quý nhưng `revenue < burn`, chưa đạt M&A/IPO), `sme` (trụ 16 quý, Founder payout > 0, dưới ngưỡng M&A/IPO; Standard không bắt buộc doanh thu >= burn, Hard yêu cầu doanh thu >= burn), `acquisition` (chấp nhận M&A giữa trận theo giá thương vụ qua Exit Waterfall, hoặc hết 16 quý đạt Standard ≥ $5.50M / Hard ≥ $7.50M và Founder payout ≥ $1.50M), `ipo` (IPO).
 - [ ] **Tín hiệu 3 — Đọc hiểu Runway, Liquidation Preference & Exit Waterfall:**
   - Người chơi có hiểu ý nghĩa nhãn `Runway` (số tháng sống sót / tự chủ dòng tiền) trên thanh Header không?
   - Khi gọi vốn, người chơi có phân biệt được `Clean 1x`, `Aggressive 2x Liq. Pref` và `Convertible Note` không?

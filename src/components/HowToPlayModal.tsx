@@ -113,7 +113,7 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
                   </li>
                   <li>
                     <strong className="text-[var(--text-primary)]">2. Bán mình M&amp;A giá cao:</strong>{' '}
-                    Chấp nhận thư chào mua từ tập đoàn giữa trận hoặc đạt định giá ≥ $4.00M khi hết 16 quý.
+                    Chấp nhận thư chào mua giữa trận (chia theo giá thương vụ qua Exit Waterfall) hoặc đạt chuẩn M&amp;A khi hết 16 quý (Standard: Định giá ≥ $5.50M; Hard: Định giá ≥ $7.50M và Founder thực nhận ≥ $1.50M sau Waterfall).
                   </li>
                   <li>
                     <strong className="text-[var(--text-primary)]">3. Trụ vững 16 Quý (SME):</strong>{' '}
@@ -191,7 +191,7 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
                     6. Liquidation Preference &amp; Exit Waterfall (Thứ tự chia tiền khi Exit)
                   </div>
                   <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
-                    Khi bán công ty hoặc IPO, tiền được chia theo thứ tự: <strong className="text-[var(--text-primary)]">1) Trả nợ Convertible Note → 2) Ưu tiên Nhà đầu tư (1x–2x vốn rót) → 3) Phần còn lại mới chia cho Founder</strong>. Ví dụ: gọi $1M gói <code className="text-[var(--text-primary)]">2x Liq. Pref</code> nghĩa là nhà đầu tư lấy trước tối đa $2M trước khi Founder được chia.
+                    Khi bán công ty hoặc IPO, tiền thương vụ được chia đúng một lần theo thứ tự: <strong className="text-[var(--text-primary)]">1) Trả nợ Convertible Note → 2) Ưu tiên Nhà đầu tư (1x–2x vốn rót, không cộng dồn với phần cổ phần thường) → 3) Phần còn lại mới chia cho Founder</strong>. Ví dụ: gọi $1M gói <code className="text-[var(--text-primary)]">2x Liq. Pref</code> nghĩa là nhà đầu tư chọn lấy tối đa $2M (nếu lớn hơn tỷ lệ cổ phần) trước khi phần dư về Founder.
                   </p>
                 </div>
               </div>

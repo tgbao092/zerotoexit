@@ -957,9 +957,13 @@ export default async function handler(req: ApiReq, res: ApiRes): Promise<void> {
       const nextQuarter = Math.max(1, Math.min(MAX_QUARTERS, verifiedGame.quarter));
       const nextCash = Math.round(verifiedGame.cash);
       const nextRevenue = Math.max(0, Math.round(verifiedGame.revenue));
+      const rawValuation =
+        isFinished && verifiedGame.endgame
+          ? verifiedGame.endgame.valuation
+          : verifiedGame.valuation;
       const nextValuation = Math.max(
         0,
-        Math.min(MAX_VALUATION, Math.round(verifiedGame.valuation)),
+        Math.min(MAX_VALUATION, Math.round(rawValuation)),
       );
       const nextEquity = Number(
         Math.max(0, Math.min(100, verifiedGame.equity)).toFixed(2),

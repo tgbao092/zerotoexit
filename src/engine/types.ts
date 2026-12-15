@@ -335,6 +335,7 @@ export interface EventChoiceEffect {
   valuationMultiplierDelta?: number;
   immediateExitTier?: 'acquisition';
   exitValuationDiscount?: number;
+  exitDealValue?: number;
   techDebtDelta?: number;
   marketSentimentOverride?: MarketSentimentId;
   auctionAction?: AuctionActionEffect;
@@ -421,6 +422,7 @@ export interface EndgameReport {
   quartersSurvived: number;
   waterfall?: ExitWaterfall;
   ipoSummary?: IpoAccountingSummary;
+  isForcedExit?: boolean;
 }
 
 export type ReplayCommand =

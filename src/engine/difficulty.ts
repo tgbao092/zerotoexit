@@ -6,8 +6,10 @@ import type {
   EndgameReport,
   ExitTier,
   ExitWaterfall,
+  FundingRoundRecord,
   GambleOutcome,
 } from './types.js';
+import { computeExitWaterfall } from './waterfall.js';
 
 export const IPO_THRESHOLDS = {
   minAnnualizedRevenue: 1_600_000, // $400K/Q
@@ -504,6 +506,67 @@ export function getIpoCriteria(state: {
   return { criteria, eligible: criteria.every((c) => c.met) };
 }
 
+export function evaluateForcedAcquisitionExit(params: {
+  dealAmount: number;
+  equity: number;
+  fundingRounds: FundingRoundRecord[];
+  finalRevenue: number;
+  initialRevenue: number;
+  quartersSurvived: number;
+  exitTitle?: string;
+  exitSummary?: string;
+  failureSummary?: string;
+}): EndgameReport {
+  if (!Number.isFinite(params.dealAmount) || params.dealAmount < 0) {
+    throw new Error('Giá trị thương vụ M&A không hợp lệ.');
+  }
+  const exitConsideration = Math.round(params.dealAmount);
+  const waterfall = computeExitWaterfall(
+    exitConsideration,
+    params.equity,
+    params.fundingRounds,
+  );
+  const revenueGrowthMultiple = Number(
+    (params.finalRevenue / Math.max(1, params.initialRevenue)).toFixed(1),
+  );
+  const annualizedRevenue = params.finalRevenue * 4;
+
+  if (waterfall.founderPayout <= 0) {
+    return {
+      victory: false,
+      failureReason: 'waterfall_wipeout',
+      failureSummary:
+        params.failureSummary ??
+        `Dù đạt giá trị thương vụ ${formatShortUsd(exitConsideration)}, toàn bộ tiền Exit đã bị trả nợ Convertible Note và Liquidation Preference. Founder thực nhận $0!`,
+      valuation: exitConsideration,
+      founderPayout: 0,
+      finalRevenue: params.finalRevenue,
+      annualizedRevenue,
+      revenueGrowthMultiple,
+      quartersSurvived: params.quartersSurvived,
+      waterfall,
+      isForcedExit: true,
+    };
+  }
+
+  return {
+    victory: true,
+    exitTier: 'acquisition',
+    exitTitle: params.exitTitle ?? 'M&A — Thương vụ bán lại giá trị cao',
+    exitSummary:
+      params.exitSummary ??
+      `Bạn đã chấp nhận thương vụ thâu tóm trị giá ${formatShortUsd(exitConsideration)}, mang lại khoản thoái vốn cho nhà sáng lập sau phân bổ Exit Waterfall.`,
+    valuation: exitConsideration,
+    founderPayout: waterfall.founderPayout,
+    finalRevenue: params.finalRevenue,
+    annualizedRevenue,
+    revenueGrowthMultiple,
+    quartersSurvived: params.quartersSurvived,
+    waterfall,
+    isForcedExit: true,
+  };
+}
+
 export function evaluateEndgameExit(params: {
   difficulty: DifficultyLevel;
   finalRevenue: number;
@@ -551,10 +614,45 @@ export function evaluateEndgameExit(params: {
       revenueGrowthMultiple,
       quartersSurvived,
       waterfall,
+      ...(forcedTier ? { isForcedExit: true } : {}),
     };
   }
 
-  let exitTier: ExitTier = forcedTier ?? 'sme';
+  if (forcedTier) {
+    const forcedCopy: Record<ExitTier, { title: string; summary: string }> = {
+      ipo: {
+        title: 'IPO — Niêm yết đại chúng thành công',
+        summary:
+          'Doanh thu bùng nổ cùng chất lượng sản phẩm vượt trội đưa công ty lên sàn chứng khoán với định giá hàng chục triệu USD!',
+      },
+      acquisition: {
+        title: 'M&A — Thương vụ bán lại giá trị cao',
+        summary:
+          'Một tập đoàn công nghệ lớn đã thâu tóm startup của bạn, mang lại khoản thoái vốn hấp dẫn cho nhà sáng lập.',
+      },
+      sme: {
+        title: 'SME — Công ty vừa và nhỏ bền vững',
+        summary:
+          'Startup của bạn trụ vững hết 16 quý, bảo toàn giá trị cho nhà sáng lập và vận hành độc lập ở quy mô SME (chưa đạt ngưỡng M&A/IPO).',
+      },
+    };
+    return {
+      victory: true,
+      exitTier: forcedTier,
+      exitTitle: forcedCopy[forcedTier].title,
+      exitSummary: forcedCopy[forcedTier].summary,
+      valuation,
+      founderPayout,
+      finalRevenue,
+      annualizedRevenue,
+      revenueGrowthMultiple,
+      quartersSurvived,
+      waterfall,
+      isForcedExit: true,
+    };
+  }
+
+  let exitTier: ExitTier = 'sme';
   let exitTitle = 'SME — Công ty vừa và nhỏ bền vững';
   let exitSummary =
     'Startup của bạn trụ vững hết 16 quý, bảo toàn giá trị cho nhà sáng lập và vận hành độc lập ở quy mô SME (chưa đạt ngưỡng M&A/IPO).';
@@ -586,24 +684,17 @@ export function evaluateEndgameExit(params: {
         founderPayout >= HARD_EXIT_THRESHOLDS.endgameAcquisitionMinPayout
       : valuation >= IPO_THRESHOLDS.endgameAcquisitionValuation;
 
-  if (exitTier === 'ipo' || (!forcedTier && qualifiesIpo)) {
+  if (qualifiesIpo) {
     exitTier = 'ipo';
     exitTitle = 'IPO — Niêm yết đại chúng thành công';
     exitSummary =
       'Doanh thu bùng nổ cùng chất lượng sản phẩm vượt trội đưa công ty lên sàn chứng khoán với định giá hàng chục triệu USD!';
-  } else if (
-    exitTier === 'acquisition' ||
-    (!forcedTier && qualifiesAcquisition)
-  ) {
+  } else if (qualifiesAcquisition) {
     exitTier = 'acquisition';
     exitTitle = 'M&A — Thương vụ bán lại giá trị cao';
     exitSummary =
       'Một tập đoàn công nghệ lớn đã thâu tóm startup của bạn, mang lại khoản thoái vốn hấp dẫn cho nhà sáng lập.';
-  } else if (
-    difficulty === 'hard' &&
-    !forcedTier &&
-    finalRevenue < lastQuarterBurn
-  ) {
+  } else if (difficulty === 'hard' && finalRevenue < lastQuarterBurn) {
     return {
       victory: false,
       failureReason: 'unprofitable_exit',
@@ -615,7 +706,6 @@ export function evaluateEndgameExit(params: {
       annualizedRevenue,
       revenueGrowthMultiple,
       quartersSurvived,
-      waterfall,
     };
   }
 

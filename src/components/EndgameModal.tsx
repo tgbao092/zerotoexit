@@ -67,8 +67,9 @@ export function getOutcomeDetails(report: EndgameReport): OutcomeDetails {
       return {
         stageLabel: `Thoái vốn M&A tại Quý ${report.quartersSurvived}`,
         headline: report.exitTitle ?? 'M&A — Thương vụ bán lại giá trị cao',
-        causeExplanation:
-          'Công ty đạt thỏa thuận bán lại cho tập đoàn hoặc vượt mốc định giá M&A khi hoàn thành 16 quý.',
+        causeExplanation: report.isForcedExit
+          ? 'Bạn đã chấp nhận đề nghị thâu tóm giữa trận; giá trị thương vụ được phân bổ qua Exit Waterfall (độc lập với ngưỡng M&A tự động cuối 16 quý).'
+          : 'Công ty đạt chuẩn M&A khi hoàn thành 16 quý (Standard: Định giá ≥ $5.50M; Hard: Định giá ≥ $7.50M và Founder thực nhận ≥ $1.50M sau Exit Waterfall).',
       };
     }
     return {
@@ -273,7 +274,11 @@ export function EndgameModal({
             <>
               <div>
                 <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                  {report.ipoSummary ? 'Vốn hóa sau IPO (Market Cap)' : 'Định giá công ty'}
+                  {report.ipoSummary
+                    ? 'Vốn hóa sau IPO (Market Cap)'
+                    : report.exitTier === 'acquisition'
+                      ? 'Giá trị thương vụ M&A'
+                      : 'Định giá công ty'}
                 </div>
                 <div className="mt-1 font-mono tabular-nums text-lg font-semibold text-emerald-600 dark:text-emerald-400">
                   {formatCurrency(report.valuation)}

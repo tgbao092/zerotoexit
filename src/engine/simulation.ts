@@ -51,6 +51,7 @@ import {
   computeScalingTrap,
   DIFFICULTY_CONFIG,
   evaluateEndgameExit,
+  evaluateForcedAcquisitionExit,
   getIpoCriteria,
 } from './difficulty.js';
 
@@ -79,6 +80,7 @@ export {
   computeMarketSaturation,
   CRITICAL_RUNWAY_WARNING_MONTHS,
   DIFFICULTY_CONFIG,
+  evaluateForcedAcquisitionExit,
   getActionDiminishingMultiplier,
   getIpoCriteria,
   getMoraleWarningState,
@@ -933,6 +935,7 @@ export function submitQuarterActions(
       due,
       normalized.competitors,
       normalized.difficulty,
+      normalized.valuation,
     );
     return {
       ...normalized,
@@ -1563,6 +1566,7 @@ export function resolveQuarterEvent(
   let auctionNote: string | null = null;
   let auctionExitTier: 'acquisition' | undefined = eff.immediateExitTier;
   let auctionExitDiscount: number | undefined = eff.exitValuationDiscount;
+  let acceptedDealAmount: number | undefined = eff.exitDealValue;
 
   if (eff.auctionAction && state.activeEvent.auction) {
     const auctionRes = resolveAuctionChoice({
@@ -1584,6 +1588,9 @@ export function resolveQuarterEvent(
     if (auctionRes.acceptedTakeover) {
       auctionExitTier = 'acquisition';
       auctionExitDiscount = auctionRes.exitValuationDiscount;
+      if (auctionRes.acceptedDealAmount !== undefined) {
+        acceptedDealAmount = auctionRes.acceptedDealAmount;
+      }
     }
   }
 
@@ -2288,24 +2295,18 @@ export function resolveQuarterEvent(
   } else if (auctionExitTier === 'acquisition') {
     nextPhase = 'gameover';
     nextQuarter = state.quarter;
-    const exitDiscount = auctionExitDiscount ?? 1;
-    const discountedVal = Math.round(quarterValuation * exitDiscount);
-    endgame = buildEndgameVictory(
-      state,
-      quarterRevenue,
-      discountedVal,
+    const dealConsideration =
+      acceptedDealAmount !== undefined
+        ? acceptedDealAmount
+        : Math.max(0, Math.round(quarterValuation * (auctionExitDiscount ?? 1)));
+    endgame = evaluateForcedAcquisitionExit({
+      dealAmount: dealConsideration,
       equity,
-      'acquisition',
-      state.quarter,
-      nextFundingRounds,
-      totalQuarterBurn,
-      morale,
-      productScore,
-      baseCompoundRisk.nextTechDebt,
-    );
-    if (!endgame.victory) {
-      nextPhase = 'gameover';
-    }
+      fundingRounds: nextFundingRounds,
+      finalRevenue: quarterRevenue,
+      initialRevenue,
+      quartersSurvived: state.quarter,
+    });
   } else if (
     state.gameMode === 'standard' &&
     state.quarter >= MAX_QUARTERS

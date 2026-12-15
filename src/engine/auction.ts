@@ -9,7 +9,7 @@ import type {
   GameState,
   MarketEvent,
 } from './types.js';
-import { computeExitWaterfall } from './waterfall.js';
+import { evaluateForcedAcquisitionExit } from './difficulty.js';
 
 function formatShortUsd(value: number): string {
   const abs = Math.abs(value);
@@ -345,6 +345,7 @@ export function resolveAuctionChoice(params: {
   acquiredRivalId: string | null;
   winningRivalId: string | null;
   exitValuationDiscount?: number;
+  acceptedDealAmount?: number;
   summaryNote: string;
   bidLog: AuctionBidLogEntry[];
 } {
@@ -353,6 +354,10 @@ export function resolveAuctionChoice(params: {
 
   if (action.mode === 'accept_takeover') {
     const mult = auction.takeoverValuationMultiplier ?? 1;
+    const acceptedDealAmount =
+      Number.isFinite(auction.targetValuation) && auction.targetValuation >= 0
+        ? Math.round(auction.targetValuation)
+        : undefined;
     return {
       won: false,
       acceptedTakeover: true,
@@ -365,6 +370,7 @@ export function resolveAuctionChoice(params: {
       acquiredRivalId: null,
       winningRivalId: auction.rivalId ?? null,
       exitValuationDiscount: mult,
+      acceptedDealAmount,
       summaryNote: `Chấp nhận chào mua từ ${auction.targetName} (${Math.round(mult * 100)}% định giá)`,
       bidLog: [
         ...aiResult.bidLog,
@@ -493,60 +499,25 @@ export function applyMultiplayerAuctionOutcome(
 
   if (outcome.role === 'acquired_target') {
     const salePrice = Math.round(outcome.amount);
-    if (!Number.isFinite(salePrice) || salePrice < 0) {
-      throw new Error('Giá trị thương vụ M&A không hợp lệ.');
-    }
     const initialRevenue = state.history[0]?.revenue || state.revenue || 1;
-    const waterfall = computeExitWaterfall(
-      salePrice,
-      state.equity,
-      state.fundingRounds ?? [],
-    );
-    const founderPayout = waterfall.founderPayout;
-    const revenueGrowthMultiple = Number(
-      (state.revenue / Math.max(1, initialRevenue)).toFixed(1),
-    );
-    const quartersSurvived = Math.max(1, state.quarter);
-
-    if (founderPayout <= 0) {
-      return {
-        ...state,
-        phase: 'gameover',
-        valuation: salePrice,
-        hasMultiplayerInteraction: true,
-        endgame: {
-          victory: false,
-          failureReason: 'waterfall_wipeout',
-          failureSummary: `Thương vụ M&A ${formatShortUsd(salePrice)} không đủ bù trừ Convertible Note và Liquidation Preference. Founder thực nhận $0!`,
-          valuation: salePrice,
-          founderPayout: 0,
-          finalRevenue: state.revenue,
-          annualizedRevenue: state.revenue * 4,
-          revenueGrowthMultiple,
-          quartersSurvived,
-          waterfall,
-        },
-      };
-    }
+    const endgame = evaluateForcedAcquisitionExit({
+      dealAmount: outcome.amount,
+      equity: state.equity,
+      fundingRounds: state.fundingRounds ?? [],
+      finalRevenue: state.revenue,
+      initialRevenue,
+      quartersSurvived: Math.max(1, state.quarter),
+      exitTitle: `M&A Multiplayer — ${outcome.title}`,
+      exitSummary: `Startup của bạn đã được thâu tóm trong phòng Multiplayer với giá trị ${formatShortUsd(salePrice)}.`,
+      failureSummary: `Thương vụ M&A ${formatShortUsd(salePrice)} không đủ bù trừ Convertible Note và Liquidation Preference. Founder thực nhận $0!`,
+    });
 
     return {
       ...state,
       phase: 'gameover',
       valuation: salePrice,
       hasMultiplayerInteraction: true,
-      endgame: {
-        victory: true,
-        exitTier: 'acquisition',
-        exitTitle: `M&A Multiplayer — ${outcome.title}`,
-        exitSummary: `Startup của bạn đã được thâu tóm trong phòng Multiplayer với giá trị ${formatShortUsd(salePrice)}.`,
-        valuation: salePrice,
-        founderPayout,
-        finalRevenue: state.revenue,
-        annualizedRevenue: state.revenue * 4,
-        revenueGrowthMultiple,
-        quartersSurvived,
-        waterfall,
-      },
+      endgame,
     };
   }
 

@@ -18,11 +18,13 @@ import {
 } from './constants';
 import {
   evaluateEndgameExit,
+  evaluateForcedAcquisitionExit,
   HARD_EXIT_THRESHOLDS,
   IPO_THRESHOLDS,
 } from './difficulty';
 import {
   buildCLevelConflictEvent,
+  buildConsequenceEvent,
   buildPoachingEvent,
   INDUSTRY_EVENTS,
   MARKET_EVENTS,
@@ -3397,5 +3399,435 @@ describe('G1.2: IPO Accounting Semantics', () => {
     });
     expect(baseReplayed.founderCash).toBe(0);
     expect(baseReplayed.ipoAccounting).toBeNull();
+  });
+});
+
+describe('G1.3: M&A / Exit Waterfall Consistency', () => {
+  it('enforces Standard endgame M&A valuation boundary ($5.5M)', () => {
+    const evalStd = (valuation: number) =>
+      evaluateEndgameExit({
+        difficulty: 'standard',
+        finalRevenue: 300_000,
+        initialRevenue: 15_000,
+        valuation,
+        productScore: 65,
+        equity: 80,
+        lastQuarterBurn: 200_000,
+        morale: 75,
+        quartersSurvived: 16,
+        waterfall: computeExitWaterfall(valuation, 80, []),
+      });
+
+    const below = evalStd(IPO_THRESHOLDS.endgameAcquisitionValuation - 1);
+    expect(below.victory).toBe(true);
+    expect(below.exitTier).toBe('sme');
+    expect(below.founderPayout).toBe(below.waterfall!.founderPayout);
+
+    const exact = evalStd(IPO_THRESHOLDS.endgameAcquisitionValuation);
+    expect(exact.victory).toBe(true);
+    expect(exact.exitTier).toBe('acquisition');
+    expect(exact.isForcedExit).toBeUndefined();
+    expect(exact.founderPayout).toBe(exact.waterfall!.founderPayout);
+
+    const above = evalStd(IPO_THRESHOLDS.endgameAcquisitionValuation + 1);
+    expect(above.victory).toBe(true);
+    expect(above.exitTier).toBe('acquisition');
+    expect(above.founderPayout).toBe(above.waterfall!.founderPayout);
+  });
+
+  it('enforces Hard endgame M&A valuation ($7.5M) and Founder payout ($1.5M) boundaries', () => {
+    const evalHard = (
+      valuation: number,
+      equity: number,
+      rounds = [] as GameState['fundingRounds'],
+      finalRevenue = 300_000,
+      lastQuarterBurn = 200_000,
+    ) =>
+      evaluateEndgameExit({
+        difficulty: 'hard',
+        finalRevenue,
+        initialRevenue: 15_000,
+        valuation,
+        productScore: 65,
+        equity,
+        lastQuarterBurn,
+        morale: 75,
+        quartersSurvived: 16,
+        waterfall: computeExitWaterfall(valuation, equity, rounds),
+      });
+
+    // Valuation boundary: just below, exactly at, and above $7.5M (with 80% equity -> payout >= $6M)
+    const valBelow = evalHard(HARD_EXIT_THRESHOLDS.endgameAcquisitionValuation - 1, 80);
+    expect(valBelow.victory).toBe(true);
+    expect(valBelow.exitTier).toBe('sme');
+
+    const valBelowUnprofitable = evalHard(
+      HARD_EXIT_THRESHOLDS.endgameAcquisitionValuation - 1,
+      80,
+      [],
+      150_000,
+      200_000,
+    );
+    expect(valBelowUnprofitable.victory).toBe(false);
+    expect(valBelowUnprofitable.failureReason).toBe('unprofitable_exit');
+    expect(valBelowUnprofitable.founderPayout).toBe(0);
+    expect(valBelowUnprofitable.waterfall).toBeUndefined();
+
+    const valExact = evalHard(HARD_EXIT_THRESHOLDS.endgameAcquisitionValuation, 80);
+    expect(valExact.victory).toBe(true);
+    expect(valExact.exitTier).toBe('acquisition');
+
+    const valAbove = evalHard(HARD_EXIT_THRESHOLDS.endgameAcquisitionValuation + 1, 80);
+    expect(valAbove.victory).toBe(true);
+    expect(valAbove.exitTier).toBe('acquisition');
+
+    // Payout boundary at $7.5M valuation using debt to hit exact payout:
+    // debt = $6,000,001 -> afterDebt = $1,499,999 (100% equity -> payout $1,499,999)
+    const makeNote = (debt: number): GameState['fundingRounds'] => [
+      {
+        roundIndex: 0,
+        roundName: 'Bridge',
+        quarter: 4,
+        termSheet: 'convertible_note',
+        cashRaised: 500_000,
+        equityDiluted: 0,
+        liquidationPreferenceMultiple: 0,
+        convertibleDebt: debt,
+      },
+    ];
+
+    const payoutBelow = evalHard(7_500_000, 100, makeNote(6_000_001));
+    expect(payoutBelow.waterfall!.founderPayout).toBe(1_499_999);
+    expect(payoutBelow.victory).toBe(true);
+    expect(payoutBelow.exitTier).toBe('sme');
+
+    const payoutBelowUnprof = evalHard(7_500_000, 100, makeNote(6_000_001), 150_000, 200_000);
+    expect(payoutBelowUnprof.victory).toBe(false);
+    expect(payoutBelowUnprof.failureReason).toBe('unprofitable_exit');
+    expect(payoutBelowUnprof.founderPayout).toBe(0);
+    expect(payoutBelowUnprof.waterfall).toBeUndefined();
+
+    const payoutExact = evalHard(7_500_000, 100, makeNote(6_000_000));
+    expect(payoutExact.waterfall!.founderPayout).toBe(1_500_000);
+    expect(payoutExact.victory).toBe(true);
+    expect(payoutExact.exitTier).toBe('acquisition');
+    expect(payoutExact.founderPayout).toBe(1_500_000);
+
+    const payoutAbove = evalHard(7_500_000, 100, makeNote(5_999_999));
+    expect(payoutAbove.waterfall!.founderPayout).toBe(1_500_001);
+    expect(payoutAbove.victory).toBe(true);
+    expect(payoutAbove.exitTier).toBe('acquisition');
+    expect(payoutAbove.founderPayout).toBe(1_500_001);
+  });
+
+  it('deducts debt, convertible notes, and liquidation preferences once and reduces Founder payout consistently', () => {
+    const rounds: GameState['fundingRounds'] = [
+      {
+        roundIndex: 0,
+        roundName: 'Bridge Note',
+        quarter: 2,
+        termSheet: 'convertible_note',
+        cashRaised: 400_000,
+        equityDiluted: 0,
+        liquidationPreferenceMultiple: 0,
+        convertibleDebt: 500_000,
+      },
+      {
+        roundIndex: 1,
+        roundName: 'Seed',
+        quarter: 4,
+        termSheet: 'clean_standard',
+        cashRaised: 500_000,
+        equityDiluted: 15,
+        liquidationPreferenceMultiple: 1,
+        convertibleDebt: 0,
+      },
+      {
+        roundIndex: 2,
+        roundName: 'Series A',
+        quarter: 6,
+        termSheet: 'aggressive_2x',
+        cashRaised: 2_500_000,
+        equityDiluted: 15,
+        liquidationPreferenceMultiple: 2,
+        convertibleDebt: 0,
+      },
+    ];
+
+    // Gross $7.5M, founder equity 70% (investor 30%):
+    // 1. Debt repaid once: $500K -> afterDebt = $7.0M
+    // 2. Total Pref Claim = $500K*1 + $2.5M*2 = $5.5M; Investor pro-rata = 30% * $7.0M = $2.1M
+    //    Since $5.5M > $2.1M, investors take $5.5M pref once (no double-counting with pro-rata!)
+    // 3. Remaining common pool = $7.0M - $5.5M = $1.5M -> Founder payout = $1.5M
+    const wf = computeExitWaterfall(7_500_000, 70, rounds);
+    expect(wf.debtRepayment).toBe(500_000);
+    expect(wf.investorPreferencePayout).toBe(5_500_000);
+    expect(wf.remainingCommonPool).toBe(1_500_000);
+    expect(wf.founderPayout).toBe(1_500_000);
+    expect(wf.investorTotalPayout).toBe(6_000_000);
+    expect(wf.founderPayout + wf.investorTotalPayout).toBe(wf.grossExitValue);
+
+    // At $20M exit: afterDebt = $19.5M, Investor pro-rata = 30% * $19.5M = $5.85M > $5.5M pref
+    // Investors convert to common: investorPreferencePayout = 0, Founder gets 70% of $19.5M = $13.65M
+    const wfConvert = computeExitWaterfall(20_000_000, 70, rounds);
+    expect(wfConvert.debtRepayment).toBe(500_000);
+    expect(wfConvert.investorPreferencePayout).toBe(0);
+    expect(wfConvert.remainingCommonPool).toBe(19_500_000);
+    expect(wfConvert.founderPayout).toBe(13_650_000);
+    expect(wfConvert.founderPayout + wfConvert.investorTotalPayout).toBe(wfConvert.grossExitValue);
+
+    // Hard endgame where waterfall obligations push payout below $1.5M (e.g. $5.6M pref -> $1.4M payout)
+    const heavyRounds: GameState['fundingRounds'] = [
+      rounds[0],
+      { ...rounds[2], cashRaised: 2_800_000, liquidationPreferenceMultiple: 2 },
+    ];
+    const hardDisqualified = evaluateEndgameExit({
+      difficulty: 'hard',
+      finalRevenue: 300_000,
+      initialRevenue: 15_000,
+      valuation: 7_500_000,
+      productScore: 70,
+      equity: 70,
+      lastQuarterBurn: 200_000,
+      morale: 75,
+      quartersSurvived: 16,
+      waterfall: computeExitWaterfall(7_500_000, 70, heavyRounds),
+    });
+    expect(hardDisqualified.founderPayout).toBe(1_400_000);
+    expect(hardDisqualified.founderPayout).toBe(hardDisqualified.waterfall!.founderPayout);
+    expect(hardDisqualified.exitTier).toBe('sme'); // Not M&A because payout < $1.5M
+
+    // Full wipeout -> waterfall_wipeout
+    const wiped = evaluateEndgameExit({
+      difficulty: 'hard',
+      finalRevenue: 300_000,
+      initialRevenue: 15_000,
+      valuation: 5_000_000,
+      productScore: 70,
+      equity: 70,
+      lastQuarterBurn: 200_000,
+      morale: 75,
+      quartersSurvived: 16,
+      waterfall: computeExitWaterfall(5_000_000, 70, heavyRounds),
+    });
+    expect(wiped.victory).toBe(false);
+    expect(wiped.failureReason).toBe('waterfall_wipeout');
+    expect(wiped.founderPayout).toBe(0);
+    expect(wiped.waterfall!.founderPayout).toBe(0);
+  });
+
+  it('uses accepted deal consideration (not unrelated company valuation) for Hostile Takeover, Distressed Buyout, and Midgame Offer', () => {
+    const rounds: GameState['fundingRounds'] = [
+      {
+        roundIndex: 0,
+        roundName: 'Seed',
+        quarter: 3,
+        termSheet: 'convertible_note',
+        cashRaised: 300_000,
+        equityDiluted: 0,
+        liquidationPreferenceMultiple: 0,
+        convertibleDebt: 400_000,
+      },
+    ];
+
+    // 1. Hostile Takeover: offer is locked at 1.15 * pre-turn valuation ($2.30M),
+    // even if post-turn standalone valuation changes significantly.
+    const takeoverBase: GameState = {
+      ...createInitialState('saas_ai', 'standard', { seed: 'TAKEOVER-DEAL-1' }),
+      quarter: 6,
+      cash: 800_000,
+      valuation: 2_000_000,
+      equity: 80,
+      fundingRounds: rounds,
+    };
+    const takeoverEvt = buildAuctionEvent(
+      'hostile_takeover',
+      {
+        quarter: 6,
+        valuation: takeoverBase.valuation,
+        cash: takeoverBase.cash,
+        revenue: takeoverBase.revenue,
+        competitors: takeoverBase.competitors,
+        difficulty: 'standard',
+      },
+      () => 0.4,
+    );
+    const quotedTakeoverAmount = takeoverEvt.auction!.targetValuation; // $2,300,000
+    expect(quotedTakeoverAmount).toBe(2_300_000);
+
+    const acceptedTakeover = resolveQuarterEvent(
+      {
+        ...takeoverBase,
+        phase: 'event',
+        activeEvent: takeoverEvt,
+        pendingActions: ['team_culture', 'b2b_sales'],
+      },
+      'auction_accept_takeover',
+    );
+    expect(acceptedTakeover.phase).toBe('gameover');
+    expect(acceptedTakeover.endgame?.exitTier).toBe('acquisition');
+    expect(acceptedTakeover.endgame?.isForcedExit).toBe(true);
+    expect(acceptedTakeover.endgame?.valuation).toBe(quotedTakeoverAmount);
+    expect(acceptedTakeover.endgame?.waterfall?.grossExitValue).toBe(quotedTakeoverAmount);
+    expect(acceptedTakeover.valuation).not.toBe(quotedTakeoverAmount);
+    const expectedTakeoverWf = computeExitWaterfall(quotedTakeoverAmount, 80, rounds);
+    expect(acceptedTakeover.endgame?.founderPayout).toBe(expectedTakeoverWf.founderPayout);
+
+    // 2. Distressed Buyout consequence: locks discounted deal value from pre-turn valuation
+    const buyoutEvt = buildConsequenceEvent(
+      {
+        id: 'consequence_distressed_buyout',
+        triggerQuarter: 6,
+        sourceQuarter: 5,
+        sourceLabel: 'Runway thấp',
+      },
+      takeoverBase.competitors,
+      'hard',
+      3_000_000,
+    );
+    const acceptChoice = buyoutEvt.choices.find((c) => c.id === 'accept_distressed_exit')!;
+    expect(acceptChoice.effect.exitDealValue).toBe(Math.round(3_000_000 * 0.68)); // $2,040,000
+    const acceptedBuyout = resolveQuarterEvent(
+      {
+        ...takeoverBase,
+        difficulty: 'hard',
+        phase: 'event',
+        activeEvent: buyoutEvt,
+        pendingActions: ['team_culture', 'b2b_sales'],
+      },
+      'accept_distressed_exit',
+    );
+    expect(acceptedBuyout.endgame?.exitTier).toBe('acquisition');
+    expect(acceptedBuyout.endgame?.isForcedExit).toBe(true);
+    expect(acceptedBuyout.endgame?.valuation).toBe(2_040_000);
+    expect(acceptedBuyout.endgame?.waterfall?.grossExitValue).toBe(2_040_000);
+    expect(acceptedBuyout.endgame?.founderPayout).toBe(
+      computeExitWaterfall(2_040_000, 80, rounds).founderPayout,
+    );
+
+    // 3. Midgame Acquisition Offer: custom/hydrated exitDealValue overrides standalone quarterValuation
+    const customDealOffer = {
+      ...MARKET_EVENTS.find((e) => e.id === 'midgame_acquisition_offer')!,
+      choices: MARKET_EVENTS.find((e) => e.id === 'midgame_acquisition_offer')!.choices.map(
+        (c) =>
+          c.id === 'accept_early_exit'
+            ? {
+                ...c,
+                effect: {
+                  immediateExitTier: 'acquisition' as const,
+                  exitDealValue: 4_250_000,
+                },
+              }
+            : c,
+      ),
+    };
+    const acceptedMidgame = resolveQuarterEvent(
+      {
+        ...takeoverBase,
+        difficulty: 'hard',
+        phase: 'event',
+        activeEvent: customDealOffer,
+        pendingActions: ['team_culture', 'b2b_sales'],
+      },
+      'accept_early_exit',
+    );
+    expect(acceptedMidgame.endgame?.victory).toBe(true);
+    expect(acceptedMidgame.endgame?.exitTier).toBe('acquisition');
+    expect(acceptedMidgame.endgame?.isForcedExit).toBe(true);
+    expect(acceptedMidgame.endgame?.valuation).toBe(4_250_000);
+    expect(acceptedMidgame.endgame?.waterfall?.grossExitValue).toBe(4_250_000);
+    expect(acceptedMidgame.endgame?.founderPayout).toBe(
+      computeExitWaterfall(4_250_000, 80, rounds).founderPayout,
+    );
+
+    // Hydrated pickMarketEvent also sets explicit exitDealValue when midgame_acquisition_offer is picked
+    for (let step = 0; step < 60; step += 1) {
+      const picked = pickMarketEvent(
+        [],
+        ['Khách hàng'],
+        () => (step % 10) / 10,
+        { quarter: 7, valuation: 3_500_000, industry: 'saas_ai', competitors: [] },
+      );
+      if (picked.event.id === 'midgame_acquisition_offer') {
+        const earlyChoice = picked.event.choices.find(
+          (c) => c.id === 'accept_early_exit',
+        )!;
+        expect(earlyChoice.effect.exitDealValue).toBe(Math.round(3_500_000 * 1.1));
+        break;
+      }
+    }
+  });
+
+  it('separates forced midgame M&A from Q16 thresholds, validates invalid deals, and aligns EndgameModal copy', () => {
+    // Forced acquisition succeeds even below $7.5M valuation and $1.5M payout on Hard
+    const forcedSmall = evaluateForcedAcquisitionExit({
+      dealAmount: 1_200_000,
+      equity: 75,
+      fundingRounds: [
+        {
+          roundIndex: 0,
+          roundName: 'Bridge',
+          quarter: 3,
+          termSheet: 'convertible_note',
+          cashRaised: 200_000,
+          equityDiluted: 0,
+          liquidationPreferenceMultiple: 0,
+          convertibleDebt: 250_000,
+        },
+      ],
+      finalRevenue: 80_000,
+      initialRevenue: 15_000,
+      quartersSurvived: 7,
+    });
+    expect(forcedSmall.victory).toBe(true);
+    expect(forcedSmall.exitTier).toBe('acquisition');
+    expect(forcedSmall.isForcedExit).toBe(true);
+    expect(forcedSmall.valuation).toBe(1_200_000);
+    expect(forcedSmall.founderPayout).toBe(Math.round((1_200_000 - 250_000) * 0.75));
+    expect(forcedSmall.founderPayout).toBe(forcedSmall.waterfall!.founderPayout);
+
+    // Invalid deal amount throws cleanly
+    expect(() =>
+      evaluateForcedAcquisitionExit({
+        dealAmount: -100,
+        equity: 80,
+        fundingRounds: [],
+        finalRevenue: 50_000,
+        initialRevenue: 15_000,
+        quartersSurvived: 5,
+      }),
+    ).toThrow();
+    expect(() =>
+      evaluateForcedAcquisitionExit({
+        dealAmount: Number.NaN,
+        equity: 80,
+        fundingRounds: [],
+        finalRevenue: 50_000,
+        initialRevenue: 15_000,
+        quartersSurvived: 5,
+      }),
+    ).toThrow();
+
+    // EndgameModal UI copy distinguishes forced midgame M&A vs automatic Q16 M&A rules
+    const forcedUi = getOutcomeDetails(forcedSmall);
+    expect(forcedUi.causeExplanation).toContain('giữa trận');
+    expect(forcedUi.causeExplanation).toContain('Exit Waterfall');
+
+    const autoMaReport = evaluateEndgameExit({
+      difficulty: 'hard',
+      finalRevenue: 300_000,
+      initialRevenue: 15_000,
+      valuation: 7_500_000,
+      productScore: 70,
+      equity: 80,
+      lastQuarterBurn: 200_000,
+      morale: 75,
+      quartersSurvived: 16,
+      waterfall: computeExitWaterfall(7_500_000, 80, []),
+    });
+    const autoMaUi = getOutcomeDetails(autoMaReport);
+    expect(autoMaUi.causeExplanation).toContain('$5.50M');
+    expect(autoMaUi.causeExplanation).toContain('$7.50M');
+    expect(autoMaUi.causeExplanation).toContain('$1.50M');
   });
 });
