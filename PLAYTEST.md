@@ -11,7 +11,7 @@ Tài liệu này phục vụ các phiên playtest quan sát 5–10 người chơ
    - Khuyến khích người chơi nói thành tiếng khi chọn thẻ hành động, đọc cảnh báo Runway, chọn Term Sheet gọi vốn hoặc xử lý sự kiện.
    - Người quan sát **không gợi ý nước đi**, chỉ ghi nhận điểm dừng/bối rối.
 3. **Phỏng vấn nhanh cuối ván (2–4 phút):**
-   - Hỏi 3 câu ngắn dựa trên màn hình kết thúc hoặc lúc người chơi bấm bỏ ván.
+   - Hỏi 3 câu ngắn dựa trên màn hình kết thúc (bao gồm mục **Phân tích sau ván · Quyết định bước ngoặt (Runway & Tinh thần)** trên `EndgameModal`) hoặc lúc người chơi bấm bỏ ván.
 
 ## 2. Checklist 3 tín hiệu cần đo
 
@@ -25,7 +25,7 @@ Tài liệu này phục vụ các phiên playtest quan sát 5–10 người chơ
   - Người chơi có hiểu ý nghĩa nhãn `Runway` (số tháng sống sót / tự chủ dòng tiền) trên thanh Header không?
   - Người chơi có phân biệt được **IPO chủ động** (Primary/Secondary & Market Cap ≠ tiền mặt) với **M&A Exit Waterfall** (dùng đúng giá deal; trả nợ → so sánh Liq. Pref với pro-rata NĐT lấy phần lớn hơn), và **cảnh báo Morale thấp** với **Burnout 4 quý liên tiếp** không?
   - Khi gọi vốn, người chơi có phân biệt được `Clean 1x`, `Aggressive 2x Liq. Pref` và `Convertible Note` không?
-  - Trên `EndgameModal`, người chơi có nhận diện rõ nhãn độ khó (`Standard` / `Hard`) và đọc được bảng **Exit Waterfall** / **Kế toán IPO** không?
+  - Trên `EndgameModal`, người chơi có nhận diện rõ nhãn độ khó (`Standard` / `Hard`), đọc được bảng **Exit Waterfall** / **Kế toán IPO**, và liên kết được 2–3 **quyết định bước ngoặt** với biến động Runway & Tinh thần không?
 
 ## 3. Thu thập log playtest cục bộ (Không PII)
 

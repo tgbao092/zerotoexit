@@ -10,11 +10,13 @@ import {
   Skull,
   Trophy,
 } from 'lucide-react';
+import { analyzePostgameDecisions } from '../engine/postgameAnalysis';
 import { formatCurrency } from '../engine/simulation';
 import type {
   DifficultyLevel,
   EndgameReport,
   FundingRoundRecord,
+  QuarterSnapshot,
 } from '../engine/types';
 import {
   formatPlaytestSummaryJson,
@@ -38,6 +40,7 @@ interface EndgameModalProps {
   morale?: number;
   burnRate?: number;
   fundingRounds?: FundingRoundRecord[];
+  history?: QuarterSnapshot[];
   playtestSummary?: PlaytestRunSummary | null;
   syncStatus: SyncStatus;
   syncError: string | null;
@@ -120,6 +123,7 @@ export function EndgameModal({
   morale,
   burnRate,
   fundingRounds = [],
+  history = [],
   playtestSummary = null,
   syncStatus,
   syncError,
@@ -137,6 +141,7 @@ export function EndgameModal({
 
   const isVictory = report.victory;
   const outcome = getOutcomeDetails(report);
+  const keyDecisions = analyzePostgameDecisions(history, report);
   const { convertibleDebt, liquidationPrefClaim } =
     getFundingObligations(fundingRounds);
   const totalExitObligations = convertibleDebt + liquidationPrefClaim;
@@ -177,7 +182,7 @@ export function EndgameModal({
       aria-labelledby="endgame-modal-title"
     >
       <div
-        className={`my-auto w-full max-w-lg rounded-xl border bg-[var(--bg-surface)] p-6 shadow-xl dark:shadow-none ${
+        className={`my-auto w-full max-w-2xl rounded-xl border bg-[var(--bg-surface)] p-6 shadow-xl dark:shadow-none ${
           isVictory
             ? 'border-emerald-300 dark:border-emerald-500/45 dark:shadow-[0_0_36px_rgba(16,185,129,0.14)]'
             : 'border-rose-300 dark:border-rose-500/40'
@@ -484,6 +489,68 @@ export function EndgameModal({
                 <span>Founder thực nhận ({report.waterfall.founderEquityPct}%)</span>
                 <span>{formatCurrency(report.waterfall.founderPayout)}</span>
               </div>
+            </div>
+          </div>
+        )}
+
+        {keyDecisions.length > 0 && (
+          <div className="mt-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-[var(--text-primary)]">
+                Phân tích sau ván · Quyết định bước ngoặt (Runway &amp; Tinh thần)
+              </span>
+              <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
+                {keyDecisions.length} điểm xoay
+              </span>
+            </div>
+            <div className="mt-2.5 space-y-2">
+              {keyDecisions.map((d) => {
+                const badgeClass =
+                  d.tone === 'positive'
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300'
+                    : d.tone === 'negative'
+                      ? 'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300'
+                      : 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300';
+                return (
+                  <div
+                    key={d.quarter}
+                    className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${badgeClass}`}
+                        >
+                          Q{d.quarter}
+                        </span>
+                        <span className="font-semibold text-[var(--text-primary)]">
+                          {d.headline}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 font-mono tabular-nums text-[10px] text-[var(--text-secondary)]">
+                        <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5">
+                          Runway: {d.runwaySummary}
+                        </span>
+                        <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5">
+                          Tinh thần: {d.moraleSummary}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="mt-1.5 text-[11px] text-[var(--text-secondary)]">
+                      <span className="font-medium text-[var(--text-primary)]">Hành động: </span>
+                      <span>
+                        {d.actionLabels.length > 0 ? d.actionLabels.join(' + ') : 'Không có'}
+                      </span>
+                      <span className="mx-1.5 text-[var(--text-muted)]">·</span>
+                      <span className="font-medium text-[var(--text-primary)]">Sự kiện: </span>
+                      <span>{d.eventChoiceLabel}</span>
+                    </div>
+                    <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-muted)]">
+                      {d.takeaway}
+                    </p>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

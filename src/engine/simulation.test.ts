@@ -2109,12 +2109,18 @@ describe('Anti-Solved Economy Trade-offs (fix/economy-balance)', () => {
 });
 
 describe('Industry-Specific Events, Anti-Repeat & 1000-Quarter Endless Replay', () => {
-  it('provides at least 4 distinct events per industry and isolates them by industryFilter', () => {
+  it('provides 72 balanced industry events (18 per industry, 4 categories) and isolates them by industryFilter', () => {
+    expect(INDUSTRY_EVENTS).toHaveLength(72);
+    expect(new Set(MARKET_EVENTS.map((e) => e.id)).size).toBe(MARKET_EVENTS.length);
+
     for (const config of INDUSTRY_LIST) {
       const ownEvents = INDUSTRY_EVENTS.filter((e) =>
         e.industryFilter?.includes(config.id),
       );
-      expect(ownEvents.length).toBeGreaterThanOrEqual(4);
+      expect(ownEvents).toHaveLength(18);
+
+      const categories = new Set(ownEvents.map((e) => e.category));
+      expect(categories).toEqual(new Set(['Thị trường', 'Đối thủ', 'Khách hàng', 'Nội bộ']));
 
       const rng = createSeededRng(`FILTER-${config.id}`, 1);
       for (let i = 0; i < 40; i += 1) {
@@ -2129,29 +2135,31 @@ describe('Industry-Specific Events, Anti-Repeat & 1000-Quarter Endless Replay', 
     }
   });
 
-  it('prevents main event repetition within a 16-quarter Standard run and enforces Endless cooldown', () => {
-    const pickedIds: string[] = [];
-    let seenIds: string[] = [];
-    const rng = createSeededRng('NO-REPEAT-STD-16', 1);
+  it('prevents main event repetition within a 16-quarter Standard run across all industries and enforces Endless cooldown', () => {
+    for (const config of INDUSTRY_LIST) {
+      const pickedIds: string[] = [];
+      let seenIds: string[] = [];
+      const rng = createSeededRng(`NO-REPEAT-STD-16-${config.id}`, 1);
 
-    for (let q = 1; q <= 16; q += 1) {
-      const { event, nextSeenIds } = pickMarketEvent(
-        seenIds,
-        INDUSTRIES.fintech.preferredEventCategories,
-        rng,
-        { industry: 'fintech', quarter: q, valuation: 500_000, lastQuarterBurn: 40_000 },
-      );
-      pickedIds.push(event.id);
-      seenIds = nextSeenIds;
+      for (let q = 1; q <= 16; q += 1) {
+        const { event, nextSeenIds } = pickMarketEvent(
+          seenIds,
+          config.preferredEventCategories,
+          rng,
+          { industry: config.id, quarter: q, valuation: 500_000, lastQuarterBurn: 40_000 },
+        );
+        pickedIds.push(event.id);
+        seenIds = nextSeenIds;
+      }
+
+      expect(new Set(pickedIds).size).toBe(16);
     }
-
-    expect(new Set(pickedIds).size).toBe(16);
 
     // Endless cooldown check: when cycling past full pool, last 5 events never repeat immediately
     let endlessSeen: string[] = [];
     const recentWindow: string[] = [];
     const endlessRng = createSeededRng('ENDLESS-COOLDOWN', 1);
-    for (let q = 1; q <= 45; q += 1) {
+    for (let q = 1; q <= 60; q += 1) {
       const { event, nextSeenIds } = pickMarketEvent(
         endlessSeen,
         INDUSTRIES.saas_ai.preferredEventCategories,

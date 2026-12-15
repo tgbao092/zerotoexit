@@ -622,6 +622,7 @@ export default function App() {
             morale={game.morale}
             burnRate={game.lastQuarterBurn}
             fundingRounds={game.fundingRounds}
+            history={game.history}
             playtestSummary={c.playtestSummary}
             syncStatus={c.syncStatus}
             syncError={c.syncError}
