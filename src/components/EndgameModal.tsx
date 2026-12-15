@@ -59,8 +59,8 @@ export function getOutcomeDetails(report: EndgameReport): OutcomeDetails {
         stageLabel: `Niêm yết thành công tại Quý ${report.quartersSurvived}`,
         headline: report.exitTitle ?? 'IPO — Niêm yết đại chúng thành công',
         causeExplanation: report.ipoSummary
-          ? 'Startup niêm yết thành công trên sàn chứng khoán: tiền phát hành mới (Primary sau phí) đi vào quỹ công ty, còn tiền mặt Founder chỉ tính từ phần bán cổ phần thứ cấp (Secondary sau phí); vốn hóa cổ phần giữ lại không phải tiền mặt.'
-          : 'Startup đạt chuẩn niêm yết (ARR, định giá và chất lượng SP) để IPO thành công và phân bổ giá trị qua Exit Waterfall.',
+          ? 'IPO chủ động (tách biệt khỏi M&A Exit Waterfall): tiền phát hành mới (Primary sau phí) đi vào quỹ công ty, còn tiền mặt Founder chỉ tính từ phần bán cổ phần thứ cấp (Secondary sau phí); vốn hóa cổ phần giữ lại là Market Cap, không phải tiền mặt.'
+          : 'Startup đạt chuẩn IPO tự động cuối 16 quý (Standard: Định giá ≥ $16.00M, DT quý ≥ $450K; Hard: Định giá ≥ $20.00M, DT quý ≥ $550K, Founder ≥ $4.00M) — nhánh tự động cuối trận hiện phân bổ qua Exit Waterfall.',
       };
     }
     if (report.exitTier === 'acquisition') {
@@ -68,7 +68,7 @@ export function getOutcomeDetails(report: EndgameReport): OutcomeDetails {
         stageLabel: `Thoái vốn M&A tại Quý ${report.quartersSurvived}`,
         headline: report.exitTitle ?? 'M&A — Thương vụ bán lại giá trị cao',
         causeExplanation: report.isForcedExit
-          ? 'Bạn đã chấp nhận đề nghị thâu tóm giữa trận; giá trị thương vụ được phân bổ qua Exit Waterfall (độc lập với ngưỡng M&A tự động cuối 16 quý).'
+          ? 'Bạn đã chấp nhận đề nghị thâu tóm giữa trận; đúng giá deal được phân bổ qua Exit Waterfall (độc lập với ngưỡng M&A tự động cuối 16 quý).'
           : 'Công ty đạt chuẩn M&A khi hoàn thành 16 quý (Standard: Định giá ≥ $5.50M; Hard: Định giá ≥ $7.50M và Founder thực nhận ≥ $1.50M sau Exit Waterfall).',
       };
     }
@@ -101,14 +101,14 @@ export function getOutcomeDetails(report: EndgameReport): OutcomeDetails {
       stageLabel: `Thất bại tại Quý ${report.quartersSurvived}`,
       headline: 'Thoái vốn trắng tay — Bẫy Liquidation Preference / Nợ',
       causeExplanation:
-        'Công ty vẫn có giá trị Exit, nhưng toàn bộ tiền bán bị ưu tiên trả Nợ Convertible Note và Liquidation Preference cho nhà đầu tư nên Founder nhận $0.',
+        'Công ty vẫn có giá trị Exit, nhưng sau khi trả nợ Convertible Note rồi so sánh Ưu tiên thanh lý (Liq. Pref) với phần pro-rata của nhà đầu tư (chỉ áp dụng phương án lớn hơn), toàn bộ giá trị đã bị trừ hết nên Founder nhận $0.',
     };
   }
   return {
     stageLabel: `Thất bại tại Quý ${report.quartersSurvived}`,
     headline: 'Tan rã — Đội ngũ kiệt sức',
     causeExplanation:
-      'Chỉ số Tinh thần (Morale) tụt về 0/100 do làm quá sức, cắt giảm nhân sự hoặc xử lý khủng hoảng thiếu hỗ trợ đội ngũ.',
+      'Chỉ số Tinh thần (Morale) duy trì ≤ 0/100 trong 4 quý liên tiếp (hồi phục trên 0 sẽ reset chuỗi; cảnh báo Morale thấp < 50 hoặc < 25 chỉ giảm hiệu suất, không phải Burnout).',
   };
 }
 
@@ -184,10 +184,18 @@ export function EndgameModal({
         }`}
       >
         <div className="mb-3 flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5 text-[10px] font-mono uppercase tracking-widest text-[var(--text-muted)]">
-          <span>
-            Zero-to-Exit · Chứng nhận kết quả
-            {difficulty === 'hard' ? ' · Hard' : ''}
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span>Zero-to-Exit · Chứng nhận kết quả</span>
+            <span
+              className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold tracking-wider ${
+                difficulty === 'hard'
+                  ? 'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300'
+                  : 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300'
+              }`}
+            >
+              {difficulty === 'hard' ? 'Hard' : 'Standard'}
+            </span>
+          </div>
           <div className="flex flex-wrap items-center gap-1.5">
             {playtestSummary && (
               <button
@@ -432,11 +440,15 @@ export function EndgameModal({
               Bảng phân bổ tiền Exit (Exit Waterfall)
             </div>
             <p className="mb-2 mt-0.5 text-[11px] text-[var(--text-muted)]">
-              Thứ tự chi trả: Trả nợ Convertible Note → Ưu tiên NĐT (Liq. Pref) → Chia cổ đông thường.
+              Thứ tự chi trả: 1) Trả nợ Convertible Note → 2) So sánh Liq. Pref với phần pro-rata của NĐT, chỉ áp dụng phương án lớn hơn → 3) Chia phần còn lại cho Founder.
             </p>
             <div className="space-y-1 font-mono tabular-nums text-[11px]">
               <div className="flex justify-between text-[var(--text-secondary)]">
-                <span>Tổng giá trị Exit</span>
+                <span>
+                  {report.exitTier === 'acquisition'
+                    ? 'Giá thương vụ M&A (Deal)'
+                    : 'Tổng giá trị Exit'}
+                </span>
                 <span>{formatCurrency(report.waterfall.grossExitValue)}</span>
               </div>
               {report.waterfall.debtRepayment > 0 && (

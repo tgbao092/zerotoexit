@@ -20,11 +20,12 @@ Tài liệu này phục vụ các phiên playtest quan sát 5–10 người chơ
   - Mục tiêu: phát hiện điểm rơi bỏ cuộc sớm (thường Q2–Q5 do thiếu tiền bất ngờ hoặc quá tải thông tin).
 - [ ] **Tín hiệu 2 — Mức độ hiểu nguyên nhân thua / Exit:**
   - Người chơi có trả lời đúng ngay lý do ván kết thúc trong 1 câu không?
-  - Bao phủ đủ 7 kết cục: `bankruptcy` (cạn tiền), `burnout` (tinh thần về 0), `waterfall_wipeout` (trắng tay vì nợ / Liq. Pref), `unprofitable_exit` (Hard hết 16 quý nhưng `revenue < burn`, chưa đạt M&A/IPO), `sme` (trụ 16 quý, Founder payout > 0, dưới ngưỡng M&A/IPO; Standard không bắt buộc doanh thu >= burn, Hard yêu cầu doanh thu >= burn), `acquisition` (chấp nhận M&A giữa trận theo giá thương vụ qua Exit Waterfall, hoặc hết 16 quý đạt Standard ≥ $5.50M / Hard ≥ $7.50M và Founder payout ≥ $1.50M), `ipo` (IPO).
-- [ ] **Tín hiệu 3 — Đọc hiểu Runway, Liquidation Preference & Exit Waterfall:**
+  - Bao phủ đủ 7 kết cục: `bankruptcy` (cạn tiền `cash <= 0`), `burnout` (`Morale <= 0` trong 4 quý liên tiếp; hồi phục `> 0` reset chuỗi; cảnh báo Morale thấp `< 50` / `< 25` không phải Burnout), `waterfall_wipeout` (trả nợ Convertible Note rồi so sánh Liq. Pref với pro-rata NĐT — chỉ áp dụng phương án lớn hơn — làm Founder nhận `$0`), `unprofitable_exit` (Hard hết 16 quý nhưng `revenue < burn`, chưa đạt M&A/IPO), `sme` (trụ 16 quý, Founder payout `> 0`, dưới ngưỡng M&A/IPO; Standard không bắt buộc doanh thu >= burn, Hard yêu cầu doanh thu >= burn), `acquisition` (chấp nhận M&A giữa trận dùng đúng giá deal qua Exit Waterfall, hoặc hết 16 quý đạt Standard ≥ `$5.50M` / Hard ≥ `$7.50M` và Founder payout ≥ `$1.50M`), `ipo` (tách rõ **IPO chủ động**: Primary sau phí vào quỹ công ty, Secondary sau phí về Founder, Market Cap không phải tiền mặt; mở khóa Standard ARR ≥ `$1.60M` / Định giá ≥ `$12.00M` / SP ≥ 70 / có lãi hoặc Q6+ vs Hard ARR ≥ `$2.00M` / Định giá ≥ `$18.00M` / SP ≥ 75 / có lãi / Cổ phần ≥ 35% / Morale ≥ 50 / Nợ KT ≤ 45; ghi nhận **IPO tự động Q16**: Standard ≥ `$16.00M` & DT quý ≥ `$450K`, Hard ≥ `$20.00M`, DT quý ≥ `$550K` & Founder ≥ `$4.00M` — hiện engine đi qua Exit Waterfall).
+- [ ] **Tín hiệu 3 — Đọc hiểu Runway, Liquidation Preference, Exit Waterfall & Phân biệt IPO/Standard/Hard:**
   - Người chơi có hiểu ý nghĩa nhãn `Runway` (số tháng sống sót / tự chủ dòng tiền) trên thanh Header không?
+  - Người chơi có phân biệt được **IPO chủ động** (Primary/Secondary & Market Cap ≠ tiền mặt) với **M&A Exit Waterfall** (dùng đúng giá deal; trả nợ → so sánh Liq. Pref với pro-rata NĐT lấy phần lớn hơn), và **cảnh báo Morale thấp** với **Burnout 4 quý liên tiếp** không?
   - Khi gọi vốn, người chơi có phân biệt được `Clean 1x`, `Aggressive 2x Liq. Pref` và `Convertible Note` không?
-  - Trên `EndgameModal`, người chơi có đọc được thứ tự trừ nợ → ưu tiên NĐT → phần Founder thực nhận trong bảng **Exit Waterfall** không?
+  - Trên `EndgameModal`, người chơi có nhận diện rõ nhãn độ khó (`Standard` / `Hard`) và đọc được bảng **Exit Waterfall** / **Kế toán IPO** không?
 
 ## 3. Thu thập log playtest cục bộ (Không PII)
 

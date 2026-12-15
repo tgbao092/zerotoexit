@@ -109,11 +109,11 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
                 <ul className="space-y-1.5">
                   <li>
                     <strong className="text-[var(--text-primary)]">1. Chủ động IPO lên sàn:</strong>{' '}
-                    Đạt chuẩn niêm yết (ARR ≥ $1.60M, Định giá ≥ $12.00M, SP ≥ 70) để rung chuông IPO bất cứ lúc nào, hoặc tiếp tục chơi Endless Mode hậu IPO.
+                    Đạt chuẩn mở khóa để rung chuông IPO bất cứ lúc nào (tách biệt khỏi M&amp;A Exit Waterfall: tiền phát hành mới <strong>Primary</strong> sau phí vào quỹ công ty, tiền bán cổ phần <strong>Secondary</strong> sau phí về Founder; vốn hóa cổ phần giữ lại là Market Cap, <strong>không phải tiền mặt</strong>) hoặc tiếp tục Endless Mode hậu IPO. Standard: ARR ≥ $1.60M, Định giá ≥ $12.00M, SP ≥ 70, có lãi hoặc từ Quý 6+; Hard: ARR ≥ $2.00M, Định giá ≥ $18.00M, SP ≥ 75, Doanh thu ≥ Burn, Cổ phần ≥ 35%, Morale ≥ 50, Nợ KT ≤ 45.
                   </li>
                   <li>
                     <strong className="text-[var(--text-primary)]">2. Bán mình M&amp;A giá cao:</strong>{' '}
-                    Chấp nhận thư chào mua giữa trận (chia theo giá thương vụ qua Exit Waterfall) hoặc đạt chuẩn M&amp;A khi hết 16 quý (Standard: Định giá ≥ $5.50M; Hard: Định giá ≥ $7.50M và Founder thực nhận ≥ $1.50M sau Waterfall).
+                    Chấp nhận thư chào mua giữa trận (chia theo <strong>đúng giá deal</strong> qua Exit Waterfall) hoặc đạt chuẩn M&amp;A tự động khi hết 16 quý (Standard: Định giá ≥ $5.50M; Hard: Định giá ≥ $7.50M và Founder thực nhận ≥ $1.50M sau Exit Waterfall).
                   </li>
                   <li>
                     <strong className="text-[var(--text-primary)]">3. Trụ vững 16 Quý (SME):</strong>{' '}
@@ -133,16 +133,33 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
                     Cuối quý tiền mặt về 0 hoặc âm là công ty đóng cửa ngay.
                   </li>
                   <li>
-                    <strong className="text-rose-800 dark:text-rose-200">Kiệt sức (Morale ≤ 0):</strong>{' '}
-                    Tinh thần đội ngũ chạm đáy 0/100 khiến nhân sự nòng cốt nghỉ việc hàng loạt.
+                    <strong className="text-rose-800 dark:text-rose-200">Kiệt sức (Morale ≤ 0 trong 4 quý liên tiếp):</strong>{' '}
+                    Chỉ xảy ra Burnout khi Tinh thần chạm đáy ≤ 0/100 suốt <strong>4 quý liên tiếp</strong>; hồi phục lên &gt; 0 sẽ <strong>reset chuỗi về 0</strong>. Cảnh báo Morale thấp (&lt; 50 hoặc &lt; 25) chỉ làm giảm hiệu suất/tăng churn, <strong>không phải Burnout</strong>.
                   </li>
                   <li>
                     <strong className="text-rose-800 dark:text-rose-200">Thoái vốn trắng tay (Waterfall Wipeout):</strong>{' '}
-                    Khi Exit nhưng Nợ Convertible Note + Ưu tiên thanh lý (Liquidation Preference) của nhà đầu tư nuốt trọn giá trị bán công ty → Founder thực nhận $0.
+                    Khi Exit M&amp;A (hoặc Exit cuối Q16) nhưng trả nợ Convertible Note rồi so sánh Ưu tiên thanh lý (Liq. Pref) với phần pro-rata của NĐT (chỉ áp dụng phương án lớn hơn) nuốt trọn giá trị deal → Founder thực nhận $0.
                   </li>
                   <li>
                     <strong className="text-rose-800 dark:text-rose-200">Chưa tự chủ dòng tiền cuối trận (Hard):</strong>{' '}
                     Ở chế độ Hard, nếu hết 16 quý mà Doanh thu &lt; Burn Rate và chưa đạt chuẩn M&amp;A/IPO thì không được tính SME.
+                  </li>
+                </ul>
+              </div>
+
+              <div className="rounded-lg border border-sky-200 bg-sky-50/70 p-3.5 dark:border-sky-500/30 dark:bg-sky-500/5">
+                <div className="mb-1.5 font-semibold text-sky-800 dark:text-sky-200">
+                  Khác biệt chính giữa Standard và Hard
+                </div>
+                <ul className="space-y-1 text-[11px]">
+                  <li>
+                    • <strong>M&amp;A tự động cuối Q16:</strong> Standard chỉ cần Định giá ≥ $5.50M; Hard cần Định giá ≥ $7.50M <strong>và</strong> Founder thực nhận ≥ $1.50M sau Exit Waterfall.
+                  </li>
+                  <li>
+                    • <strong>SME cuối Q16:</strong> Standard không bắt buộc Doanh thu ≥ Burn; Hard bắt buộc Doanh thu ≥ Burn (nếu không sẽ thua <code>unprofitable_exit</code>).
+                  </li>
+                  <li>
+                    • <strong>IPO mở khóa / tự động Q16:</strong> Hard nâng ngưỡng ARR ($2.00M), Định giá mở khóa ($18.00M), SP (≥ 75), bắt buộc có lãi, Cổ phần ≥ 35%, Morale ≥ 50, Nợ KT ≤ 45; IPO tự động Q16 cần Định giá ≥ $20.00M, DT quý ≥ $550K và Founder ≥ $4.00M (so với Standard $16.00M &amp; $450K).
                   </li>
                 </ul>
               </div>
@@ -188,10 +205,10 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
                 </div>
                 <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 dark:border-amber-500/30 dark:bg-amber-500/5 sm:col-span-2">
                   <div className="font-semibold text-amber-800 dark:text-amber-200">
-                    6. Liquidation Preference &amp; Exit Waterfall (Thứ tự chia tiền khi Exit)
+                    6. M&amp;A Exit Waterfall (tách biệt với IPO chủ động)
                   </div>
                   <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
-                    Khi bán công ty hoặc IPO, tiền thương vụ được chia đúng một lần theo thứ tự: <strong className="text-[var(--text-primary)]">1) Trả nợ Convertible Note → 2) Ưu tiên Nhà đầu tư (1x–2x vốn rót, không cộng dồn với phần cổ phần thường) → 3) Phần còn lại mới chia cho Founder</strong>. Ví dụ: gọi $1M gói <code className="text-[var(--text-primary)]">2x Liq. Pref</code> nghĩa là nhà đầu tư chọn lấy tối đa $2M (nếu lớn hơn tỷ lệ cổ phần) trước khi phần dư về Founder.
+                    M&amp;A dùng <strong>đúng giá deal</strong> được chấp nhận (không lấy định giá ngoài deal). Waterfall chia đúng 1 lần theo thứ tự: <strong className="text-[var(--text-primary)]">1) Trả nợ Convertible Note trước → 2) Trên phần dư, so sánh tổng Liquidation Preference với phần cổ phần pro-rata của NĐT và chỉ áp dụng phương án lớn hơn → 3) Phần còn lại thuộc Founder</strong>. Lưu ý: <strong>IPO chủ động không dùng Exit Waterfall</strong> — tiền Primary vào quỹ công ty, Secondary về Founder (sau phí), còn Market Cap cổ phần giữ lại không phải tiền mặt.
                   </p>
                 </div>
               </div>
@@ -246,26 +263,43 @@ export function HowToPlayModal({ onClose }: HowToPlayModalProps) {
               <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-3.5 dark:border-amber-500/35 dark:bg-amber-500/10">
                 <div className="mb-2 flex items-center gap-1.5 font-semibold text-amber-800 dark:text-amber-200">
                   <Landmark className="h-4 w-4" aria-hidden="true" />
-                  <span>4 Điều kiện mở khóa nút Đăng ký IPO</span>
+                  <span>Điều kiện mở khóa nút Đăng ký IPO (Standard vs Hard)</span>
                 </div>
-                <div className="grid grid-cols-1 gap-1.5 text-[11px] sm:grid-cols-2">
-                  <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Doanh thu quy năm (ARR) ≥ $1.60M</span>
+                <div className="grid grid-cols-1 gap-2 text-[11px] sm:grid-cols-2">
+                  <div className="space-y-1 rounded-md border border-amber-200/80 bg-[var(--bg-surface)]/80 p-2.5 dark:border-amber-500/25">
+                    <div className="font-semibold text-emerald-700 dark:text-emerald-300">Chế độ Standard (4 điều kiện)</div>
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                      <span>ARR ≥ $1.60M · Định giá ≥ $12.00M</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                      <span>Chất lượng SP ≥ 70/100</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                      <span>Dòng tiền dương hoặc từ Quý 6+</span>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Định giá công ty ≥ $12.00M</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Chất lượng sản phẩm ≥ 70/100</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Dòng tiền dương hoặc từ Quý 6+</span>
+                  <div className="space-y-1 rounded-md border border-rose-200/80 bg-[var(--bg-surface)]/80 p-2.5 dark:border-rose-500/25">
+                    <div className="font-semibold text-rose-700 dark:text-rose-300">Chế độ Hard (6 điều kiện)</div>
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-rose-600 dark:text-rose-400" aria-hidden="true" />
+                      <span>ARR ≥ $2.00M · Định giá ≥ $18.00M</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-rose-600 dark:text-rose-400" aria-hidden="true" />
+                      <span>SP ≥ 75/100 · Doanh thu ≥ Burn (bắt buộc)</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-rose-600 dark:text-rose-400" aria-hidden="true" />
+                      <span>Cổ phần ≥ 35% · Morale ≥ 50 · Nợ KT ≤ 45</span>
+                    </div>
                   </div>
                 </div>
+                <p className="mt-2.5 text-[11px] text-[var(--text-secondary)]">
+                  <strong>Kế toán IPO chủ động:</strong> Tiền phát hành mới (<strong>Primary</strong> sau phí bảo lãnh 7%) vào quỹ tiền mặt công ty; tiền bán cổ phần thứ cấp (<strong>Secondary</strong> sau phí) về tiền mặt Founder; vốn hóa cổ phần giữ lại là Market Cap (<strong>không phải tiền mặt</strong>). <span className="text-[var(--text-muted)]">(IPO tự động cuối Q16 cần: Standard Định giá ≥ $16.00M &amp; DT quý ≥ $450K; Hard Định giá ≥ $20.00M, DT quý ≥ $550K &amp; Founder ≥ $4.00M.)</span>
+                </p>
               </div>
 
               <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3.5">
