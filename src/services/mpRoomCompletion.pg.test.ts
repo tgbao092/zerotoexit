@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Client } from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const MIGRATIONS_DIR = path.resolve(process.cwd(), 'supabase/migrations');
 const MIGRATION_008_PATH = path.join(
@@ -37,6 +37,27 @@ describe('Migration 008: mp_commit_progress contract', () => {
     expect(lower).toContain('revoke all on function public.mp_commit_progress(');
     expect(lower).toContain('grant execute on function public.mp_commit_progress(');
     expect(lower).toContain('to service_role;');
+  });
+
+  it('skips bootstrap/migrations when schema is already ready and guards restricted auth/role DDL on fresh DBs', async () => {
+    const readyQuery = vi.fn().mockResolvedValueOnce({ rows: [{ ready: true }] });
+    await bootstrapAndApplyMigrations({ query: readyQuery } as unknown as Pick<Client, 'query'>);
+    expect(readyQuery).toHaveBeenCalledTimes(1);
+
+    const migrationFiles = readdirSync(MIGRATIONS_DIR).filter((file) =>
+      /^\d+_.*\.sql$/.test(file),
+    );
+    const freshQuery = vi
+      .fn()
+      .mockResolvedValueOnce({ rows: [{ ready: false }] })
+      .mockResolvedValue({ rows: [] });
+    await bootstrapAndApplyMigrations({ query: freshQuery } as unknown as Pick<Client, 'query'>);
+
+    expect(freshQuery).toHaveBeenCalledTimes(2 + migrationFiles.length);
+    const bootstrapSql = String(freshQuery.mock.calls[1][0]);
+    expect(bootstrapSql).not.toContain("to_regclass('auth.users')");
+    expect(bootstrapSql).not.toContain("to_regproc('auth.uid()')");
+    expect(bootstrapSql).toContain('EXCEPTION WHEN insufficient_privilege THEN NULL');
   });
 });
 
@@ -108,31 +129,80 @@ async function waitUntilBlocked(
   throw new Error(`Timed out waiting for pid ${blockedPid} to block on a lock`);
 }
 
-async function bootstrapAndApplyMigrations(admin: Client): Promise<void> {
+async function bootstrapAndApplyMigrations(
+  admin: Pick<Client, 'query'>,
+): Promise<void> {
+  const { rows: readiness } = await admin.query<{ ready: boolean }>(`
+    SELECT (
+      to_regclass('public.multiplayer_rooms') IS NOT NULL
+      AND to_regclass('public.multiplayer_players') IS NOT NULL
+      AND to_regclass('public.multiplayer_auctions') IS NOT NULL
+      AND EXISTS (
+        SELECT 1
+        FROM pg_proc p
+        JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'public' AND p.proname = 'mp_settle_auction'
+      )
+      AND EXISTS (
+        SELECT 1
+        FROM pg_proc p
+        JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'public'
+          AND p.proname = 'mp_commit_progress'
+          AND lower(pg_get_functiondef(p.oid)) LIKE '%for update%'
+          AND lower(pg_get_functiondef(p.oid)) LIKE '%for share%'
+      )
+    ) AS ready
+  `);
+  if (readiness[0]?.ready) {
+    return;
+  }
+
   await admin.query(`
     DO $$
     BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
-        CREATE ROLE anon NOLOGIN;
-      END IF;
-      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
-        CREATE ROLE authenticated NOLOGIN;
-      END IF;
-      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
-        CREATE ROLE service_role NOLOGIN;
-      END IF;
-      IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'auth') THEN
-        CREATE SCHEMA auth;
-      END IF;
-      IF to_regclass('auth.users') IS NULL THEN
-        CREATE TABLE auth.users (id uuid PRIMARY KEY);
-      END IF;
-      IF to_regproc('auth.uid()') IS NULL THEN
-        CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS 'SELECT NULL::uuid';
-      END IF;
-      IF NOT EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
-        CREATE PUBLICATION supabase_realtime;
-      END IF;
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+          CREATE ROLE anon NOLOGIN;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+          CREATE ROLE authenticated NOLOGIN;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+          CREATE ROLE service_role NOLOGIN;
+        END IF;
+      EXCEPTION WHEN insufficient_privilege THEN NULL;
+      END;
+
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'auth') THEN
+          CREATE SCHEMA auth;
+        END IF;
+        IF NOT EXISTS (
+          SELECT 1
+          FROM pg_class c
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'auth' AND c.relname = 'users'
+        ) THEN
+          CREATE TABLE auth.users (id uuid PRIMARY KEY);
+        END IF;
+        IF NOT EXISTS (
+          SELECT 1
+          FROM pg_proc p
+          JOIN pg_namespace n ON n.oid = p.pronamespace
+          WHERE n.nspname = 'auth' AND p.proname = 'uid'
+        ) THEN
+          CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS 'SELECT NULL::uuid';
+        END IF;
+      EXCEPTION WHEN insufficient_privilege THEN NULL;
+      END;
+
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
+          CREATE PUBLICATION supabase_realtime;
+        END IF;
+      EXCEPTION WHEN insufficient_privilege THEN NULL;
+      END;
     END $$;
   `);
 

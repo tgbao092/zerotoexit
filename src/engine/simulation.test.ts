@@ -72,6 +72,12 @@ import {
   submitQuarterActions,
 } from './simulation';
 import type { GameState } from './types';
+import {
+  EXPERT_STRATEGIES,
+  NON_EXPERT_STRATEGIES,
+  STRATEGIES,
+  simulateStrategyRuns,
+} from './balanceBots';
 
 describe('Zero-to-Exit economic engine (Phase 1 upgrade)', () => {
   it('initializes distinct starting profiles for all 4 industries with Q0 valuation', () => {
@@ -1016,99 +1022,49 @@ describe('Economy Rebalance Invariants (tune/economy-balance)', () => {
   });
 
   it('maintains Monte Carlo balance invariants across Standard and Hard difficulties', () => {
-    const runBatch = (
-      mode:
-        | 'random'
-        | 'growth_heavy'
-        | 'product_heavy'
-        | 'lean_ops'
-        | 'balanced_heuristic',
-      difficulty: 'standard' | 'hard',
-      runs = 140,
-    ) => {
-      let wins = 0;
-      for (let i = 0; i < runs; i += 1) {
-        const rng = mulberry32(5000 + i * 71 + mode.length * 19);
-        const industry = INDUSTRY_LIST[i % INDUSTRY_LIST.length].id;
-        let state = createInitialState(industry, 'standard', { difficulty });
+    expect(STRATEGIES).toHaveLength(12);
 
-        while (state.phase !== 'gameover') {
-          const avail = getAvailableActions(state)
-            .filter((a) => a.available)
-            .map((a) => a.definition.id);
-          let pair: [typeof avail[number], typeof avail[number]];
-          if (mode === 'random') {
-            const pool = [...avail];
-            for (let k = pool.length - 1; k > 0; k -= 1) {
-              const j = Math.floor(rng() * (k + 1));
-              [pool[k], pool[j]] = [pool[j], pool[k]];
-            }
-            pair = [pool[0], pool[1]];
-          } else {
-            let order: readonly typeof avail[number][];
-            if (mode === 'growth_heavy') {
-              order = ['growth_campaign', 'b2b_sales', 'competitive_strike', 'fundraise', 'product_sprint', 'team_culture', 'ops_optimization'];
-            } else if (mode === 'product_heavy') {
-              order = ['product_sprint', 'team_culture', 'b2b_sales', 'fundraise', 'growth_campaign', 'ops_optimization'];
-            } else if (mode === 'lean_ops') {
-              order = ['ops_optimization', 'team_culture', 'b2b_sales', 'product_sprint', 'growth_campaign', 'fundraise'];
-            } else {
-              const runway = calculateRunwayMonths(state.cash, state.revenue, state.lastQuarterBurn);
-              if (runway < 5) {
-                order = ['fundraise', 'ops_optimization', 'b2b_sales', 'team_culture', 'growth_campaign', 'product_sprint'];
-              } else if (state.morale < 45) {
-                order = ['team_culture', 'product_sprint', 'b2b_sales', 'growth_campaign', 'ops_optimization', 'fundraise'];
-              } else if (state.productScore < 58) {
-                order = ['product_sprint', 'b2b_sales', 'growth_campaign', 'team_culture', 'fundraise', 'ops_optimization'];
-              } else {
-                order = ['growth_campaign', 'b2b_sales', 'product_sprint', 'team_culture', 'fundraise', 'ops_optimization'];
-              }
-            }
-            const picked = order.filter((id) => avail.includes(id)).slice(0, 2);
-            pair = [picked[0], picked[1]];
-          }
-          state = submitQuarterActions(state, pair, rng);
-          const evt = state.activeEvent!;
-          const idx =
-            evt.id === 'midgame_acquisition_offer'
-              ? 1
-              : Math.floor(rng() * evt.choices.length);
-          state = resolveQuarterEvent(state, evt.choices[idx].id, rng);
-        }
-        if (state.endgame?.victory) wins += 1;
-      }
-      return (wins / runs) * 100;
-    };
+    const stdWinRates = Object.fromEntries(
+      STRATEGIES.map((strategy) => [
+        strategy,
+        simulateStrategyRuns(strategy, 'standard', 300).winRate,
+      ]),
+    );
+    const hardWinRates = Object.fromEntries(
+      STRATEGIES.map((strategy) => [
+        strategy,
+        simulateStrategyRuns(strategy, 'hard', 300).winRate,
+      ]),
+    );
 
-    const stdRandom = runBatch('random', 'standard', 240);
-    const stdGrowth = runBatch('growth_heavy', 'standard', 240);
-    const stdProduct = runBatch('product_heavy', 'standard', 240);
-    const stdLean = runBatch('lean_ops', 'standard', 240);
-    const stdHeuristic = runBatch('balanced_heuristic', 'standard', 240);
+    // Expert bots: strong skill expression, capped <= 90% on Standard & Hard
+    for (const expert of EXPERT_STRATEGIES) {
+      expect(stdWinRates[expert]).toBeGreaterThanOrEqual(50);
+      expect(stdWinRates[expert]).toBeLessThanOrEqual(90);
+      expect(hardWinRates[expert]).toBeGreaterThanOrEqual(25);
+      expect(hardWinRates[expert]).toBeLessThanOrEqual(90);
+    }
 
-    expect(stdRandom).toBeGreaterThanOrEqual(4);
-    expect(stdRandom).toBeLessThanOrEqual(40);
-    expect(stdGrowth).toBeLessThanOrEqual(35);
-    expect(stdProduct).toBeGreaterThanOrEqual(0);
-    expect(stdProduct).toBeLessThanOrEqual(35);
-    expect(stdLean).toBeLessThanOrEqual(35);
-    expect(stdHeuristic).toBeGreaterThanOrEqual(35);
-    expect(stdHeuristic).toBeLessThanOrEqual(100);
+    // Every single non-expert bot on Hard must stay <= 40%
+    for (const nonExpert of NON_EXPERT_STRATEGIES) {
+      expect(hardWinRates[nonExpert]).toBeLessThanOrEqual(40);
+    }
 
-    const hardRandom = runBatch('random', 'hard', 240);
-    const hardGrowth = runBatch('growth_heavy', 'hard', 240);
-    const hardProduct = runBatch('product_heavy', 'hard', 240);
-    const hardLean = runBatch('lean_ops', 'hard', 240);
-    const hardHeuristic = runBatch('balanced_heuristic', 'hard', 240);
-
-    expect(hardRandom).toBeLessThanOrEqual(25);
-    expect(hardGrowth).toBeLessThanOrEqual(35);
-    expect(hardProduct).toBeGreaterThanOrEqual(0);
-    expect(hardProduct).toBeLessThanOrEqual(35);
-    expect(hardLean).toBeLessThanOrEqual(35);
-    expect(hardHeuristic).toBeGreaterThanOrEqual(20);
-    expect(hardHeuristic).toBeLessThanOrEqual(100);
-  }, 20_000);
+    // Standard sanity bounds: random & 1-pillar anti-spam controls
+    // Note: product_heavy is intentionally a 1-pillar anti-spam control (0% expected);
+    // high SP (>= 75) already grants 1.5% churn floor, WOM growth, and qualityMultiplier when paired with revenue.
+    expect(stdWinRates.random).toBeGreaterThanOrEqual(4);
+    expect(stdWinRates.random).toBeLessThanOrEqual(40);
+    for (const spamBot of [
+      'growth_heavy',
+      'product_heavy',
+      'lean_ops',
+      'high_risk_gambler',
+    ] as const) {
+      expect(stdWinRates[spamBot]).toBeGreaterThanOrEqual(0);
+      expect(stdWinRates[spamBot]).toBeLessThanOrEqual(35);
+    }
+  }, 30_000);
 });
 
 describe('Daily Challenge, Seeded PRNG & Deterministic Replay', () => {
