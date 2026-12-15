@@ -32,6 +32,7 @@ import type {
   ActionId,
   DepartmentId,
   GameState,
+  IpoOfferingOptions,
   IpoStrategy,
   MarketNewsSnapshot,
   MarketSentimentId,
@@ -770,7 +771,11 @@ export function useGameController() {
   );
 
   const handleExecuteIpo = useCallback(
-    (strategy: IpoStrategy, continueEndless: boolean) => {
+    (
+      strategy: IpoStrategy,
+      continueEndless: boolean,
+      offering?: IpoOfferingOptions,
+    ) => {
       const companyName = state.runProfile?.companyName ?? 'NovaFlow AI';
       const allowEndless =
         continueEndless &&
@@ -781,6 +786,7 @@ export function useGameController() {
         strategy,
         allowEndless,
         companyName,
+        offering,
       );
       commitGameTransition(nextState);
       dispatch({ type: 'SET_MODAL', modal: 'ipo', open: false });

@@ -8,6 +8,47 @@ export type MacroCycle = 'boom' | 'normal' | 'recession';
 
 export type IpoStrategy = 'conservative' | 'ambitious';
 
+export interface IpoOfferingOptions {
+  /** % of post-money shares newly issued by the company (primary). Range: [0, 50]. */
+  primaryPct?: number;
+  /** % of Founder's post-primary stake sold in secondary offering. Range: [0, 100]. */
+  secondarySalePct?: number;
+  /** Underwriting & issuance fee rate applied to gross proceeds. Range: [0, 0.25]. Default: 0.07. */
+  underwritingFeeRate?: number;
+}
+
+export interface IpoCapTable {
+  preFounderPct: number;
+  preInvestorPct: number;
+  founderPct: number;
+  investorPct: number;
+  publicPrimaryPct: number;
+  publicSecondaryPct: number;
+  publicPct: number;
+}
+
+export interface IpoAccountingSummary {
+  strategy: IpoStrategy;
+  primaryPct: number;
+  secondarySalePct: number;
+  underwritingFeeRate: number;
+  preMoneyValuation: number;
+  postMoneyValuation: number;
+  grossPrimaryProceeds: number;
+  primaryUnderwritingFee: number;
+  netPrimaryProceeds: number;
+  grossSecondaryProceeds: number;
+  secondaryUnderwritingFee: number;
+  netSecondaryProceeds: number;
+  totalUnderwritingFee: number;
+  companyCashBefore: number;
+  companyCashAfter: number;
+  founderCashBefore: number;
+  founderCashAfter: number;
+  founderRetainedEquityValue: number;
+  capTable: IpoCapTable;
+}
+
 export type ExecutiveRole = 'CTO' | 'CMO' | 'CFO';
 
 export type ExecutiveTier = 'Junior' | 'Veteran' | 'Star';
@@ -379,6 +420,7 @@ export interface EndgameReport {
   revenueGrowthMultiple: number;
   quartersSurvived: number;
   waterfall?: ExitWaterfall;
+  ipoSummary?: IpoAccountingSummary;
 }
 
 export type ReplayCommand =
@@ -393,6 +435,7 @@ export type ReplayCommand =
       strategy: IpoStrategy;
       continueEndless: boolean;
       companyName: string;
+      offering?: IpoOfferingOptions;
     }
   | {
       type: 'quarter_turn';
@@ -444,6 +487,8 @@ export interface GameState {
   predatoryPricingQuarters: number;
   hasIpoed: boolean;
   ipoTicker: string | null;
+  founderCash?: number;
+  ipoAccounting?: IpoAccountingSummary | null;
   hasMultiplayerInteraction?: boolean;
   activeEvent: MarketEvent | null;
   pendingActions: [ActionId, ActionId] | null;

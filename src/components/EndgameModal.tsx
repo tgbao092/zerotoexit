@@ -58,8 +58,9 @@ export function getOutcomeDetails(report: EndgameReport): OutcomeDetails {
       return {
         stageLabel: `Niêm yết thành công tại Quý ${report.quartersSurvived}`,
         headline: report.exitTitle ?? 'IPO — Niêm yết đại chúng thành công',
-        causeExplanation:
-          'Startup đạt chuẩn niêm yết (ARR, định giá và chất lượng SP) để IPO thành công và phân bổ giá trị qua Exit Waterfall.',
+        causeExplanation: report.ipoSummary
+          ? 'Startup niêm yết thành công trên sàn chứng khoán: tiền phát hành mới (Primary sau phí) đi vào quỹ công ty, còn tiền mặt Founder chỉ tính từ phần bán cổ phần thứ cấp (Secondary sau phí); vốn hóa cổ phần giữ lại không phải tiền mặt.'
+          : 'Startup đạt chuẩn niêm yết (ARR, định giá và chất lượng SP) để IPO thành công và phân bổ giá trị qua Exit Waterfall.',
       };
     }
     if (report.exitTier === 'acquisition') {
@@ -141,7 +142,9 @@ export function EndgameModal({
 
   const handleCopySummary = async () => {
     const text = isVictory
-      ? `Zero-to-Exit | ${outcome.headline} | Trụ vững ${report.quartersSurvived} quý | Định giá: ${formatCurrency(report.valuation)} | Cổ phần: ${equity}% (${formatCurrency(report.founderPayout)})`
+      ? report.ipoSummary
+        ? `Zero-to-Exit | ${outcome.headline} | Trụ vững ${report.quartersSurvived} quý | Vốn hóa: ${formatCurrency(report.valuation)} | Tiền mặt Founder (Secondary): ${formatCurrency(report.founderPayout)} | Cổ phần giữ lại: ${report.ipoSummary.capTable.founderPct}% (${formatCurrency(report.ipoSummary.founderRetainedEquityValue)})`
+        : `Zero-to-Exit | ${outcome.headline} | Trụ vững ${report.quartersSurvived} quý | Định giá: ${formatCurrency(report.valuation)} | Cổ phần: ${equity}% (${formatCurrency(report.founderPayout)})`
       : `Zero-to-Exit | ${outcome.headline} tại Quý ${report.quartersSurvived} | Doanh thu cuối: ${formatCurrency(report.finalRevenue)}`;
     try {
       await navigator.clipboard.writeText(text);
@@ -270,7 +273,7 @@ export function EndgameModal({
             <>
               <div>
                 <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                  Định giá công ty
+                  {report.ipoSummary ? 'Vốn hóa sau IPO (Market Cap)' : 'Định giá công ty'}
                 </div>
                 <div className="mt-1 font-mono tabular-nums text-lg font-semibold text-emerald-600 dark:text-emerald-400">
                   {formatCurrency(report.valuation)}
@@ -278,7 +281,9 @@ export function EndgameModal({
               </div>
               <div>
                 <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                  Founder thực nhận ({equity}%)
+                  {report.ipoSummary
+                    ? 'Tiền mặt Founder (Secondary)'
+                    : `Founder thực nhận (${equity}%)`}
                 </div>
                 <div className="mt-1 font-mono tabular-nums text-lg font-semibold text-sky-600 dark:text-sky-400">
                   {formatCurrency(report.founderPayout)}
@@ -362,6 +367,58 @@ export function EndgameModal({
             </>
           )}
         </div>
+
+        {report.ipoSummary && (
+          <div className="mt-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3.5 text-xs">
+            <div className="font-semibold text-[var(--text-primary)]">
+              Kế toán IPO (Primary / Secondary &amp; Cap Table)
+            </div>
+            <p className="mb-2 mt-0.5 text-[11px] text-[var(--text-muted)]">
+              Tiền Primary vào quỹ công ty; tiền Secondary về túi Founder; vốn hóa cổ phần giữ lại là tài sản cổ phiếu (không phải tiền mặt).
+            </p>
+            <div className="space-y-1 font-mono tabular-nums text-[11px]">
+              <div className="flex justify-between text-[var(--text-secondary)]">
+                <span>Vốn hóa Pre-money → Post-money</span>
+                <span>
+                  {formatCurrency(report.ipoSummary.preMoneyValuation)} →{' '}
+                  {formatCurrency(report.ipoSummary.postMoneyValuation)}
+                </span>
+              </div>
+              <div className="flex justify-between text-emerald-700 dark:text-emerald-300">
+                <span>+ Tiền ròng vào quỹ công ty (Primary)</span>
+                <span>+{formatCurrency(report.ipoSummary.netPrimaryProceeds)}</span>
+              </div>
+              <div className="flex justify-between text-[var(--text-secondary)]">
+                <span>Quỹ tiền mặt công ty sau IPO</span>
+                <span>{formatCurrency(report.ipoSummary.companyCashAfter)}</span>
+              </div>
+              <div className="flex justify-between text-sky-700 dark:text-sky-300">
+                <span>Tiền mặt Founder thực nhận (Secondary)</span>
+                <span>{formatCurrency(report.ipoSummary.netSecondaryProceeds)}</span>
+              </div>
+              <div className="flex justify-between text-rose-600 dark:text-rose-300">
+                <span>- Phí bảo lãnh phát hành ({Math.round(report.ipoSummary.underwritingFeeRate * 100)}%)</span>
+                <span>-{formatCurrency(report.ipoSummary.totalUnderwritingFee)}</span>
+              </div>
+              <div className="flex justify-between text-[var(--text-secondary)]">
+                <span>
+                  Cổ phần Founder giữ lại ({report.ipoSummary.capTable.founderPct}%, Equity)
+                </span>
+                <span>
+                  {formatCurrency(report.ipoSummary.founderRetainedEquityValue)}
+                </span>
+              </div>
+              <div className="flex justify-between border-t border-[var(--border-subtle)] pt-1 text-[var(--text-muted)]">
+                <span>Cap Table (100%)</span>
+                <span>
+                  Founder {report.ipoSummary.capTable.founderPct}% · NĐT{' '}
+                  {report.ipoSummary.capTable.investorPct}% · Đại chúng{' '}
+                  {report.ipoSummary.capTable.publicPct}%
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
 
         {report.waterfall &&
           (report.victory || report.failureReason === 'waterfall_wipeout') && (

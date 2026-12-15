@@ -566,6 +566,7 @@ export default function App() {
             difficulty={game.difficulty}
             phase={game.phase}
             isMultiplayer={Boolean(mp.mpRoom && mp.mpRoom.status === 'playing')}
+            gameState={game}
             onExecuteIpo={c.handleExecuteIpo}
             onClose={() => c.setModal('ipo', false)}
           />

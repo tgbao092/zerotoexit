@@ -169,7 +169,7 @@ export function RunHistoryView({ userId }: RunHistoryViewProps) {
           {runs.map((run) => {
             const meta = ENDING_STATUS_META[run.ending_status] ?? ENDING_STATUS_META.sme;
             const isExpanded = expandedRunId === run.id;
-            const founderPayout = Math.round(
+            const founderEquityValue = Math.round(
               run.final_valuation * (Number(run.founder_equity_pct) / 100),
             );
             const logs = logsByRun[run.id];
@@ -207,8 +207,9 @@ export function RunHistoryView({ userId }: RunHistoryViewProps) {
                       Định giá: {formatCurrency(run.final_valuation)}
                     </span>
                     <span className="text-sky-600 dark:text-sky-400">
-                      Founder ({Number(run.founder_equity_pct)}%):{' '}
-                      {formatCurrency(founderPayout)}
+                      {run.ending_status === 'ipo' ? 'Cổ phần Founder' : 'Founder'} (
+                      {Number(run.founder_equity_pct)}%):{' '}
+                      {formatCurrency(founderEquityValue)}
                     </span>
                     {isExpanded ? (
                       <ChevronUp className="h-4 w-4 text-[var(--text-muted)]" />

@@ -54,6 +54,12 @@ import {
   getIpoCriteria,
 } from './difficulty.js';
 
+import {
+  computeIpoAccounting,
+  IPO_DEFAULT_PRIMARY_PCT,
+  IPO_UNDERWRITING_FEE_RATE,
+  resolveIpoOffering,
+} from './ipo.js';
 import { computeExitWaterfall } from './waterfall.js';
 
 export {
@@ -63,6 +69,10 @@ export {
   computeAiAuctionBids,
   computeCompetitorUsers,
   computeEffectiveCac,
+  computeIpoAccounting,
+  IPO_DEFAULT_PRIMARY_PCT,
+  IPO_UNDERWRITING_FEE_RATE,
+  resolveIpoOffering,
   computeExitWaterfall,
   computeFundingDilution,
   computeGrowthCampaignForecast,
@@ -101,6 +111,8 @@ import type {
   GameMode,
   GameState,
   IndustryId,
+  IpoAccountingSummary,
+  IpoOfferingOptions,
   IpoStrategy,
   MacroCycle,
   MarketNewsSnapshot,
@@ -259,6 +271,11 @@ export function normalizeGameState(state: GameState): GameState {
       Number.isFinite(state.lowMoraleQuarters)
         ? Math.max(0, Math.round(state.lowMoraleQuarters))
         : 0,
+    founderCash:
+      typeof state.founderCash === 'number' && Number.isFinite(state.founderCash)
+        ? Math.max(0, Math.round(state.founderCash))
+        : 0,
+    ipoAccounting: state.ipoAccounting ?? null,
   };
 }
 
@@ -469,6 +486,8 @@ export function createInitialState(
     predatoryPricingQuarters: 0,
     hasIpoed: false,
     ipoTicker: null,
+    founderCash: 0,
+    ipoAccounting: null,
     activeEvent: null,
     pendingActions: null,
     actionStreaks: {},
@@ -716,17 +735,10 @@ export function fireDepartmentStaff(
   };
 }
 
-export function executeActiveIpo(
-  state: GameState,
+function computeIpoPreMoneyValuation(
+  normalized: GameState,
   strategy: IpoStrategy,
-  continueEndless: boolean,
-  companyName: string,
-): GameState {
-  const normalized = normalizeGameState(state);
-  if (!isEligibleForIpo(normalized)) {
-    throw new Error('Công ty chưa đủ điều kiện niêm yết IPO.');
-  }
-
+): { preMoneyValuation: number; newBonus: number } {
   const cfo = normalized.executives.find((e) => e.role === 'CFO');
   const cfoIpoMult = cfo ? 1 + cfo.power * 0.04 : 1;
   const sentimentIpoMult =
@@ -737,23 +749,13 @@ export function executeActiveIpo(
     normalized.industry,
   );
 
-  const ticker = generateStockTicker(companyName);
   const isAmbitious = strategy === 'ambitious';
-  const cashRaiseRatio = isAmbitious ? 0.28 : 0.15;
-  const equityDilution = isAmbitious ? 14 : 10;
   const multDelta = isAmbitious
     ? normalized.productScore >= 80
       ? 1.8
       : -0.4
     : 0.8;
 
-  const ipoCashRaise = Math.round(normalized.valuation * cashRaiseRatio);
-  const newCash = normalized.cash + ipoCashRaise;
-  const newEquity = clamp(
-    Number((normalized.equity - equityDilution).toFixed(2)),
-    1,
-    100,
-  );
   const newBonus = clamp(
     Number((normalized.valuationMultiplierBonus + multDelta).toFixed(2)),
     -1,
@@ -771,46 +773,100 @@ export function executeActiveIpo(
     cfoValuationBonus,
     sentimentValMult,
   );
-  const newValuation = clamp(
+  const preMoneyValuation = clamp(
     Math.round(baseIpoValuation * cfoIpoMult * sentimentIpoMult),
     0,
     MAX_VALUATION,
   );
+  return { preMoneyValuation, newBonus };
+}
 
+export function previewActiveIpo(
+  state: GameState,
+  strategy: IpoStrategy,
+  offering?: IpoOfferingOptions,
+): IpoAccountingSummary {
+  const normalized = normalizeGameState(state);
+  const { preMoneyValuation } = computeIpoPreMoneyValuation(
+    normalized,
+    strategy,
+  );
+  return computeIpoAccounting({
+    preMoneyValuation,
+    companyCashBefore: normalized.cash,
+    founderCashBefore: normalized.founderCash ?? 0,
+    preFounderEquityPct: normalized.equity,
+    strategy,
+    offering,
+  });
+}
+
+export function executeActiveIpo(
+  state: GameState,
+  strategy: IpoStrategy,
+  continueEndless: boolean,
+  companyName: string,
+  offering?: IpoOfferingOptions,
+): GameState {
+  const normalized = normalizeGameState(state);
+  if (!isEligibleForIpo(normalized)) {
+    throw new Error('Công ty chưa đủ điều kiện niêm yết IPO.');
+  }
+
+  const ticker = generateStockTicker(companyName);
+  const isAmbitious = strategy === 'ambitious';
+  const { preMoneyValuation, newBonus } = computeIpoPreMoneyValuation(
+    normalized,
+    strategy,
+  );
+  const accounting = computeIpoAccounting({
+    preMoneyValuation,
+    companyCashBefore: normalized.cash,
+    founderCashBefore: normalized.founderCash ?? 0,
+    preFounderEquityPct: normalized.equity,
+    strategy,
+    offering,
+  });
+
+  const initialRevenue = normalized.history[0]?.revenue || normalized.revenue || 1;
   const allowEndless = continueEndless && !normalized.challengeDate;
+  const replayEntry: ReplayCommand = {
+    type: 'execute_ipo',
+    strategy,
+    continueEndless,
+    companyName,
+    ...(offering ? { offering } : {}),
+  };
 
   if (!allowEndless) {
-    const waterfall = computeExitWaterfall(
-      newValuation,
-      newEquity,
-      normalized.fundingRounds,
-    );
-    const founderPayout = waterfall.founderPayout;
     const revenueGrowthMultiple = Number(
       (normalized.revenue / Math.max(1, initialRevenue)).toFixed(1),
     );
+    const founderCashNote =
+      accounting.netSecondaryProceeds > 0
+        ? `Founder thu về ${formatCurrency(accounting.netSecondaryProceeds)} tiền mặt từ bán cổ phần thứ cấp`
+        : 'Founder không bán cổ phần thứ cấp (thu $0 tiền mặt, giữ nguyên toàn bộ cổ phần sau pha loãng)';
     return {
       ...normalized,
       phase: 'gameover',
-      cash: newCash,
-      equity: newEquity,
-      valuation: newValuation,
+      cash: accounting.companyCashAfter,
+      founderCash: accounting.founderCashAfter,
+      equity: accounting.capTable.founderPct,
+      valuation: accounting.postMoneyValuation,
       valuationMultiplierBonus: newBonus,
       hasIpoed: true,
       ipoTicker: ticker,
-      replayLog: [
-        ...normalized.replayLog,
-        { type: 'execute_ipo', strategy, continueEndless, companyName },
-      ],
+      ipoAccounting: accounting,
+      replayLog: [...normalized.replayLog, replayEntry],
       endgame: {
         victory: true,
         exitTier: 'ipo',
         exitTitle: `IPO (${ticker}) — Niêm yết đại chúng thành công`,
-        exitSummary: `Công ty đã rung chuông niêm yết mã ${ticker} với chiến lược ${
+        exitSummary: `Công ty rung chuông niêm yết mã ${ticker} (${
           isAmbitious ? 'Định giá tham vọng' : 'Định giá thận trọng'
-        }, huy động thêm ${formatCurrency(ipoCashRaise)}!`,
-        valuation: newValuation,
-        founderPayout,
+        }) với vốn hóa ${formatCurrency(accounting.postMoneyValuation)}: quỹ công ty nhận ròng ${formatCurrency(accounting.netPrimaryProceeds)}, ${founderCashNote}.`,
+        valuation: accounting.postMoneyValuation,
+        founderPayout: accounting.netSecondaryProceeds,
         finalRevenue: normalized.revenue,
         annualizedRevenue: normalized.revenue * 4,
         revenueGrowthMultiple,
@@ -818,7 +874,7 @@ export function executeActiveIpo(
           1,
           normalized.history.filter((h) => h.quarter > 0).length,
         ),
-        waterfall,
+        ipoSummary: accounting,
       },
     };
   }
@@ -829,16 +885,15 @@ export function executeActiveIpo(
     gameMode: 'endless',
     maxQuarters: MAX_ENDLESS_QUARTERS,
     macroCycle: nextMacro,
-    cash: newCash,
-    equity: newEquity,
-    valuation: newValuation,
+    cash: accounting.companyCashAfter,
+    founderCash: accounting.founderCashAfter,
+    equity: accounting.capTable.founderPct,
+    valuation: accounting.postMoneyValuation,
     valuationMultiplierBonus: newBonus,
     hasIpoed: true,
     ipoTicker: ticker,
-    replayLog: [
-      ...normalized.replayLog,
-      { type: 'execute_ipo', strategy, continueEndless, companyName },
-    ],
+    ipoAccounting: accounting,
+    replayLog: [...normalized.replayLog, replayEntry],
   };
 }
 
@@ -2400,6 +2455,7 @@ export function replayGameRun(params: {
           cmd.strategy,
           cmd.continueEndless,
           cmd.companyName,
+          cmd.offering,
         );
         break;
       case 'quarter_turn':

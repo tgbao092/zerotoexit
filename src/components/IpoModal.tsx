@@ -8,8 +8,22 @@ import {
   XCircle,
 } from 'lucide-react';
 import { getIpoCriteria } from '../engine/difficulty';
-import { formatCurrency, generateStockTicker } from '../engine/simulation';
-import type { DifficultyLevel, GamePhase, IpoStrategy } from '../engine/types';
+import {
+  computeIpoAccounting,
+  formatCurrency,
+  generateStockTicker,
+  IPO_DEFAULT_PRIMARY_PCT,
+  previewActiveIpo,
+} from '../engine/simulation';
+import type {
+  DifficultyLevel,
+  GamePhase,
+  GameState,
+  IpoOfferingOptions,
+  IpoStrategy,
+} from '../engine/types';
+
+type OfferingPreset = 'primary_only' | 'mixed' | 'secondary_only';
 
 interface IpoModalProps {
   companyName: string;
@@ -25,7 +39,12 @@ interface IpoModalProps {
   difficulty?: DifficultyLevel;
   phase: GamePhase;
   isMultiplayer?: boolean;
-  onExecuteIpo: (strategy: IpoStrategy, continueEndless: boolean) => void;
+  gameState?: GameState;
+  onExecuteIpo: (
+    strategy: IpoStrategy,
+    continueEndless: boolean,
+    offering?: IpoOfferingOptions,
+  ) => void;
   onClose: () => void;
 }
 
@@ -43,11 +62,51 @@ export function IpoModal({
   difficulty = 'standard',
   phase,
   isMultiplayer = false,
+  gameState,
   onExecuteIpo,
   onClose,
 }: IpoModalProps) {
   const [strategy, setStrategy] = useState<IpoStrategy>('conservative');
+  const [offeringPreset, setOfferingPreset] =
+    useState<OfferingPreset>('primary_only');
   const [continueEndless, setContinueEndless] = useState(false);
+
+  const buildOffering = (
+    targetStrategy: IpoStrategy,
+    preset: OfferingPreset,
+  ): IpoOfferingOptions | undefined => {
+    if (preset === 'primary_only') return undefined;
+    if (preset === 'mixed') {
+      return {
+        primaryPct: IPO_DEFAULT_PRIMARY_PCT[targetStrategy],
+        secondarySalePct: 20,
+      };
+    }
+    return {
+      primaryPct: 0,
+      secondarySalePct: 20,
+    };
+  };
+
+  const previewFor = (targetStrategy: IpoStrategy) => {
+    const opt = buildOffering(targetStrategy, offeringPreset);
+    return gameState
+      ? previewActiveIpo(gameState, targetStrategy, opt)
+      : computeIpoAccounting({
+          preMoneyValuation: valuation,
+          companyCashBefore: 0,
+          founderCashBefore: 0,
+          preFounderEquityPct: equity,
+          strategy: targetStrategy,
+          offering: opt,
+        });
+  };
+
+  const conservativePreview = previewFor('conservative');
+  const ambitiousPreview = previewFor('ambitious');
+  const activePreview =
+    strategy === 'ambitious' ? ambitiousPreview : conservativePreview;
+  const activeOffering = buildOffering(strategy, offeringPreset);
 
   const ticker = generateStockTicker(companyName);
   const { criteria } = getIpoCriteria({
@@ -187,11 +246,11 @@ export function IpoModal({
                 Định giá thận trọng (Conservative)
               </span>
               <span className="font-mono tabular-nums text-xs text-emerald-700 dark:text-emerald-300">
-                +{formatCurrency(Math.round(valuation * 0.15))}
+                +{formatCurrency(conservativePreview.netPrimaryProceeds)} quỹ công ty
               </span>
             </div>
             <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Pha loãng 10% cổ phần, cộng +0.8x bội số định giá an toàn.
+              Phát hành mới {conservativePreview.primaryPct}% cổ phần, cộng +0.8x bội số định giá an toàn.
             </p>
           </button>
 
@@ -211,18 +270,87 @@ export function IpoModal({
                 Định giá tham vọng (Ambitious)
               </span>
               <span className="font-mono tabular-nums text-xs text-emerald-700 dark:text-emerald-300">
-                +{formatCurrency(Math.round(valuation * 0.28))}
+                +{formatCurrency(ambitiousPreview.netPrimaryProceeds)} quỹ công ty
               </span>
             </div>
             <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Pha loãng 14% cổ phần. Nếu SP &gt;= 80 (hiện tại: {productScore}) sẽ tăng +1.8x định giá; dưới 80 bị điều chỉnh -0.4x!
+              Phát hành mới {ambitiousPreview.primaryPct}% cổ phần. Nếu SP &gt;= 80 (hiện tại: {productScore}) sẽ tăng +1.8x định giá; dưới 80 bị điều chỉnh -0.4x!
             </p>
           </button>
         </div>
 
         <div className="mt-4 space-y-2">
           <div className="text-xs font-medium text-[var(--text-secondary)]">
-            2. Quyết định sau khi rung chuông IPO
+            2. Cơ cấu chào bán (Primary vào quỹ công ty · Secondary cho Founder)
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {(
+              [
+                {
+                  id: 'primary_only' as const,
+                  title: 'Chỉ Primary',
+                  desc: '100% tiền vào công ty · Founder bán 0%',
+                },
+                {
+                  id: 'mixed' as const,
+                  title: 'Hỗn hợp (Mixed)',
+                  desc: 'Phát hành mới + Founder bán 20%',
+                },
+                {
+                  id: 'secondary_only' as const,
+                  title: 'Chỉ Secondary',
+                  desc: '0% phát hành mới · Founder bán 20%',
+                },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={offeringPreset === opt.id}
+                onClick={() => setOfferingPreset(opt.id)}
+                className={`rounded-lg border p-2.5 text-left text-xs transition-colors ${
+                  offeringPreset === opt.id
+                    ? 'border-emerald-500 bg-emerald-50/70 text-[var(--text-primary)] dark:bg-emerald-500/10'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
+                }`}
+              >
+                <div className="font-semibold">{opt.title}</div>
+                <div className="mt-0.5 text-[11px] opacity-80">{opt.desc}</div>
+              </button>
+            ))}
+          </div>
+
+          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 text-[11px] space-y-1 font-mono tabular-nums">
+            <div className="flex justify-between text-[var(--text-secondary)]">
+              <span>Vốn hóa sau IPO (Market Cap — không phải tiền mặt)</span>
+              <span className="font-semibold text-[var(--text-primary)]">
+                {formatCurrency(activePreview.postMoneyValuation)}
+              </span>
+            </div>
+            <div className="flex justify-between text-emerald-700 dark:text-emerald-300">
+              <span>Tiền ròng vào quỹ công ty (Primary sau phí {Math.round(activePreview.underwritingFeeRate * 100)}%)</span>
+              <span>+{formatCurrency(activePreview.netPrimaryProceeds)}</span>
+            </div>
+            <div className="flex justify-between text-sky-700 dark:text-sky-300">
+              <span>Tiền mặt Founder thực nhận (Secondary sau phí {Math.round(activePreview.underwritingFeeRate * 100)}%)</span>
+              <span>{formatCurrency(activePreview.netSecondaryProceeds)}</span>
+            </div>
+            <div className="flex justify-between text-[var(--text-secondary)]">
+              <span>Giá trị cổ phần Founder giữ lại (Equity)</span>
+              <span>{formatCurrency(activePreview.founderRetainedEquityValue)}</span>
+            </div>
+            <div className="flex justify-between border-t border-[var(--border-subtle)] pt-1 text-[var(--text-muted)]">
+              <span>Cap Table sau IPO (100%)</span>
+              <span>
+                Founder {activePreview.capTable.founderPct}% · NĐT {activePreview.capTable.investorPct}% · Đại chúng {activePreview.capTable.publicPct}%
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-4 space-y-2">
+          <div className="text-xs font-medium text-[var(--text-secondary)]">
+            3. Quyết định sau khi rung chuông IPO
           </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <button
@@ -276,7 +404,9 @@ export function IpoModal({
           {canIpo && (
             <button
               type="button"
-              onClick={() => onExecuteIpo(strategy, continueEndless)}
+              onClick={() =>
+                onExecuteIpo(strategy, continueEndless, activeOffering)
+              }
               className="flex-1 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400"
             >
               Rung chuông Niêm yết ({ticker})

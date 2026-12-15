@@ -3,6 +3,7 @@ import {
   acquireCompetitor,
   createInitialState,
   executeActiveIpo,
+  normalizeGameState,
   resolveQuarterEvent,
   submitQuarterActions,
 } from '../engine/simulation';
@@ -90,6 +91,7 @@ describe('Dual Auto-Save service (Local + Supabase Cloud)', () => {
       'conservative',
       true,
       'NovaFlow AI',
+      { primaryPct: 10, secondarySalePct: 20 },
     );
 
     await saveProgress(null, sampleProfile, game, { 1: 4200 });
@@ -102,8 +104,21 @@ describe('Dual Auto-Save service (Local + Supabase Cloud)', () => {
     expect(loaded?.game.gameMode).toBe('endless');
     expect(loaded?.game.hasIpoed).toBe(true);
     expect(loaded?.game.ipoTicker).toBe('NOVA');
+    expect(loaded?.game.cash).toBe(game.cash);
+    expect(loaded?.game.founderCash).toBe(game.founderCash);
+    expect(loaded?.game.founderCash).toBeGreaterThan(0);
+    expect(loaded?.game.ipoAccounting).toEqual(game.ipoAccounting);
     expect(loaded?.game.competitors[0].isAcquired).toBe(true);
     expect(loaded?.decisionTimesMs).toEqual({ 1: 4200 });
+
+    // Legacy save without founderCash / ipoAccounting normalizes safely
+    const legacyNormalized = normalizeGameState({
+      ...createInitialState('saas_ai'),
+      founderCash: undefined,
+      ipoAccounting: undefined,
+    });
+    expect(legacyNormalized.founderCash).toBe(0);
+    expect(legacyNormalized.ipoAccounting).toBeNull();
   });
 
   it('upserts to Supabase saved_runs when authenticated and skips gameover state', async () => {

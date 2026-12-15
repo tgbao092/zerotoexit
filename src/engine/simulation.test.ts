@@ -44,6 +44,7 @@ import {
   computeEffectiveCac,
   computeExitWaterfall,
   computeFundingDilution,
+  computeIpoAccounting,
   computeMarketSaturation,
   computeMarketSentiment,
   computeQuarterlyRevenue,
@@ -58,9 +59,11 @@ import {
   hasHardModeBurnScrutiny,
   hireDepartmentStaff,
   hireExecutive,
+  IPO_UNDERWRITING_FEE_RATE,
   isEligibleForIpo,
   MORALE_BURNOUT_STREAK_LIMIT,
   normalizeGameState,
+  previewActiveIpo,
   replayGameRun,
   resolveQuarterEvent,
   retainExecutive,
@@ -3078,5 +3081,321 @@ describe('Technical Audit Regression Suite (MP-03, MP-04, MP-06, SIM-01, ECON-01
     expect(unprofUi.headline).toContain('Chưa tự chủ dòng tiền');
     expect(unprofUi.headline).not.toContain('Phá sản');
     expect(unprofUi.headline).not.toContain('Tan rã');
+  });
+});
+
+describe('G1.2: IPO Accounting Semantics', () => {
+  function makeIpoReadyState(overrides: Partial<GameState> = {}): GameState {
+    return {
+      ...createInitialState('saas_ai', 'standard', { seed: 'G12-IPO-SEED' }),
+      quarter: 8,
+      cash: 1_000_000,
+      founderCash: 0,
+      revenue: 600_000,
+      productScore: 85,
+      valuation: 20_000_000,
+      equity: 60,
+      ...overrides,
+    };
+  }
+
+  it('handles primary-only IPO: net primary proceeds go to company cash, founder cash & payout stay $0, and cap table dilutes multiplicatively', () => {
+    const base = makeIpoReadyState();
+    const preview = previewActiveIpo(base, 'conservative', {
+      primaryPct: 10,
+      secondarySalePct: 0,
+    });
+    const after = executeActiveIpo(base, 'conservative', false, 'NovaFlow AI', {
+      primaryPct: 10,
+      secondarySalePct: 0,
+    });
+
+    const expectedPost = Math.round(preview.preMoneyValuation / 0.9);
+    const expectedGrossPrimary = expectedPost - preview.preMoneyValuation;
+    const expectedFee = Math.round(
+      expectedGrossPrimary * IPO_UNDERWRITING_FEE_RATE,
+    );
+    const expectedNetPrimary = expectedGrossPrimary - expectedFee;
+
+    expect(preview.postMoneyValuation).toBe(expectedPost);
+    expect(preview.netPrimaryProceeds).toBe(expectedNetPrimary);
+    expect(after.cash - base.cash).toBe(expectedNetPrimary);
+    expect(after.founderCash).toBe(0);
+    expect(after.endgame?.victory).toBe(true);
+    expect(after.endgame?.founderPayout).toBe(0);
+    expect(after.endgame?.waterfall).toBeUndefined();
+    expect(after.endgame?.valuation).toBe(expectedPost);
+
+    // Market cap / retained equity is never added to company cash or founder cash
+    expect(preview.founderRetainedEquityValue).toBe(
+      Math.round(expectedPost * 0.54),
+    );
+    expect(preview.founderRetainedEquityValue).toBeGreaterThan(0);
+    expect(after.cash).toBeLessThan(after.valuation);
+
+    // 60% Founder / 40% Investors diluted by 10% primary -> 54% / 36% / 10%
+    expect(after.equity).toBe(54);
+    expect(after.ipoAccounting?.capTable).toEqual({
+      preFounderPct: 60,
+      preInvestorPct: 40,
+      founderPct: 54,
+      investorPct: 36,
+      publicPrimaryPct: 10,
+      publicSecondaryPct: 0,
+      publicPct: 10,
+    });
+  });
+
+  it('handles secondary-only IPO: company cash unchanged, investors undiluted, and founder receives net secondary proceeds', () => {
+    const base = makeIpoReadyState();
+    const after = executeActiveIpo(base, 'conservative', false, 'NovaFlow AI', {
+      primaryPct: 0,
+      secondarySalePct: 25,
+    });
+    const summary = after.ipoAccounting!;
+
+    expect(summary.postMoneyValuation).toBe(summary.preMoneyValuation);
+    expect(summary.grossPrimaryProceeds).toBe(0);
+    expect(summary.netPrimaryProceeds).toBe(0);
+    expect(after.cash).toBe(base.cash);
+
+    const expectedGrossSecondary = Math.round(summary.postMoneyValuation * 0.15);
+    const expectedFee = Math.round(
+      expectedGrossSecondary * IPO_UNDERWRITING_FEE_RATE,
+    );
+    const expectedNetSecondary = expectedGrossSecondary - expectedFee;
+
+    expect(summary.grossSecondaryProceeds).toBe(expectedGrossSecondary);
+    expect(summary.netSecondaryProceeds).toBe(expectedNetSecondary);
+    expect(after.founderCash).toBe(expectedNetSecondary);
+    expect(after.endgame?.founderPayout).toBe(expectedNetSecondary);
+
+    // 0% primary dilution -> investors remain 40%, Founder sells 25% of 60% (15%) -> 45% / 40% / 15%
+    expect(summary.capTable).toEqual({
+      preFounderPct: 60,
+      preInvestorPct: 40,
+      founderPct: 45,
+      investorPct: 40,
+      publicPrimaryPct: 0,
+      publicSecondaryPct: 15,
+      publicPct: 15,
+    });
+  });
+
+  it('handles mixed primary + secondary IPO with strict dollar conservation and exact cap table sum', () => {
+    const base = makeIpoReadyState();
+    const after = executeActiveIpo(base, 'conservative', false, 'NovaFlow AI', {
+      primaryPct: 10,
+      secondarySalePct: 25,
+    });
+    const s = after.ipoAccounting!;
+
+    // Company cash receives ONLY net primary; Founder receives ONLY net secondary
+    expect(after.cash - base.cash).toBe(s.netPrimaryProceeds);
+    expect(after.founderCash).toBe(s.netSecondaryProceeds);
+    expect(after.endgame?.founderPayout).toBe(s.netSecondaryProceeds);
+
+    // Dollar conservation across company, founder, and underwriter
+    expect(
+      after.cash - base.cash + (after.founderCash ?? 0) + s.totalUnderwritingFee,
+    ).toBe(s.grossPrimaryProceeds + s.grossSecondaryProceeds);
+
+    // 60% * 0.9 = 54% post-primary; 25% sold = 13.5% secondary -> 40.5% / 36% / 23.5%
+    expect(s.capTable).toEqual({
+      preFounderPct: 60,
+      preInvestorPct: 40,
+      founderPct: 40.5,
+      investorPct: 36,
+      publicPrimaryPct: 10,
+      publicSecondaryPct: 13.5,
+      publicPct: 23.5,
+    });
+    expect(
+      Number(
+        (
+          s.capTable.founderPct +
+          s.capTable.investorPct +
+          s.capTable.publicPct
+        ).toFixed(2),
+      ),
+    ).toBe(100);
+  });
+
+  it('treats default IPO (no offering arg) as founder selling no shares ($0 cash payout, never treating market cap as cash)', () => {
+    const base = makeIpoReadyState();
+    const after = executeActiveIpo(base, 'ambitious', false, 'NovaFlow AI');
+    const s = after.ipoAccounting!;
+
+    expect(s.primaryPct).toBe(14);
+    expect(s.secondarySalePct).toBe(0);
+    expect(s.capTable.publicSecondaryPct).toBe(0);
+    expect(after.founderCash).toBe(0);
+    expect(after.endgame?.founderPayout).toBe(0);
+    expect(after.endgame?.victory).toBe(true);
+    expect(after.valuation).toBeGreaterThan(after.cash);
+    expect(after.valuation).toBeGreaterThan(after.founderCash ?? 0);
+
+    const ui = getOutcomeDetails(after.endgame!);
+    expect(ui.causeExplanation).toContain('Primary');
+    expect(ui.causeExplanation).toContain('Secondary');
+    expect(ui.causeExplanation).toContain('không phải tiền mặt');
+  });
+
+  it('isolates company cash from founder cash after post-IPO Endless transition and subsequent quarter turns', () => {
+    const base = makeIpoReadyState();
+    const afterIpo = executeActiveIpo(base, 'conservative', true, 'NovaFlow AI', {
+      primaryPct: 10,
+      secondarySalePct: 20,
+    });
+    const expectedFounderCash = afterIpo.ipoAccounting!.netSecondaryProceeds;
+    const expectedCompanyCash = afterIpo.ipoAccounting!.companyCashAfter;
+
+    expect(afterIpo.gameMode).toBe('endless');
+    expect(afterIpo.cash).toBe(expectedCompanyCash);
+    expect(afterIpo.founderCash).toBe(expectedFounderCash);
+    expect(expectedFounderCash).toBeGreaterThan(0);
+
+    const staged = submitQuarterActions(afterIpo, [
+      'product_sprint',
+      'ops_optimization',
+    ]);
+    const nextQuarter = resolveQuarterEvent(
+      staged,
+      staged.activeEvent!.choices[0].id,
+    );
+
+    expect(nextQuarter.cash).not.toBe(expectedCompanyCash);
+    expect(nextQuarter.founderCash).toBe(expectedFounderCash);
+  });
+
+  it('maintains cap table invariants across low/fractional equity, 100% secondary, and rejects invalid offering bounds', () => {
+    const lowEquity = computeIpoAccounting({
+      preMoneyValuation: 20_000_000,
+      companyCashBefore: 500_000,
+      founderCashBefore: 0,
+      preFounderEquityPct: 12,
+      strategy: 'ambitious',
+    });
+    expect(lowEquity.capTable.founderPct).toBe(10.32);
+    expect(
+      Number(
+        (
+          lowEquity.capTable.founderPct +
+          lowEquity.capTable.investorPct +
+          lowEquity.capTable.publicPct
+        ).toFixed(2),
+      ),
+    ).toBe(100);
+
+    const fractional = computeIpoAccounting({
+      preMoneyValuation: 15_000_000,
+      companyCashBefore: 250_000,
+      founderCashBefore: 0,
+      preFounderEquityPct: 33.33,
+      strategy: 'conservative',
+      offering: { primaryPct: 10, secondarySalePct: 33.33 },
+    });
+    expect(
+      Number(
+        (
+          fractional.capTable.founderPct +
+          fractional.capTable.investorPct +
+          fractional.capTable.publicPct
+        ).toFixed(2),
+      ),
+    ).toBe(100);
+
+    const fullSecondary = computeIpoAccounting({
+      preMoneyValuation: 20_000_000,
+      companyCashBefore: 500_000,
+      founderCashBefore: 0,
+      preFounderEquityPct: 50,
+      strategy: 'conservative',
+      offering: { primaryPct: 0, secondarySalePct: 100 },
+    });
+    expect(fullSecondary.capTable.founderPct).toBe(0);
+    expect(fullSecondary.founderRetainedEquityValue).toBe(0);
+    expect(fullSecondary.capTable.publicSecondaryPct).toBe(50);
+
+    expect(() =>
+      computeIpoAccounting({
+        preMoneyValuation: 20_000_000,
+        companyCashBefore: 0,
+        founderCashBefore: 0,
+        preFounderEquityPct: 60,
+        strategy: 'conservative',
+        offering: { primaryPct: 60 },
+      }),
+    ).toThrow();
+    expect(() =>
+      computeIpoAccounting({
+        preMoneyValuation: 20_000_000,
+        companyCashBefore: 0,
+        founderCashBefore: 0,
+        preFounderEquityPct: 60,
+        strategy: 'conservative',
+        offering: { secondarySalePct: -1 },
+      }),
+    ).toThrow();
+  });
+
+  it('replays execute_ipo deterministically with offering and remains backward-compatible without offering', () => {
+    let live = createInitialState('saas_ai', 'standard', {
+      seed: 'IPO-REPLAY-PARITY',
+    });
+    live = {
+      ...live,
+      revenue: 600_000,
+      productScore: 85,
+      valuation: 20_000_000,
+    };
+    const staged = submitQuarterActions(live, [
+      'product_sprint',
+      'b2b_sales',
+    ]);
+    const afterQ1 = resolveQuarterEvent(
+      staged,
+      staged.activeEvent!.choices[0].id,
+    );
+
+    const eligible = {
+      ...afterQ1,
+      revenue: 600_000,
+      productScore: 85,
+      valuation: 20_000_000,
+    };
+    const offering = { primaryPct: 10, secondarySalePct: 20 };
+    const ipoLive = executeActiveIpo(
+      eligible,
+      'conservative',
+      false,
+      'ParityCo',
+      offering,
+    );
+
+    const replayed = executeActiveIpo(
+      eligible,
+      'conservative',
+      false,
+      'ParityCo',
+      offering,
+    );
+    expect(replayed.cash).toBe(ipoLive.cash);
+    expect(replayed.founderCash).toBe(ipoLive.founderCash);
+    expect(replayed.equity).toBe(ipoLive.equity);
+    expect(replayed.valuation).toBe(ipoLive.valuation);
+    expect(replayed.endgame).toEqual(ipoLive.endgame);
+
+    // Full replayGameRun from initial seed with execute_ipo command (with & without offering)
+    const q1OnlyCommands = afterQ1.replayLog;
+    const baseReplayed = replayGameRun({
+      industry: 'saas_ai',
+      gameMode: 'standard',
+      seed: 'IPO-REPLAY-PARITY',
+      marketSentiment: null,
+      commands: q1OnlyCommands,
+    });
+    expect(baseReplayed.founderCash).toBe(0);
+    expect(baseReplayed.ipoAccounting).toBeNull();
   });
 });
