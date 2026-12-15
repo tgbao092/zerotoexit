@@ -117,27 +117,27 @@ export function MarketNewsTicker({
 
   return (
     <>
-      <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 px-3 py-1.5 sm:px-6 sm:py-2">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 text-xs sm:gap-3">
-          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
+      <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-1 sm:px-4">
+        <div className="flex items-center justify-between gap-2 text-[11px] sm:gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="tone-info inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider">
               <Newspaper className="h-3 w-3" aria-hidden="true" />
-              <span className="sm:hidden">{isLive ? 'Live' : 'Wire'}</span>
-              <span className="hidden sm:inline">{isLive ? 'VN Market Live' : 'VN Market Wire'}</span>
+              <span className="sm:hidden">{isLive ? 'Live' : 'Tin'}</span>
+              <span className="hidden sm:inline">{isLive ? 'TIN NÓNG · LIVE' : 'TIN NÓNG'}</span>
             </span>
             {current && (
               <button
                 type="button"
                 onClick={() => setShowDigest(true)}
-                className="flex min-w-0 flex-1 items-center gap-2 text-left text-[var(--text-primary)] transition-colors hover:text-emerald-600 dark:hover:text-emerald-300"
+                className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
               >
                 <span
                   className={`hidden shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium sm:inline-block ${TAG_CLASS[current.tag]}`}
                 >
                   {current.tag}
                 </span>
-                <span className="min-w-0 truncate font-medium">{current.title}</span>
-                <span className="hidden shrink-0 text-[11px] text-[var(--text-muted)] sm:inline">
+                <span className="min-w-0 truncate font-medium text-[var(--text-primary)]">{current.title}</span>
+                <span className="hidden shrink-0 text-[10px] text-[var(--text-muted)] sm:inline">
                   — {current.source}
                 </span>
               </button>

@@ -191,40 +191,42 @@ export function HeaderBar({
   const RunwayIcon = runwayConfig.Icon;
 
   const utilityBtnClass =
-    'inline-flex shrink-0 whitespace-nowrap cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-info)]';
+    'inline-flex shrink-0 whitespace-nowrap cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--bg-interactive)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]';
 
   return (
     <header className="surface-glass shrink-0 border-b border-[var(--border-subtle)] backdrop-blur-md">
-      <div className="mx-auto max-w-[1440px] px-3 sm:px-5 lg:px-6">
-        <div className="flex flex-col gap-1.5 py-1.5 sm:gap-2 sm:py-2 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)]">
-              <TrendingUp className="h-4 w-4" aria-hidden="true" />
+      <div className="px-3 sm:px-4">
+        <div className="flex flex-col gap-1.5 py-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--accent-primary)]/45 bg-[color-mix(in_srgb,var(--accent-primary)_14%,transparent)] text-[var(--accent-cyan)] lg:hidden">
+              <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
-                <h1 className="text-sm font-semibold tracking-tight text-[var(--text-primary)] sm:text-base">
-                  Zero-to-Exit
-                </h1>
-                <span className="max-w-[160px] truncate rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 text-xs font-medium text-[var(--text-primary)] sm:max-w-none">
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--accent-primary)]/45 bg-[color-mix(in_srgb,var(--accent-primary)_14%,transparent)] px-2 py-0.5 font-mono tabular-nums text-[11px] font-bold tracking-wide text-[var(--accent-primary-hover)]">
+                  {gameMode === 'endless'
+                    ? `LƯỢT Q${quarter} · VÔ TẬN`
+                    : `LƯỢT Q${quarter} / ${maxQuarters}`}
+                </span>
+                <span className="max-w-[150px] truncate text-xs font-bold text-[var(--text-primary)] sm:max-w-none sm:text-[13px]">
                   {companyName}
                 </span>
-                <span className="hidden rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] sm:inline-flex">
+                <span className="hidden rounded border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent-cyan)] sm:inline-flex">
                   {industryName}
                 </span>
                 {difficulty === 'hard' && (
-                  <span className="tone-danger rounded-md border px-2 py-0.5 text-[11px] font-semibold">
-                    Hard
+                  <span className="tone-danger rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold">
+                    HARD
                   </span>
                 )}
                 {ipoTicker && (
-                  <span className="tone-valuation rounded-md border px-2 py-0.5 font-mono text-[11px] font-bold">
+                  <span className="tone-valuation rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold">
                     IPO: {ipoTicker}
                   </span>
                 )}
                 {gameMode === 'endless' && (
                   <span
-                    className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${MACRO_TONE_CLASSES[macroCycle]}`}
+                    className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${MACRO_TONE_CLASSES[macroCycle]}`}
                   >
                     Vĩ mô: {macroCfg.label}
                   </span>
@@ -232,7 +234,7 @@ export function HeaderBar({
                 {gameMode === 'standard' && marketRegime === 'efficiency_era' && (
                   <span
                     title={MARKET_REGIME_CONFIG.efficiency_era.effectSummary}
-                    className="tone-warning hidden rounded-md border px-2 py-0.5 text-[11px] font-medium sm:inline-flex"
+                    className="tone-warning hidden rounded border px-1.5 py-0.5 text-[10px] font-medium sm:inline-flex"
                   >
                     {MARKET_REGIME_CONFIG.efficiency_era.shortLabel}
                   </span>
@@ -240,7 +242,7 @@ export function HeaderBar({
                 {gameMode === 'standard' && activeMacroShock && (
                   <span
                     title={`${MACRO_SHOCK_CONFIG[activeMacroShock].label}: ${MACRO_SHOCK_CONFIG[activeMacroShock].effectSummary}`}
-                    className="tone-danger rounded-md border px-2 py-0.5 text-[11px] font-semibold"
+                    className="tone-danger rounded border px-1.5 py-0.5 text-[10px] font-semibold"
                   >
                     Sốc: {MACRO_SHOCK_CONFIG[activeMacroShock].shortLabel}
                     {macroShockQuartersLeft > 0 ? ` (${macroShockQuartersLeft}Q)` : ''}
@@ -255,9 +257,10 @@ export function HeaderBar({
                           ? ` · Tin chốt ván: "${newsSnapshot.headline}"`
                           : ''
                     }`}
-                    className={`hidden rounded-md border px-2 py-0.5 text-[11px] font-medium sm:inline-flex ${SENTIMENT_TONE_CLASSES[marketSentiment]}`}
+                    className={`hidden items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-semibold sm:inline-flex ${SENTIMENT_TONE_CLASSES[marketSentiment]}`}
                   >
-                    Thị trường: {MARKET_SENTIMENT_CONFIG[marketSentiment].shortLabel}
+                    <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+                    <span>{MARKET_SENTIMENT_CONFIG[marketSentiment].shortLabel}</span>
                   </span>
                 )}
               </div>
@@ -418,16 +421,16 @@ export function HeaderBar({
         <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)]/75 py-1.5 text-xs sm:flex-wrap">
           <div className="no-scrollbar flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-initial sm:flex-wrap sm:gap-2 sm:overflow-visible">
             <div className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1">
-              <span className="hidden text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)] sm:inline">
+              <span className="hidden text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] sm:inline">
                 Tiến độ
               </span>
-              <span className="font-mono tabular-nums text-xs font-semibold text-[var(--text-primary)]">
+              <span className="font-mono tabular-nums text-[11px] font-bold text-[var(--text-primary)]">
                 {gameMode === 'endless'
-                  ? `Quý ${quarter} (Endless)`
-                  : `Quý ${quarter}/${maxQuarters}`}
+                  ? `Q${quarter} (Vô tận)`
+                  : `Q${quarter}/${maxQuarters}`}
               </span>
               <div
-                className="hidden h-1.5 w-14 overflow-hidden rounded-full bg-[var(--border-subtle)] sm:block"
+                className="hidden h-1.5 w-14 overflow-hidden rounded-full bg-[var(--bg-elevated)] sm:block"
                 role="progressbar"
                 aria-valuenow={quarter}
                 aria-valuemin={1}
@@ -439,8 +442,12 @@ export function HeaderBar({
                 }
               >
                 <div
-                  className="h-full bg-[var(--status-positive)] transition-all duration-300"
-                  style={{ width: `${progressPct}%` }}
+                  className="h-full transition-all duration-300"
+                  style={{
+                    width: `${progressPct}%`,
+                    background:
+                      'linear-gradient(90deg, var(--accent-primary), var(--accent-cyan))',
+                  }}
                 />
               </div>
             </div>

@@ -35,7 +35,7 @@ export function MobileBottomNav({
           aria-current={activeSection === 'overview' ? 'page' : undefined}
           className={`flex min-h-14 cursor-pointer flex-col items-center justify-center gap-1 border-t-2 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--status-info)] ${
             activeSection === 'overview'
-              ? 'border-[var(--status-positive)] text-[var(--status-positive)]'
+              ? 'border-[var(--accent-primary)] text-[var(--accent-primary-hover)]'
               : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
@@ -49,7 +49,7 @@ export function MobileBottomNav({
           aria-current={activeSection === 'actions' ? 'page' : undefined}
           className={`relative flex min-h-14 cursor-pointer flex-col items-center justify-center gap-1 border-t-2 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--status-info)] ${
             activeSection === 'actions'
-              ? 'border-[var(--status-positive)] text-[var(--status-positive)]'
+              ? 'border-[var(--accent-primary)] text-[var(--accent-primary-hover)]'
               : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
@@ -65,7 +65,7 @@ export function MobileBottomNav({
           aria-current={activeSection === 'market' ? 'page' : undefined}
           className={`relative flex min-h-14 cursor-pointer flex-col items-center justify-center gap-1 border-t-2 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--status-info)] ${
             activeSection === 'market'
-              ? 'border-[var(--status-positive)] text-[var(--status-positive)]'
+              ? 'border-[var(--accent-primary)] text-[var(--accent-primary-hover)]'
               : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >

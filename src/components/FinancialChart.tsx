@@ -59,24 +59,24 @@ export function FinancialChart({ history }: FinancialChartProps) {
 
   return (
     <section
-      className="flex flex-col rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5"
+      className="flex flex-col rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 sm:p-4"
       aria-label="Biểu đồ tài chính và định giá"
     >
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2.5">
         <div>
-          <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
             {mode === 'cashflow'
-              ? 'Biến động Tiền mặt, Doanh thu & Burn Rate'
-              : 'Đà tăng trưởng Định giá công ty'}
+              ? 'Quỹ đạo Dòng tiền & Burn Rate'
+              : 'Quỹ đạo Định giá & Thoái vốn'}
           </h2>
-          <p className="text-xs text-[var(--text-secondary)]">
+          <p className="text-[11px] text-[var(--text-muted)]">
             Rê chuột hoặc chọn mốc quý để xem chi tiết dòng tiền ròng và định giá
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <div
-            className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5"
+            className="inline-flex rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-0.5"
             role="group"
             aria-label="Chế độ biểu đồ"
           >
@@ -84,10 +84,10 @@ export function FinancialChart({ history }: FinancialChartProps) {
               type="button"
               aria-pressed={mode === 'cashflow'}
               onClick={() => setMode('cashflow')}
-              className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`cursor-pointer rounded px-2.5 py-1 text-xs font-semibold transition-colors ${
                 mode === 'cashflow'
-                  ? 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                  : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               Dòng tiền
@@ -96,10 +96,10 @@ export function FinancialChart({ history }: FinancialChartProps) {
               type="button"
               aria-pressed={mode === 'valuation'}
               onClick={() => setMode('valuation')}
-              className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`cursor-pointer rounded px-2.5 py-1 text-xs font-semibold transition-colors ${
                 mode === 'valuation'
-                  ? 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                  : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               Định giá
@@ -132,10 +132,10 @@ export function FinancialChart({ history }: FinancialChartProps) {
         </div>
       </div>
 
-      <div className="relative w-full">
+      <div className="relative w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-2">
         <svg
           viewBox={`0 0 ${width} ${height}`}
-          className="h-60 w-full overflow-visible sm:h-64"
+          className="h-44 w-full overflow-visible sm:h-48"
           role="img"
           aria-label="Biểu đồ theo dõi chỉ số tài chính qua các quý"
         >

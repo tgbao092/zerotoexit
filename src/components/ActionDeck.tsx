@@ -33,13 +33,13 @@ interface ActionDeckProps {
 
 const INDUSTRY_SELECTED_STYLES: Record<IndustryId, string> = {
   saas_ai:
-    'border-[var(--status-info)] bg-[color-mix(in_srgb,var(--status-info)_10%,transparent)]',
+    'border-[var(--accent-primary)] bg-[color-mix(in_srgb,var(--accent-primary)_11%,transparent)] shadow-[var(--glow-primary)]',
   fintech:
-    'border-[var(--status-positive)] bg-[color-mix(in_srgb,var(--status-positive)_10%,transparent)]',
+    'border-[var(--status-positive)] bg-[color-mix(in_srgb,var(--status-positive)_10%,transparent)] shadow-[var(--glow-positive)]',
   commerce:
-    'border-[var(--status-warning)] bg-[color-mix(in_srgb,var(--status-warning)_10%,transparent)]',
+    'border-[var(--status-warning)] bg-[color-mix(in_srgb,var(--status-warning)_10%,transparent)] shadow-[var(--glow-risk)]',
   edtech_health:
-    'border-[var(--status-valuation)] bg-[color-mix(in_srgb,var(--status-valuation)_10%,transparent)]',
+    'border-[var(--accent-cyan)] bg-[color-mix(in_srgb,var(--accent-cyan)_10%,transparent)] shadow-[var(--glow-cyan)]',
 };
 
 function computeForecast(
@@ -208,25 +208,25 @@ export function ActionDeck({
 
   return (
     <section
-      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5"
+      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 sm:p-4"
       aria-label="Quyết định chiến thuật trong quý"
     >
-      <div className="mb-3.5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mb-3 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-sm font-semibold text-[var(--text-primary)] tabular-nums">
-            Quyết định Quý {quarter}
+          <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] tabular-nums">
+            Bộ thẻ hành động Quý {quarter}
           </h2>
-          <p className="text-xs text-[var(--text-secondary)]">
+          <p className="text-[11px] text-[var(--text-secondary)]">
             Chọn đúng 2 quyết định (phím tắt{' '}
-            <kbd className="rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1 py-0.5 font-mono text-[10px] text-[var(--text-primary)]">
+            <kbd className="rounded border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-1 py-0.5 font-mono text-[10px] text-[var(--text-primary)]">
               1
             </kbd>
             –
-            <kbd className="rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1 py-0.5 font-mono text-[10px] text-[var(--text-primary)]">
+            <kbd className="rounded border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-1 py-0.5 font-mono text-[10px] text-[var(--text-primary)]">
               {actions.length >= 10 ? '0' : String(actions.length)}
             </kbd>
             , nhấn{' '}
-            <kbd className="rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1 py-0.5 font-mono text-[10px] text-[var(--text-primary)]">
+            <kbd className="rounded border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-1 py-0.5 font-mono text-[10px] text-[var(--text-primary)]">
               Enter
             </kbd>{' '}
             để chốt).
@@ -235,16 +235,20 @@ export function ActionDeck({
 
         <div className="flex flex-wrap items-center gap-2">
           <span
-            className="font-mono tabular-nums rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)]"
+            className={`font-mono tabular-nums rounded border px-2.5 py-1 text-[11px] font-semibold ${
+              selectedActions.length === 2
+                ? 'tone-positive'
+                : 'border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
+            }`}
             aria-live="polite"
           >
-            {selectedActions.length}/2 đã chọn
+            {selectedActions.length} / 2 ĐÃ CHỌN
           </span>
           <button
             type="button"
             disabled={!canSubmit}
             onClick={onSubmitQuarter}
-            className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--status-positive)] px-3.5 py-1.5 text-xs font-semibold text-[var(--bg-canvas)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:bg-[var(--bg-elevated)] disabled:text-[var(--text-muted)] disabled:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-positive)]"
+            className="z2e-primary-btn inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-bold disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
           >
             <span className="tabular-nums">Chốt Quý {quarter}</span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -311,7 +315,7 @@ export function ActionDeck({
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
         {actions.map(
           (
             {
@@ -334,10 +338,10 @@ export function ActionDeck({
             const shortcutLabel = idx === 9 ? '0' : String(idx + 1);
 
             const defaultBorderClass = isExtremeRisk
-              ? 'cursor-pointer border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--status-valuation)] hover:bg-[var(--bg-elevated)]'
+              ? 'cursor-pointer border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:-translate-y-0.5 hover:border-[var(--status-valuation)] hover:bg-[var(--bg-interactive)]'
               : isHighRisk
-                ? 'cursor-pointer border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--status-warning)] hover:bg-[var(--bg-elevated)]'
-                : 'cursor-pointer border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)]';
+                ? 'cursor-pointer border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:-translate-y-0.5 hover:border-[var(--status-warning)] hover:bg-[var(--bg-interactive)]'
+                : 'cursor-pointer border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:-translate-y-0.5 hover:border-[var(--border-hud)] hover:bg-[var(--bg-interactive)]';
 
             return (
               <button
@@ -346,11 +350,11 @@ export function ActionDeck({
                 aria-pressed={isSelected}
                 disabled={isButtonDisabled}
                 onClick={() => onToggleAction(definition.id)}
-                className={`group relative flex flex-col justify-between rounded-lg border p-3.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--status-positive)] ${
+                className={`group relative flex flex-col justify-between rounded-md border p-3 text-left transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] ${
                   isSelected
                     ? `cursor-pointer ${selectedClass}`
                     : isLocked
-                      ? 'cursor-not-allowed border-[var(--border-subtle)] bg-[var(--bg-subtle)] opacity-60'
+                      ? 'cursor-not-allowed border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)] opacity-55'
                       : isMaxReached
                         ? 'cursor-not-allowed border-[var(--border-subtle)] bg-[var(--bg-subtle)] opacity-55'
                         : defaultBorderClass
@@ -360,7 +364,11 @@ export function ActionDeck({
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-start gap-2">
                       <span
-                        className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] font-mono text-[10px] font-semibold text-[var(--text-secondary)]"
+                        className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border font-mono text-[11px] font-bold ${
+                          isSelected
+                            ? 'border-[var(--accent-primary-hover)] bg-[var(--accent-primary)] text-white'
+                            : 'border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
+                        }`}
                         aria-hidden="true"
                       >
                         {shortcutLabel}

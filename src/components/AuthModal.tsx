@@ -84,10 +84,10 @@ export function AuthModal({ onClose }: AuthModalProps) {
       aria-modal="true"
       aria-labelledby="auth-modal-title"
     >
-      <div className="my-auto w-full max-w-md rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-xl dark:shadow-none">
+      <div className="my-auto w-full max-w-md rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-6 shadow-xl dark:shadow-[0_24px_48px_rgba(0,0,0,0.6)]">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-400">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--accent-primary)]/40 bg-[color-mix(in_srgb,var(--accent-primary)_14%,transparent)] text-[var(--accent-cyan)]">
               {mode === 'login' ? (
                 <LogIn className="h-4 w-4" aria-hidden="true" />
               ) : (
@@ -119,7 +119,7 @@ export function AuthModal({ onClose }: AuthModalProps) {
           </button>
         </div>
 
-        <div className="mt-4 inline-flex w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5">
+        <div className="mt-4 grid grid-cols-2 gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1">
           <button
             type="button"
             onClick={() => {
@@ -127,9 +127,9 @@ export function AuthModal({ onClose }: AuthModalProps) {
               setError(null);
               setNotice(null);
             }}
-            className={`flex-1 rounded-md py-1.5 text-xs font-medium transition-colors ${
+            className={`cursor-pointer rounded py-1.5 text-xs font-semibold transition-colors ${
               mode === 'login'
-                ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs dark:shadow-none'
+                ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs dark:shadow-none'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
@@ -142,9 +142,9 @@ export function AuthModal({ onClose }: AuthModalProps) {
               setError(null);
               setNotice(null);
             }}
-            className={`flex-1 rounded-md py-1.5 text-xs font-medium transition-colors ${
+            className={`cursor-pointer rounded py-1.5 text-xs font-semibold transition-colors ${
               mode === 'signup'
-                ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs dark:shadow-none'
+                ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs dark:shadow-none'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
@@ -178,7 +178,7 @@ export function AuthModal({ onClose }: AuthModalProps) {
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 placeholder="Ví dụ: Minh Nguyễn"
-                className="mt-1 w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-input)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                className="mt-1 w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none focus:shadow-[var(--glow-primary)]"
               />
             </div>
           )}
@@ -198,7 +198,7 @@ export function AuthModal({ onClose }: AuthModalProps) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="founder@startup.vn"
-              className="mt-1 w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-input)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              className="mt-1 w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none focus:shadow-[var(--glow-primary)]"
             />
           </div>
 
@@ -218,7 +218,7 @@ export function AuthModal({ onClose }: AuthModalProps) {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Tối thiểu 6 ký tự"
-              className="mt-1 w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-input)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              className="mt-1 w-full rounded-md border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none focus:shadow-[var(--glow-primary)]"
             />
           </div>
 
@@ -237,7 +237,7 @@ export function AuthModal({ onClose }: AuthModalProps) {
           <button
             type="submit"
             disabled={busy || !isSupabaseConfigured}
-            className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-[var(--bg-elevated)] disabled:text-[var(--text-muted)] dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400"
+            className="z2e-primary-btn inline-flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed"
           >
             <Mail className="h-4 w-4" aria-hidden="true" />
             <span>

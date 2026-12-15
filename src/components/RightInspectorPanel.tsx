@@ -79,11 +79,11 @@ export function RightInspectorPanel({
 
   return (
     <aside
-      className="flex flex-col overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+      className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
       aria-label="Bảng theo dõi thị trường và phòng chơi"
     >
       <div
-        className="grid grid-cols-2 gap-1 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1 text-xs sm:grid-cols-4"
+        className="grid shrink-0 grid-cols-2 gap-1 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1 text-xs sm:grid-cols-4"
         role="tablist"
         aria-label="Ngăn thông tin phụ"
       >
@@ -92,10 +92,10 @@ export function RightInspectorPanel({
           role="tab"
           aria-selected={activeTab === 'competitors'}
           onClick={() => setActiveTab('competitors')}
-          className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--status-info)] ${
+          className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded px-2 py-1.5 font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)] ${
             activeTab === 'competitors'
-              ? 'border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-              : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
           }`}
         >
           <Swords className="h-3.5 w-3.5 shrink-0 text-[var(--status-warning)]" aria-hidden="true" />
@@ -107,10 +107,10 @@ export function RightInspectorPanel({
           role="tab"
           aria-selected={activeTab === 'executives'}
           onClick={() => setActiveTab('executives')}
-          className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--status-info)] ${
+          className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded px-2 py-1.5 font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)] ${
             activeTab === 'executives'
-              ? 'border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-              : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
           }`}
         >
           <Briefcase className="h-3.5 w-3.5 shrink-0 text-[var(--status-positive)]" aria-hidden="true" />
@@ -122,10 +122,10 @@ export function RightInspectorPanel({
           role="tab"
           aria-selected={activeTab === 'multiplayer'}
           onClick={() => setActiveTab('multiplayer')}
-          className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--status-info)] ${
+          className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded px-2 py-1.5 font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)] ${
             activeTab === 'multiplayer'
-              ? 'border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-              : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
           }`}
         >
           {isRoomActive ? (
@@ -144,10 +144,10 @@ export function RightInspectorPanel({
           role="tab"
           aria-selected={activeTab === 'log'}
           onClick={() => setActiveTab('log')}
-          className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--status-info)] ${
+          className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded px-2 py-1.5 font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)] ${
             activeTab === 'log'
-              ? 'border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-              : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
           }`}
         >
           <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-[var(--status-valuation)]" aria-hidden="true" />
@@ -155,7 +155,7 @@ export function RightInspectorPanel({
         </button>
       </div>
 
-      <div className="p-3.5">
+      <div className="min-h-0 flex-1 overflow-y-auto p-3.5">
 
       {activeTab === 'competitors' && (
         <CompetitorsPanel

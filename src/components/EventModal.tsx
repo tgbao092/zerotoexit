@@ -206,25 +206,23 @@ export function EventModal({
   const theme = isAcquisitionOffer
     ? {
         border:
-          'border-amber-300 dark:border-amber-400/60 dark:shadow-[0_0_32px_rgba(245,158,11,0.18)]',
-        badge:
-          'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-400/40 dark:bg-amber-500/15 dark:text-amber-200',
+          'border-[var(--status-warning)]/60 shadow-[var(--glow-risk)] dark:shadow-[var(--glow-risk),0_24px_48px_rgba(0,0,0,0.65)]',
+        badge: 'tone-warning',
         label: `Thư chào mua chính thức · Quý ${quarter}`,
         Icon: Handshake,
       }
     : isCrisis
       ? {
           border:
-            'border-rose-300 dark:border-rose-500/50 dark:shadow-[0_0_28px_rgba(244,63,94,0.16)]',
-          badge:
-            'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200',
+            'border-[var(--status-danger)]/55 shadow-[var(--glow-danger)] dark:shadow-[var(--glow-danger),0_24px_48px_rgba(0,0,0,0.65)]',
+          badge: 'tone-danger',
           label: `Biến cố lớn cuối Quý ${quarter} · ${event.category}`,
           Icon: AlertOctagon,
         }
       : {
-          border: 'border-[var(--border-subtle)]',
-          badge:
-            'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300',
+          border:
+            'border-[var(--status-warning)]/55 shadow-[var(--glow-risk)] dark:shadow-[var(--glow-risk),0_24px_48px_rgba(0,0,0,0.65)]',
+          badge: 'tone-warning',
           label: `Sự kiện cuối Quý ${quarter} · ${event.category}`,
           Icon: Zap,
         };
@@ -239,77 +237,81 @@ export function EventModal({
       aria-labelledby="event-modal-title"
     >
       <div
-        className={`my-auto w-full ${event.choices.length >= 3 ? 'max-w-3xl' : 'max-w-xl'} rounded-xl border bg-[var(--bg-surface)] p-5 shadow-xl dark:shadow-none sm:p-6 ${theme.border}`}
+        className={`my-auto w-full max-w-3xl rounded-xl border bg-[var(--bg-surface)] p-5 sm:p-6 ${theme.border}`}
       >
         <div className="flex items-center justify-between gap-2">
           <span
-            className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-xs font-medium ${theme.badge}`}
+            className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 font-mono text-[11px] font-bold uppercase tracking-wider ${theme.badge}`}
           >
             <BadgeIcon className="h-3.5 w-3.5" aria-hidden="true" />
-            {theme.label}
+            <span>{theme.label}</span>
           </span>
           {isAcquisitionOffer && (
-            <span className="font-mono text-[10px] uppercase tracking-widest text-amber-700 dark:text-amber-300/80">
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-[var(--status-warning)]">
               TERM SHEET · M&amp;A
             </span>
           )}
         </div>
 
         {event.causalLink && (
-          <div className="mt-3 rounded-lg border border-cyan-200 bg-cyan-50 px-3 py-1.5 text-xs font-medium text-cyan-800 dark:border-cyan-500/35 dark:bg-cyan-500/10 dark:text-cyan-200">
+          <div className="tone-valuation mt-3 rounded-md border px-3 py-1.5 text-xs font-medium">
             ↳ {event.causalLink}
           </div>
         )}
 
         <h2
           id="event-modal-title"
-          className="mt-3 text-lg font-semibold text-[var(--text-primary)]"
+          className="mt-3 text-lg font-bold tracking-tight text-[var(--text-primary)] sm:text-[19px]"
         >
           {event.title}
         </h2>
-        <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)]">
+        <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)] sm:text-[13px]">
           {event.description}
         </p>
 
-        <div
-          className={
-            event.choices.length >= 3
-              ? 'mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2'
-              : 'mt-5 space-y-3'
-          }
-        >
+        <div className="mt-4 flex flex-col gap-2.5">
           {event.choices.map((choice, idx) => (
             <button
               key={choice.id}
               ref={idx === 0 ? firstChoiceRef : undefined}
               type="button"
               onClick={() => onSelectChoice(choice.id)}
-              className={`flex w-full min-w-0 flex-col justify-between rounded-lg border text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 ${
-                event.choices.length >= 3 ? 'p-3.5' : 'p-4'
-              } ${
+              className={`group flex w-full min-w-0 cursor-pointer items-start justify-between gap-3 rounded-lg border p-3.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--accent-primary)] hover:bg-[var(--bg-interactive)] hover:shadow-[var(--glow-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] ${
                 isAcquisitionOffer && idx === 0
-                  ? 'border-amber-300 bg-amber-50/70 hover:border-amber-400 hover:bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10 dark:hover:border-amber-400 dark:hover:bg-amber-500/15'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-emerald-500/60 hover:bg-[var(--bg-elevated)]'
+                  ? 'border-[var(--status-warning)]/55 bg-[color-mix(in_srgb,var(--status-warning)_8%,var(--bg-elevated))]'
+                  : 'border-[var(--border-strong)] bg-[var(--bg-elevated)]'
               }`}
             >
-              <div>
-                <div className="text-sm font-semibold text-[var(--text-primary)]">
-                  {choice.label}
+              <div className="flex min-w-0 items-start gap-3">
+                <span
+                  aria-hidden="true"
+                  className="mt-0.5 grid h-[26px] w-[26px] shrink-0 place-items-center rounded-md border border-[var(--accent-primary)]/50 bg-[color-mix(in_srgb,var(--accent-primary)_16%,transparent)] font-mono text-xs font-bold text-[var(--accent-primary-hover)]"
+                >
+                  {idx + 1}
+                </span>
+                <div className="min-w-0">
+                  <div className="text-[13px] font-bold text-[var(--text-primary)]">
+                    {choice.label}
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                    {choice.description}
+                  </p>
+                  <div className="mt-2 flex min-w-0 flex-wrap gap-1.5">
+                    {getChoiceImpactBadges(choice.effect).map((badge) => (
+                      <span
+                        key={`${choice.id}-${badge.key}`}
+                        className={`inline-flex max-w-full items-center rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-tight break-words ${badge.toneClass}`}
+                      >
+                        {badge.label}
+                      </span>
+                    ))}
+                  </div>
                 </div>
-                <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-                  {choice.description}
-                </p>
               </div>
-              <div className="mt-2.5 flex min-w-0 flex-wrap gap-1.5">
-                {getChoiceImpactBadges(choice.effect).map((badge) => (
-                  <span
-                    key={`${choice.id}-${badge.key}`}
-                    className={`inline-flex max-w-full items-center rounded border px-1.5 py-0.5 font-mono text-[11px] font-medium leading-tight break-words ${badge.toneClass}`}
-                  >
-                    {badge.label}
-                  </span>
-                ))}
-              </div>
+
+              <span className="hidden shrink-0 self-center rounded-md border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 py-1.5 font-mono text-[11px] font-bold text-[var(--text-primary)] transition-colors group-hover:border-[var(--accent-primary-hover)] group-hover:bg-[var(--accent-primary)] group-hover:text-white sm:inline-flex">
+                Chọn [{idx + 1}]
+              </span>
             </button>
           ))}
         </div>
