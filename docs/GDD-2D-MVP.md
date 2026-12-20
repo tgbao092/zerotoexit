@@ -7,11 +7,11 @@
 
 ## 2. Cơ chế thời gian (Auto-Tick 2B*)
 - Tiến độ quý: Đọc động `quarter` và `maxQuarters` (`16` ở chế độ `standard`, `1000` ở chế độ `endless`), không ghi cứng `/16`.
-- Chơi đơn (Single-player): Thanh tiến độ quý tự chạy qua các quý. Có nút `Pause / 1x / 2x` (mặc định `1x`). Tự động Pause khi bật thẻ đánh đổi hoặc sự kiện đối thủ/C-Level; đóng popup người chơi bấm tiếp hoặc tự chạy lại.
+- Chơi đơn (Single-player): Thanh tiến độ quý và cụm nút `Pause / 1x / 2x` (mặc định `1x`) đặt ở `HeaderBar.tsx`. Tự động Pause khi bật thẻ đánh đổi hoặc sự kiện đối thủ/C-Level; đóng popup người chơi bấm tiếp hoặc tự chạy lại.
 - Chơi nhiều người (Multiplayer): Giữ đồng bộ theo quý/lượt (hoặc đồng hồ chung của phòng), ẩn nút Pause cá nhân để tránh lệch trạng thái giữa các tab.
 
 ## 3. Mặt bằng văn phòng 2D & Ngưỡng 3 cấp độ hình ảnh
-- Cảnh trung tâm là ảnh nền 2D tĩnh (`viewBox` hoặc `object-contain`), hiển thị số liệu định lượng ngay cạnh nhãn từng vùng. Không dùng `cash` để xét nâng cấp vì dao động mạnh theo chi tiêu và gọi vốn (`founderCash` chỉ dùng hiển thị sau IPO nếu bán secondary).
+- Cảnh trung tâm là ảnh nền 2D tĩnh dùng `object-cover` trong khung 16:9, hiển thị số liệu định lượng ngay cạnh nhãn từng vùng. Không dùng `cash` để xét nâng cấp vì dao động mạnh theo chi tiêu và gọi vốn (`founderCash` chỉ dùng hiển thị sau IPO nếu bán secondary).
 - Tier 1 (Startup nhỏ / coworking): Trạng thái mặc định khi bắt đầu ván mới.
 - Tier 2 (Văn phòng tăng trưởng): `valuation >= 1_500_000` ($1.5M) hoặc tùy chọn `revenue >= 70_000`; dự phòng `quarter >= 7` (trùng nhịp sang `efficiency_era` ở Q8).
 - Tier 3 (Trụ sở HQ / tiền IPO): `valuation >= 5_500_000` ($5.5M, dùng lại `IPO_THRESHOLDS.endgameAcquisitionValuation` trong `src/engine/difficulty.ts`) hoặc `hasIpoed`; dự phòng `quarter >= 13`.
@@ -19,10 +19,10 @@
 
 ## 4. Các điểm tương tác (Hotspot — tối đa 5 vùng)
 1. Bàn C-Level (`executives`) → mở thẻ đánh đổi chiến lược / quyết định điều hành.
-2. Khu Sản phẩm & Công nghệ (`departments.engineers`) → xem/chọn hành động tăng trưởng sản phẩm & `users`.
-3. Khu Kinh doanh & Vận hành (`departments.sales`, `departments.ops`) → quản lí hợp đồng, đối tác vận hành/thanh toán và `revenue`.
+2. Khu Sản phẩm & Công nghệ (`departments.engineers`) → tạm mở chung tab `actions` (`Thẻ hành động`) để phát triển sản phẩm & `users`.
+3. Khu Kinh doanh & Vận hành (`departments.sales`, `departments.ops`) → tạm mở chung tab `actions` (`Thẻ hành động`) để quản lí doanh thu & vận hành.
 4. Bảng Thị trường (`marketSentiment`) → phản ánh 4 trạng thái `'tech_wave' | 'capital_boom' | 'macro_caution' | null` (theo `MARKET_SENTIMENT_CONFIG` ở `src/engine/constants.ts`) và biến động đối thủ.
-5. Cửa sổ IPO / Trạng thái quý (`quarter`, `maxQuarters`, `hasIpoed`) → thanh tiến độ và cụm `Pause / 1x / 2x` (chỉ hiện ở chơi đơn).
+5. Cửa sổ IPO / Trạng thái quý (`quarter`, `maxQuarters`, `hasIpoed`) → hiển thị trạng thái quý & IPO; khi `hasIpoed === false` mở modal điều kiện IPO, khi `hasIpoed === true` mở `Chỉ số & Biểu đồ` (`analytics`). Thanh tiến độ và cụm `Pause / 1x / 2x` đặt ở `HeaderBar.tsx` (chỉ hiện ở chơi đơn).
 
 ## 5. Phân chia nguồn hình ảnh
 - Google Stitch: Bộ khung HUD, thanh tab trái, thanh điều khiển tốc độ, modal sự kiện (xuất React + Tailwind dựa trên `DESIGN.md`).

@@ -602,7 +602,7 @@ export function HeaderBar({
           <p className="hidden text-[11px] text-[var(--text-muted)] xl:block">
             {gameMode === 'endless'
               ? 'Financial Terminal · Chế độ Vô tận (Endless Mode)'
-              : 'Financial Terminal · Trụ vững 16 quý để Exit'}
+              : `Financial Terminal · Trụ vững ${maxQuarters} quý để Exit`}
           </p>
         </div>
       </div>

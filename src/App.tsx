@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -22,7 +22,12 @@ import { HeaderBar } from './components/HeaderBar';
 import { KpiGrid } from './components/KpiGrid';
 import { MarketNewsTicker } from './components/MarketNewsTicker';
 import { MobileBottomNav } from './components/MobileBottomNav';
-import { OfficeScene2D, useMonotonicOfficeTier } from './components/OfficeScene2D';
+import {
+  OfficeScene2D,
+  shouldTriggerTierUpgrade,
+  useMonotonicOfficeTier,
+  type OfficeTier,
+} from './components/OfficeScene2D';
 import { QuarterLog } from './components/QuarterLog';
 import {
   RightInspectorPanel,
@@ -32,6 +37,11 @@ import { RunwayOnboardingBanner } from './components/RunwayOnboardingBanner';
 import { StartHubScreen } from './components/StartHubScreen';
 import { useAutoTick } from './hooks/useAutoTick';
 import { useGameController } from './hooks/useGameController';
+import {
+  isSfxMuted,
+  playSfx,
+  setSfxMuted as setSfxMutedPref,
+} from './services/sfx';
 
 const AuctionModal = lazy(() =>
   import('./components/AuctionModal').then((m) => ({ default: m.AuctionModal })),
@@ -98,6 +108,7 @@ export default function App() {
     submittedTurnRef.current = currentTurnKey;
     try {
       c.handleSubmitQuarter();
+      playSfx('quarter_complete');
     } catch (err) {
       submittedTurnRef.current = null;
       throw err;
@@ -131,6 +142,25 @@ export default function App() {
   } | null>(null);
   const officeSessionKey = `${c.runSessionId}:${mp.mpRoom?.id ?? 'solo'}`;
   const officeTier = useMonotonicOfficeTier(officeSessionKey, game);
+  const [sfxMuted, setSfxMuted] = useState<boolean>(() => isSfxMuted());
+  const handleToggleSfx = useCallback(() => {
+    setSfxMuted((prev) => setSfxMutedPref(!prev));
+  }, []);
+  const prevOfficeTierRef = useRef<{
+    sessionKey: string;
+    tier: OfficeTier;
+  } | null>(null);
+  useEffect(() => {
+    if (c.screenMode !== 'game') {
+      prevOfficeTierRef.current = null;
+      return;
+    }
+    const next = { sessionKey: officeSessionKey, tier: officeTier };
+    if (shouldTriggerTierUpgrade(prevOfficeTierRef.current, next)) {
+      playSfx('tier_up');
+    }
+    prevOfficeTierRef.current = next;
+  }, [c.screenMode, officeSessionKey, officeTier]);
   const openInspectorTab = (tab: InspectorTab) => {
     setInspectorRequest((prev) => ({ tab, nonce: (prev?.nonce ?? 0) + 1 }));
     c.setActiveView('dashboard');
@@ -695,6 +725,7 @@ export default function App() {
                           {overviewMode === 'office' ? (
                             <OfficeScene2D
                               tier={officeTier}
+                              sessionKey={officeSessionKey}
                               quarter={game.quarter}
                               maxQuarters={game.maxQuarters}
                               gameMode={game.gameMode}
@@ -708,6 +739,8 @@ export default function App() {
                               users={game.users}
                               revenue={game.revenue}
                               marketSentiment={game.marketSentiment}
+                              sfxMuted={sfxMuted}
+                              onToggleSfx={handleToggleSfx}
                               onOpenExecutives={() =>
                                 openInspectorTab('executives')
                               }

@@ -1,15 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   BarChart3,
   Briefcase,
   Building2,
   Cpu,
+  Info,
   Landmark,
   TrendingUp,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { MARKET_SENTIMENT_CONFIG } from '../engine/constants';
 import { IPO_THRESHOLDS } from '../engine/difficulty';
 import { formatCompactNumber, formatCurrency } from '../engine/simulation';
+import { playSfx } from '../services/sfx';
 import type {
   DepartmentHeadcount,
   Executive,
@@ -128,6 +132,22 @@ export function computeOfficeTierFromState(
   return resolveMonotonicOfficeTier(peak, input);
 }
 
+export interface OfficeTierTrack {
+  sessionKey: string;
+  tier: OfficeTier;
+}
+
+export function shouldTriggerTierUpgrade(
+  prev: OfficeTierTrack | null,
+  next: OfficeTierTrack,
+): boolean {
+  return (
+    prev !== null &&
+    prev.sessionKey === next.sessionKey &&
+    next.tier > prev.tier
+  );
+}
+
 /**
  * Keeps office tier monotonically non-decreasing within a single run/room session,
  * and resets immediately whenever sessionKey changes (new run or room switch).
@@ -207,6 +227,7 @@ export function getMarketSentimentMeta(
 
 interface OfficeScene2DProps {
   tier: OfficeTier;
+  sessionKey?: string;
   quarter: number;
   maxQuarters: number;
   gameMode: GameMode;
@@ -220,6 +241,8 @@ interface OfficeScene2DProps {
   users: number;
   revenue: number;
   marketSentiment: MarketSentimentId | null;
+  sfxMuted?: boolean;
+  onToggleSfx?: () => void;
   onOpenExecutives: () => void;
   onOpenMarket: () => void;
   onOpenActions: () => void;
@@ -228,6 +251,7 @@ interface OfficeScene2DProps {
 
 export function OfficeScene2D({
   tier,
+  sessionKey = 'default',
   quarter,
   maxQuarters,
   gameMode,
@@ -241,14 +265,93 @@ export function OfficeScene2D({
   users,
   revenue,
   marketSentiment,
+  sfxMuted = false,
+  onToggleSfx,
   onOpenExecutives,
   onOpenMarket,
   onOpenActions,
   onOpenIpoOrQuarter,
 }: OfficeScene2DProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [tierInfoOpen, setTierInfoOpen] = useState(false);
+  const [leavingTier, setLeavingTier] = useState<OfficeTier | null>(null);
+  const [leavingFading, setLeavingFading] = useState(false);
+  const [badgeHighlight, setBadgeHighlight] = useState(false);
+  const tierPopoverRef = useRef<HTMLDivElement>(null);
+  const tierButtonRef = useRef<HTMLButtonElement>(null);
+  const prevVisualTierRef = useRef<OfficeTierTrack>({ sessionKey, tier });
+  const tierInfoId = useId();
   const tierMeta = OFFICE_TIER_META[tier];
   const showFallback = failedSrc === tierMeta.src;
+
+  useEffect(() => {
+    if (!tierInfoOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setTierInfoOpen(false);
+        tierButtonRef.current?.focus();
+      }
+    };
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        tierPopoverRef.current &&
+        !tierPopoverRef.current.contains(event.target as Node)
+      ) {
+        setTierInfoOpen(false);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('pointerdown', handlePointerDown);
+    };
+  }, [tierInfoOpen]);
+
+  useEffect(() => {
+    const prev = prevVisualTierRef.current;
+    const next: OfficeTierTrack = { sessionKey, tier };
+    prevVisualTierRef.current = next;
+
+    if (prev.sessionKey !== next.sessionKey) {
+      setLeavingTier(null);
+      setLeavingFading(false);
+      setBadgeHighlight(false);
+      return;
+    }
+
+    if (!shouldTriggerTierUpgrade(prev, next)) return;
+
+    setBadgeHighlight(true);
+    const highlightTimer = window.setTimeout(() => {
+      setBadgeHighlight(false);
+    }, 1400);
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReducedMotion) {
+      return () => window.clearTimeout(highlightTimer);
+    }
+
+    setLeavingTier(prev.tier);
+    setLeavingFading(false);
+    const rafId = window.requestAnimationFrame(() => {
+      setLeavingFading(true);
+    });
+    const fadeTimer = window.setTimeout(() => {
+      setLeavingTier(null);
+      setLeavingFading(false);
+    }, 550);
+
+    return () => {
+      window.clearTimeout(highlightTimer);
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(fadeTimer);
+    };
+  }, [sessionKey, tier]);
 
   const roundLabel =
     FUNDING_ROUND_LABELS[
@@ -373,21 +476,74 @@ export function OfficeScene2D({
     >
       {/* Slim stage header above the canvas (no Cash/Valuation duplication) */}
       <div className="flex shrink-0 items-center justify-between gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)]">
-        <div
-          className="flex min-w-0 items-center gap-1.5"
-          title={tierTooltip}
-        >
-          <Building2
-            className="h-3.5 w-3.5 shrink-0 text-[var(--accent-cyan)]"
-            aria-hidden="true"
-          />
-          <span className="truncate">
-            Cấp {tier} · {tierMeta.title}
+        <div ref={tierPopoverRef} className="relative min-w-0">
+          <button
+            ref={tierButtonRef}
+            type="button"
+            aria-expanded={tierInfoOpen}
+            aria-controls={tierInfoId}
+            onClick={() => setTierInfoOpen((open) => !open)}
+            className={`flex max-w-full cursor-pointer items-center gap-1.5 rounded border px-1.5 py-0.5 text-left transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] motion-reduce:transition-none ${
+              badgeHighlight
+                ? 'border-[var(--accent-cyan)] bg-[color-mix(in_srgb,var(--accent-cyan)_14%,var(--bg-surface))] shadow-[var(--glow-primary)]'
+                : 'border-transparent hover:bg-[var(--bg-subtle)]'
+            }`}
+          >
+            <Building2
+              className="h-3.5 w-3.5 shrink-0 text-[var(--accent-cyan)]"
+              aria-hidden="true"
+            />
+            <span className="truncate">
+              Cấp {tier} · {tierMeta.title}
+            </span>
+            <Info
+              className="h-3 w-3 shrink-0 text-[var(--text-muted)]"
+              aria-hidden="true"
+            />
+            <span className="sr-only">Xem chi tiết mốc nâng cấp văn phòng</span>
+          </button>
+
+          {tierInfoOpen && (
+            <div
+              id={tierInfoId}
+              role="region"
+              aria-label="Mốc nâng cấp văn phòng"
+              className="absolute left-0 top-full z-30 mt-1.5 w-[min(320px,calc(100vw-2rem))] rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] p-2.5 text-[11px] font-normal leading-relaxed text-[var(--text-secondary)] shadow-md"
+            >
+              <div className="mb-1 font-semibold text-[var(--text-primary)]">
+                Cấp {tier} · {tierMeta.title}
+              </div>
+              <p>{tierTooltip}</p>
+            </div>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          {onToggleSfx && (
+            <button
+              type="button"
+              aria-pressed={sfxMuted}
+              aria-label={
+                sfxMuted ? 'Bật âm thanh hiệu ứng' : 'Tắt âm thanh hiệu ứng'
+              }
+              title={sfxMuted ? 'Đang tắt âm thanh SFX' : 'Đang bật âm thanh SFX'}
+              onClick={onToggleSfx}
+              className="inline-flex cursor-pointer items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
+            >
+              {sfxMuted ? (
+                <VolumeX className="h-3 w-3 shrink-0" aria-hidden="true" />
+              ) : (
+                <Volume2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+              )}
+              <span className="hidden sm:inline">
+                {sfxMuted ? 'Tắt tiếng' : 'Âm thanh'}
+              </span>
+            </button>
+          )}
+          <span className="shrink-0 rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--text-secondary)]">
+            {roundLabel}
           </span>
         </div>
-        <span className="shrink-0 rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--text-secondary)]">
-          {roundLabel}
-        </span>
       </div>
 
       <div className="relative flex min-h-0 flex-1 items-center justify-center lg:[container-type:size]">
@@ -417,13 +573,27 @@ export function OfficeScene2D({
               </div>
             </div>
           ) : (
-            <img
-              src={tierMeta.src}
-              alt={tierMeta.alt}
-              draggable={false}
-              onError={() => setFailedSrc(tierMeta.src)}
-              className="h-full w-full select-none object-cover"
-            />
+            <>
+              <img
+                src={tierMeta.src}
+                alt={tierMeta.alt}
+                draggable={false}
+                onError={() => setFailedSrc(tierMeta.src)}
+                className="h-full w-full select-none object-cover"
+              />
+              {leavingTier !== null &&
+                failedSrc !== OFFICE_TIER_META[leavingTier].src && (
+                  <img
+                    src={OFFICE_TIER_META[leavingTier].src}
+                    alt=""
+                    aria-hidden="true"
+                    draggable={false}
+                    className={`pointer-events-none absolute inset-0 h-full w-full select-none object-cover transition-opacity duration-500 motion-reduce:transition-none ${
+                      leavingFading ? 'opacity-0' : 'opacity-100'
+                    }`}
+                  />
+                )}
+            </>
           )}
 
           {/* 5 interactive hotspot overlays */}
@@ -435,7 +605,10 @@ export function OfficeScene2D({
                 type="button"
                 title={content.title}
                 aria-label={content.ariaLabel}
-                onClick={content.onClick}
+                onClick={() => {
+                  playSfx('hotspot');
+                  content.onClick();
+                }}
                 style={{ left: `${spot.x}%`, top: `${spot.y}%` }}
                 className="group absolute z-10 flex min-h-[34px] max-w-[145px] -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[color-mix(in_srgb,var(--bg-surface)_90%,transparent)] px-2.5 py-1 text-left shadow-sm backdrop-blur-md transition-colors duration-200 hover:border-[var(--accent-primary)] hover:bg-[var(--bg-surface)] hover:shadow-[var(--glow-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] sm:max-w-[205px] sm:px-3"
               >
