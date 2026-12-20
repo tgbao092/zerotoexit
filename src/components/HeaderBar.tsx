@@ -9,6 +9,7 @@ import {
   Lock,
   LogIn,
   LogOut,
+  Pause,
   PieChart,
   RotateCcw,
   ShieldCheck,
@@ -35,6 +36,7 @@ import type {
   MarketSentimentId,
 } from '../engine/types';
 import type { AuthUser } from '../services/auth';
+import type { AutoTickPauseReason, AutoTickSpeed } from '../hooks/useAutoTick';
 import { getFundingObligations } from '../services/playtestLog';
 import { type ThemeMode } from '../services/theme';
 import { ThemeToggleButton } from './ThemeToggleButton';
@@ -91,6 +93,12 @@ interface HeaderBarProps {
   onSaveAndExitToHub?: () => void;
   onSignOut: () => void;
   onReset: () => void;
+  autoTick?: {
+    progress: number;
+    speed: AutoTickSpeed;
+    pauseReason: AutoTickPauseReason;
+    onChangeSpeed: (speed: AutoTickSpeed) => void;
+  } | null;
 }
 
 export function HeaderBar({
@@ -130,6 +138,7 @@ export function HeaderBar({
   onSaveAndExitToHub,
   onSignOut,
   onReset,
+  autoTick,
 }: HeaderBarProps) {
   const runway = calculateRunwayMonths(cash, revenue, burnRate);
   const { convertibleDebt, liquidationPrefClaim } =
@@ -429,27 +438,100 @@ export function HeaderBar({
                   ? `Q${quarter} (Vô tận)`
                   : `Q${quarter}/${maxQuarters}`}
               </span>
-              <div
-                className="hidden h-1.5 w-14 overflow-hidden rounded-full bg-[var(--bg-elevated)] sm:block"
-                role="progressbar"
-                aria-valuenow={quarter}
-                aria-valuemin={1}
-                aria-valuemax={maxQuarters}
-                aria-label={
-                  gameMode === 'endless'
-                    ? 'Tiến độ chế độ Vô tận'
-                    : 'Tiến độ 16 quý'
-                }
-              >
+              {autoTick ? (
+                <>
+                  <div
+                    className="h-1.5 w-14 overflow-hidden rounded-full bg-[var(--bg-elevated)] sm:w-16"
+                    role="progressbar"
+                    aria-valuenow={Math.round(autoTick.progress)}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label="Tiến độ tự chạy trong quý"
+                  >
+                    <div
+                      className={`h-full rounded-full ${
+                        autoTick.progress === 0
+                          ? 'transition-none'
+                          : 'transition-[width] duration-200 ease-linear'
+                      }`}
+                      style={{
+                        width: `${Math.min(100, Math.max(0, autoTick.progress))}%`,
+                        background:
+                          autoTick.pauseReason === 'actions_incomplete'
+                            ? 'var(--status-warning)'
+                            : autoTick.speed === 'pause'
+                              ? 'var(--text-muted)'
+                              : 'linear-gradient(90deg, var(--accent-primary), var(--accent-cyan))',
+                      }}
+                    />
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Tốc độ tự chạy quý"
+                    className="inline-flex items-center rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5"
+                  >
+                    <button
+                      type="button"
+                      aria-label="Tạm dừng"
+                      title="Tạm dừng"
+                      aria-pressed={autoTick.speed === 'pause'}
+                      onClick={() => autoTick.onChangeSpeed('pause')}
+                      className={`inline-flex cursor-pointer items-center justify-center rounded border px-1.5 py-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)] ${
+                        autoTick.speed === 'pause'
+                          ? 'border-[var(--accent-primary)]/50 bg-[var(--bg-surface)] text-[var(--accent-primary)]'
+                          : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <Pause className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                    {([1, 2] as const).map((spd) => (
+                      <button
+                        key={spd}
+                        type="button"
+                        aria-pressed={autoTick.speed === spd}
+                        onClick={() => autoTick.onChangeSpeed(spd)}
+                        className={`cursor-pointer rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)] ${
+                          autoTick.speed === spd
+                            ? 'border-[var(--accent-primary)]/50 bg-[var(--bg-surface)] text-[var(--accent-primary)]'
+                            : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {spd}x
+                      </button>
+                    ))}
+                  </div>
+                  {autoTick.pauseReason === 'actions_incomplete' && (
+                    <span
+                      role="status"
+                      className="tone-warning rounded border px-1.5 py-0.5 text-[10px] font-semibold"
+                    >
+                      Chờ chọn đủ 2/2
+                    </span>
+                  )}
+                </>
+              ) : (
                 <div
-                  className="h-full transition-all duration-300"
-                  style={{
-                    width: `${progressPct}%`,
-                    background:
-                      'linear-gradient(90deg, var(--accent-primary), var(--accent-cyan))',
-                  }}
-                />
-              </div>
+                  className="hidden h-1.5 w-14 overflow-hidden rounded-full bg-[var(--bg-elevated)] sm:block"
+                  role="progressbar"
+                  aria-valuenow={quarter}
+                  aria-valuemin={1}
+                  aria-valuemax={maxQuarters}
+                  aria-label={
+                    gameMode === 'endless'
+                      ? 'Tiến độ chế độ Vô tận'
+                      : `Tiến độ ${maxQuarters} quý`
+                  }
+                >
+                  <div
+                    className="h-full transition-all duration-300"
+                    style={{
+                      width: `${progressPct}%`,
+                      background:
+                        'linear-gradient(90deg, var(--accent-primary), var(--accent-cyan))',
+                    }}
+                  />
+                </div>
+              )}
             </div>
 
             <div
@@ -517,7 +599,7 @@ export function HeaderBar({
             )}
           </div>
 
-          <p className="hidden text-[11px] text-[var(--text-muted)] sm:block">
+          <p className="hidden text-[11px] text-[var(--text-muted)] xl:block">
             {gameMode === 'endless'
               ? 'Financial Terminal · Chế độ Vô tận (Endless Mode)'
               : 'Financial Terminal · Trụ vững 16 quý để Exit'}

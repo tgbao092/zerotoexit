@@ -30,6 +30,7 @@ import {
 } from './components/RightInspectorPanel';
 import { RunwayOnboardingBanner } from './components/RunwayOnboardingBanner';
 import { StartHubScreen } from './components/StartHubScreen';
+import { useAutoTick } from './hooks/useAutoTick';
 import { useGameController } from './hooks/useGameController';
 
 const AuctionModal = lazy(() =>
@@ -83,6 +84,18 @@ const modalFallback = (
 export default function App() {
   const c = useGameController();
   const { game, modals, mp } = c;
+  const isMultiplayer = Boolean(mp.mpRoom);
+  const autoTick = useAutoTick({
+    isMultiplayer,
+    isInGame: c.screenMode === 'game',
+    phase: game.phase,
+    modals,
+    isEventModalOpen: c.isEventModalOpen,
+    selectedActionsCount: c.selectedActions.length,
+    quarter: game.quarter,
+    sessionKey: c.runSessionId,
+    onQuarterComplete: c.handleSubmitQuarter,
+  });
   const [overviewMode, setOverviewMode] = useState<'office' | 'analytics'>(
     'office',
   );
@@ -407,6 +420,16 @@ export default function App() {
                 onSaveAndExitToHub={c.handleSaveAndExitToHub}
                 onSignOut={c.handleSignOut}
                 onReset={c.handleReset}
+                autoTick={
+                  isMultiplayer
+                    ? null
+                    : {
+                        progress: autoTick.progress,
+                        speed: autoTick.speed,
+                        pauseReason: autoTick.pauseReason,
+                        onChangeSpeed: autoTick.setSpeed,
+                      }
+                }
               />
 
               <div className="shrink-0">
@@ -714,7 +737,12 @@ export default function App() {
                             !c.hasBlockingModal && c.activeView === 'dashboard'
                           }
                           onToggleAction={c.handleToggleAction}
-                          onSubmitQuarter={c.handleSubmitQuarter}
+                          onSubmitQuarter={() => {
+                            if (c.selectedActions.length === 2 && game.phase === 'planning') {
+                              autoTick.reset();
+                            }
+                            c.handleSubmitQuarter();
+                          }}
                         />
                       )}
                     </div>
