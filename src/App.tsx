@@ -1,9 +1,8 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
   BarChart3,
-  Building2,
   History,
   Landmark,
   Layers,
@@ -22,26 +21,11 @@ import { HeaderBar } from './components/HeaderBar';
 import { KpiGrid } from './components/KpiGrid';
 import { MarketNewsTicker } from './components/MarketNewsTicker';
 import { MobileBottomNav } from './components/MobileBottomNav';
-import {
-  OfficeScene2D,
-  shouldTriggerTierUpgrade,
-  useMonotonicOfficeTier,
-  type OfficeTier,
-} from './components/OfficeScene2D';
 import { QuarterLog } from './components/QuarterLog';
-import {
-  RightInspectorPanel,
-  type InspectorTab,
-} from './components/RightInspectorPanel';
+import { RightInspectorPanel } from './components/RightInspectorPanel';
 import { RunwayOnboardingBanner } from './components/RunwayOnboardingBanner';
 import { StartHubScreen } from './components/StartHubScreen';
-import { useAutoTick } from './hooks/useAutoTick';
 import { useGameController } from './hooks/useGameController';
-import {
-  isSfxMuted,
-  playSfx,
-  setSfxMuted as setSfxMutedPref,
-} from './services/sfx';
 
 const AuctionModal = lazy(() =>
   import('./components/AuctionModal').then((m) => ({ default: m.AuctionModal })),
@@ -94,78 +78,6 @@ const modalFallback = (
 export default function App() {
   const c = useGameController();
   const { game, modals, mp } = c;
-  const isMultiplayer = Boolean(mp.mpRoom);
-  const submittedTurnRef = useRef<string | null>(null);
-  const currentTurnKey = `${c.runSessionId}:${game.quarter}`;
-  const handleSubmitQuarterGuarded = useCallback(() => {
-    if (
-      c.selectedActions.length !== 2 ||
-      game.phase !== 'planning' ||
-      submittedTurnRef.current === currentTurnKey
-    ) {
-      return;
-    }
-    submittedTurnRef.current = currentTurnKey;
-    try {
-      c.handleSubmitQuarter();
-      playSfx('quarter_complete');
-    } catch (err) {
-      submittedTurnRef.current = null;
-      throw err;
-    }
-  }, [
-    c.handleSubmitQuarter,
-    c.selectedActions.length,
-    currentTurnKey,
-    game.phase,
-  ]);
-  const autoTick = useAutoTick({
-    isMultiplayer,
-    isInGame: c.screenMode === 'game' && c.activeView === 'dashboard',
-    phase: game.phase,
-    modals: {
-      ...modals,
-      mpAuction: Boolean(mp.showMpAuctionModal && mp.activeMpAuction),
-    },
-    isEventModalOpen: c.isEventModalOpen,
-    selectedActionsCount: c.selectedActions.length,
-    quarter: game.quarter,
-    sessionKey: c.runSessionId,
-    onQuarterComplete: handleSubmitQuarterGuarded,
-  });
-  const [overviewMode, setOverviewMode] = useState<'office' | 'analytics'>(
-    'office',
-  );
-  const [inspectorRequest, setInspectorRequest] = useState<{
-    tab: InspectorTab;
-    nonce: number;
-  } | null>(null);
-  const officeSessionKey = `${c.runSessionId}:${mp.mpRoom?.id ?? 'solo'}`;
-  const officeTier = useMonotonicOfficeTier(officeSessionKey, game);
-  const [sfxMuted, setSfxMuted] = useState<boolean>(() => isSfxMuted());
-  const handleToggleSfx = useCallback(() => {
-    setSfxMuted((prev) => setSfxMutedPref(!prev));
-  }, []);
-  const prevOfficeTierRef = useRef<{
-    sessionKey: string;
-    tier: OfficeTier;
-  } | null>(null);
-  useEffect(() => {
-    if (c.screenMode !== 'game') {
-      prevOfficeTierRef.current = null;
-      return;
-    }
-    const next = { sessionKey: officeSessionKey, tier: officeTier };
-    if (shouldTriggerTierUpgrade(prevOfficeTierRef.current, next)) {
-      playSfx('tier_up');
-    }
-    prevOfficeTierRef.current = next;
-  }, [c.screenMode, officeSessionKey, officeTier]);
-  const openInspectorTab = (tab: InspectorTab) => {
-    setInspectorRequest((prev) => ({ tab, nonce: (prev?.nonce ?? 0) + 1 }));
-    c.setActiveView('dashboard');
-    c.setMobileSection('market');
-  };
   const ipoTarget =
     game.difficulty === 'hard'
       ? HARD_EXIT_THRESHOLDS.minValuation
@@ -476,16 +388,6 @@ export default function App() {
                 onSaveAndExitToHub={c.handleSaveAndExitToHub}
                 onSignOut={c.handleSignOut}
                 onReset={c.handleReset}
-                autoTick={
-                  isMultiplayer
-                    ? null
-                    : {
-                        progress: autoTick.progress,
-                        speed: autoTick.speed,
-                        pauseReason: autoTick.pauseReason,
-                        onChangeSpeed: autoTick.setSpeed,
-                      }
-                }
               />
 
               <div className="shrink-0">
@@ -606,20 +508,11 @@ export default function App() {
                       }
                       onOpenMultiplayer={() => c.setModal('multiplayer', true)}
                       onLeaveRoom={mp.handleLeaveRoom}
-                      requestedTab={inspectorRequest?.tab}
-                      requestNonce={inspectorRequest?.nonce}
                     />
                   </div>
                 ) : (
                   <div className="mx-auto grid h-full min-h-0 max-w-[1440px] grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_330px]">
-                    <div
-                      className={`flex min-h-0 flex-col gap-2.5 ${
-                        c.mobileSection === 'overview' &&
-                        overviewMode === 'office'
-                          ? 'lg:overflow-hidden'
-                          : 'lg:overflow-y-auto lg:pr-1'
-                      }`}
-                    >
+                    <div className="flex min-h-0 flex-col gap-2.5 lg:overflow-y-auto lg:pr-1">
                       <RunwayOnboardingBanner
                         runwayWarning={c.runwayWarning}
                         moraleWarning={c.moraleWarning}
@@ -686,97 +579,21 @@ export default function App() {
                       )}
 
                       {c.mobileSection === 'overview' && (
-                        <div className="flex min-h-0 flex-1 flex-col gap-2">
-                          <div className="flex shrink-0 items-center justify-between gap-2">
-                            <div
-                              role="group"
-                              aria-label="Chế độ xem tổng quan"
-                              className="inline-flex rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5"
-                            >
-                              <button
-                                type="button"
-                                aria-pressed={overviewMode === 'office'}
-                                onClick={() => setOverviewMode('office')}
-                                className={`inline-flex cursor-pointer items-center gap-1.5 rounded px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)] ${
-                                  overviewMode === 'office'
-                                    ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
-                                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                                }`}
-                              >
-                                <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>Văn phòng 2D</span>
-                              </button>
-                              <button
-                                type="button"
-                                aria-pressed={overviewMode === 'analytics'}
-                                onClick={() => setOverviewMode('analytics')}
-                                className={`inline-flex cursor-pointer items-center gap-1.5 rounded px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)] ${
-                                  overviewMode === 'analytics'
-                                    ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
-                                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                                }`}
-                              >
-                                <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>Chỉ số &amp; Biểu đồ</span>
-                              </button>
-                            </div>
-                          </div>
-
-                          {overviewMode === 'office' ? (
-                            <OfficeScene2D
-                              tier={officeTier}
-                              sessionKey={officeSessionKey}
-                              quarter={game.quarter}
-                              maxQuarters={game.maxQuarters}
-                              gameMode={game.gameMode}
-                              hasIpoed={game.hasIpoed}
-                              ipoTicker={game.ipoTicker}
-                              canIpo={c.canIpo}
-                              ipoTargetValuation={ipoTarget}
-                              fundingRound={game.fundingRound}
-                              executives={game.executives}
-                              departments={game.departments}
-                              users={game.users}
-                              revenue={game.revenue}
-                              marketSentiment={game.marketSentiment}
-                              sfxMuted={sfxMuted}
-                              onToggleSfx={handleToggleSfx}
-                              onOpenExecutives={() =>
-                                openInspectorTab('executives')
-                              }
-                              onOpenMarket={() =>
-                                openInspectorTab('competitors')
-                              }
-                              onOpenActions={() => {
-                                c.setActiveView('dashboard');
-                                c.setMobileSection('actions');
-                              }}
-                              onOpenIpoOrQuarter={() => {
-                                if (!game.hasIpoed) {
-                                  c.setModal('ipo', true);
-                                } else {
-                                  setOverviewMode('analytics');
-                                }
-                              }}
-                            />
-                          ) : (
-                            <div className="space-y-2.5">
-                              <KpiGrid
-                                cash={game.cash}
-                                revenue={game.revenue}
-                                burnRate={game.lastQuarterBurn}
-                                valuation={game.valuation}
-                                productScore={game.productScore}
-                                users={game.users}
-                                morale={game.morale}
-                                techDebt={game.techDebt}
-                                delta={game.lastQuarterDelta}
-                                history={game.history}
-                              />
-                              <FinancialChart history={game.history} />
-                              <QuarterLog history={game.history} />
-                            </div>
-                          )}
+                        <div className="space-y-2.5">
+                          <KpiGrid
+                            cash={game.cash}
+                            revenue={game.revenue}
+                            burnRate={game.lastQuarterBurn}
+                            valuation={game.valuation}
+                            productScore={game.productScore}
+                            users={game.users}
+                            morale={game.morale}
+                            techDebt={game.techDebt}
+                            delta={game.lastQuarterDelta}
+                            history={game.history}
+                          />
+                          <FinancialChart history={game.history} />
+                          <QuarterLog history={game.history} />
                         </div>
                       )}
 
@@ -796,16 +613,7 @@ export default function App() {
                             !c.hasBlockingModal && c.activeView === 'dashboard'
                           }
                           onToggleAction={c.handleToggleAction}
-                          onSubmitQuarter={() => {
-                            if (
-                              c.selectedActions.length === 2 &&
-                              game.phase === 'planning' &&
-                              submittedTurnRef.current !== currentTurnKey
-                            ) {
-                              handleSubmitQuarterGuarded();
-                              autoTick.reset();
-                            }
-                          }}
+                          onSubmitQuarter={c.handleSubmitQuarter}
                         />
                       )}
                     </div>
@@ -841,8 +649,6 @@ export default function App() {
                         }
                         onOpenMultiplayer={() => c.setModal('multiplayer', true)}
                         onLeaveRoom={mp.handleLeaveRoom}
-                        requestedTab={inspectorRequest?.tab}
-                        requestNonce={inspectorRequest?.nonce}
                       />
                     </div>
                   </div>
