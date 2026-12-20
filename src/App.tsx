@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState } from 'react';
+import { Suspense, lazy, useCallback, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -85,16 +85,42 @@ export default function App() {
   const c = useGameController();
   const { game, modals, mp } = c;
   const isMultiplayer = Boolean(mp.mpRoom);
+  const submittedTurnRef = useRef<string | null>(null);
+  const currentTurnKey = `${c.runSessionId}:${game.quarter}`;
+  const handleSubmitQuarterGuarded = useCallback(() => {
+    if (
+      c.selectedActions.length !== 2 ||
+      game.phase !== 'planning' ||
+      submittedTurnRef.current === currentTurnKey
+    ) {
+      return;
+    }
+    submittedTurnRef.current = currentTurnKey;
+    try {
+      c.handleSubmitQuarter();
+    } catch (err) {
+      submittedTurnRef.current = null;
+      throw err;
+    }
+  }, [
+    c.handleSubmitQuarter,
+    c.selectedActions.length,
+    currentTurnKey,
+    game.phase,
+  ]);
   const autoTick = useAutoTick({
     isMultiplayer,
-    isInGame: c.screenMode === 'game',
+    isInGame: c.screenMode === 'game' && c.activeView === 'dashboard',
     phase: game.phase,
-    modals,
+    modals: {
+      ...modals,
+      mpAuction: Boolean(mp.showMpAuctionModal && mp.activeMpAuction),
+    },
     isEventModalOpen: c.isEventModalOpen,
     selectedActionsCount: c.selectedActions.length,
     quarter: game.quarter,
     sessionKey: c.runSessionId,
-    onQuarterComplete: c.handleSubmitQuarter,
+    onQuarterComplete: handleSubmitQuarterGuarded,
   });
   const [overviewMode, setOverviewMode] = useState<'office' | 'analytics'>(
     'office',
@@ -675,6 +701,7 @@ export default function App() {
                               hasIpoed={game.hasIpoed}
                               ipoTicker={game.ipoTicker}
                               canIpo={c.canIpo}
+                              ipoTargetValuation={ipoTarget}
                               fundingRound={game.fundingRound}
                               executives={game.executives}
                               departments={game.departments}
@@ -695,8 +722,7 @@ export default function App() {
                                 if (!game.hasIpoed) {
                                   c.setModal('ipo', true);
                                 } else {
-                                  c.setActiveView('dashboard');
-                                  c.setMobileSection('actions');
+                                  setOverviewMode('analytics');
                                 }
                               }}
                             />
@@ -738,10 +764,14 @@ export default function App() {
                           }
                           onToggleAction={c.handleToggleAction}
                           onSubmitQuarter={() => {
-                            if (c.selectedActions.length === 2 && game.phase === 'planning') {
+                            if (
+                              c.selectedActions.length === 2 &&
+                              game.phase === 'planning' &&
+                              submittedTurnRef.current !== currentTurnKey
+                            ) {
+                              handleSubmitQuarterGuarded();
                               autoTick.reset();
                             }
-                            c.handleSubmitQuarter();
                           }}
                         />
                       )}

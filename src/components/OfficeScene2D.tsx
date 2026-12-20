@@ -213,6 +213,7 @@ interface OfficeScene2DProps {
   hasIpoed: boolean;
   ipoTicker: string | null;
   canIpo: boolean;
+  ipoTargetValuation?: number;
   fundingRound: number;
   executives: Executive[];
   departments: DepartmentHeadcount;
@@ -233,6 +234,7 @@ export function OfficeScene2D({
   hasIpoed,
   ipoTicker,
   canIpo,
+  ipoTargetValuation = IPO_THRESHOLDS.minValuation,
   fundingRound,
   executives,
   departments,
@@ -271,6 +273,10 @@ export function OfficeScene2D({
     : canIpo
       ? 'tone-warning'
       : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]';
+  const tierTooltip =
+    tier === 3
+      ? `Mốc văn phòng Cấp 3: định giá ≥ ${formatCurrency(IPO_THRESHOLDS.endgameAcquisitionValuation)} (trụ sở tiền IPO), khác mục tiêu IPO chính ${formatCurrency(ipoTargetValuation)} ở thanh bên.`
+      : `Mốc nâng cấp văn phòng: Cấp 2 từ ${formatCurrency(OFFICE_TIER_2_VALUATION)} · Cấp 3 từ ${formatCurrency(IPO_THRESHOLDS.endgameAcquisitionValuation)} (hình ảnh trụ sở, khác mục tiêu IPO chính ${formatCurrency(ipoTargetValuation)} ở thanh bên).`;
 
   const renderHotspotContent = (id: OfficeHotspotId) => {
     switch (id) {
@@ -350,10 +356,12 @@ export function OfficeScene2D({
             </span>
           ),
           title: hasIpoed
-            ? 'Mở lượt tiếp theo — Đã niêm yết IPO, mở Thẻ hành động để tiếp tục quý mới'
+            ? 'Đã niêm yết IPO — Mở Chỉ số & Biểu đồ để theo dõi sau IPO'
             : 'Xem điều kiện IPO — Mở trạng thái & điều kiện đăng ký IPO',
           onClick: onOpenIpoOrQuarter,
-          ariaLabel: `Trạng thái IPO / Quý: ${quarterText}, ${ipoStatusText}.`,
+          ariaLabel: hasIpoed
+            ? `Trạng thái IPO / Quý: ${quarterText}, ${ipoStatusText}. Nhấn để mở Chỉ số & Biểu đồ.`
+            : `Trạng thái IPO / Quý: ${quarterText}, ${ipoStatusText}. Nhấn để xem điều kiện IPO.`,
         };
     }
   };
@@ -365,7 +373,10 @@ export function OfficeScene2D({
     >
       {/* Slim stage header above the canvas (no Cash/Valuation duplication) */}
       <div className="flex shrink-0 items-center justify-between gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)]">
-        <div className="flex min-w-0 items-center gap-1.5">
+        <div
+          className="flex min-w-0 items-center gap-1.5"
+          title={tierTooltip}
+        >
           <Building2
             className="h-3.5 w-3.5 shrink-0 text-[var(--accent-cyan)]"
             aria-hidden="true"

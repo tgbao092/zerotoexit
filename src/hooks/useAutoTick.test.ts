@@ -235,4 +235,49 @@ describe('useAutoTick controller', () => {
     expect(ctrl.getState().progress).toBeLessThan(100);
     ctrl.dispose();
   });
+
+  it('stops timer immediately upon 100% completion until turn transitions', () => {
+    const onComplete = vi.fn();
+    const ctrl = createAutoTickController(
+      makeOptions({ quarter: 1, selectedActionsCount: 2, onQuarterComplete: onComplete }),
+    );
+
+    vi.advanceTimersByTime(QUARTER_DURATION_MS_1X);
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+
+    // Extra ticks before React syncs must not re-fire onQuarterComplete
+    vi.advanceTimersByTime(QUARTER_DURATION_MS_1X * 2);
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+
+    // Transitioning through event -> next quarter planning resumes ticking
+    ctrl.sync(makeOptions({ quarter: 1, phase: 'event', selectedActionsCount: 0, onQuarterComplete: onComplete }));
+    expect(vi.getTimerCount()).toBe(0);
+
+    ctrl.sync(makeOptions({ quarter: 2, phase: 'planning', selectedActionsCount: 0, onQuarterComplete: onComplete }));
+    expect(vi.getTimerCount()).toBe(1);
+    ctrl.dispose();
+  });
+
+  it('pauses cleanly instead of deadlocking when onQuarterComplete throws', () => {
+    const onComplete = vi.fn(() => {
+      throw new Error('submit failed');
+    });
+    const ctrl = createAutoTickController(
+      makeOptions({ quarter: 1, selectedActionsCount: 2, onQuarterComplete: onComplete }),
+    );
+
+    expect(() => vi.advanceTimersByTime(QUARTER_DURATION_MS_1X)).toThrow('submit failed');
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(ctrl.getState().speed).toBe('pause');
+    expect(ctrl.getState().isRunning).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+
+    // Resuming via setSpeed(1) must restart the timer rather than staying deadlocked
+    ctrl.setSpeed(1);
+    expect(ctrl.getState().isRunning).toBe(true);
+    expect(vi.getTimerCount()).toBe(1);
+    ctrl.dispose();
+  });
 });

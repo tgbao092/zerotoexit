@@ -55,6 +55,7 @@ export function createAutoTickController(
   let speed: AutoTickSpeed = 1;
   let progress = 0;
   let pauseReason: AutoTickPauseReason = null;
+  let awaitingTransition = false;
   let timerId: ReturnType<typeof setInterval> | null = null;
   let lastTickAt: number | null = null;
   let prevQuarter = initialOptions.quarter;
@@ -93,6 +94,7 @@ export function createAutoTickController(
       !opts.isEventModalOpen &&
       speed !== 'pause' &&
       pauseReason !== 'actions_incomplete' &&
+      !awaitingTransition &&
       !isDocumentHidden()
     );
   }
@@ -124,8 +126,17 @@ export function createAutoTickController(
       if (opts.selectedActionsCount === 2) {
         progress = 0;
         pauseReason = null;
+        awaitingTransition = true;
+        stopTimer();
         updateSnapshot();
-        opts.onQuarterComplete();
+        try {
+          opts.onQuarterComplete();
+        } catch (err) {
+          awaitingTransition = false;
+          speed = 'pause';
+          updateSnapshot();
+          throw err;
+        }
         return;
       }
       progress = 100;
@@ -152,15 +163,18 @@ export function createAutoTickController(
 
   function sync(nextOptions: UseAutoTickOptions) {
     opts = nextOptions;
-    if (
+    const isTurnReset =
       nextOptions.isMultiplayer ||
       nextOptions.quarter !== prevQuarter ||
-      nextOptions.sessionKey !== prevSessionKey
-    ) {
+      nextOptions.sessionKey !== prevSessionKey;
+    if (isTurnReset) {
       progress = 0;
       pauseReason = null;
+      awaitingTransition = false;
       prevQuarter = nextOptions.quarter;
       prevSessionKey = nextOptions.sessionKey;
+    } else if (nextOptions.phase !== 'planning') {
+      awaitingTransition = false;
     }
     reconcileTimer();
     updateSnapshot();
@@ -175,6 +189,7 @@ export function createAutoTickController(
   function reset() {
     progress = 0;
     pauseReason = null;
+    awaitingTransition = false;
     if (timerId !== null) {
       lastTickAt = Date.now();
     }
