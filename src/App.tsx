@@ -1,8 +1,9 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
   BarChart3,
+  Building2,
   History,
   Landmark,
   Layers,
@@ -21,8 +22,12 @@ import { HeaderBar } from './components/HeaderBar';
 import { KpiGrid } from './components/KpiGrid';
 import { MarketNewsTicker } from './components/MarketNewsTicker';
 import { MobileBottomNav } from './components/MobileBottomNav';
+import { OfficeScene2D, useMonotonicOfficeTier } from './components/OfficeScene2D';
 import { QuarterLog } from './components/QuarterLog';
-import { RightInspectorPanel } from './components/RightInspectorPanel';
+import {
+  RightInspectorPanel,
+  type InspectorTab,
+} from './components/RightInspectorPanel';
 import { RunwayOnboardingBanner } from './components/RunwayOnboardingBanner';
 import { StartHubScreen } from './components/StartHubScreen';
 import { useGameController } from './hooks/useGameController';
@@ -78,6 +83,20 @@ const modalFallback = (
 export default function App() {
   const c = useGameController();
   const { game, modals, mp } = c;
+  const [overviewMode, setOverviewMode] = useState<'office' | 'analytics'>(
+    'office',
+  );
+  const [inspectorRequest, setInspectorRequest] = useState<{
+    tab: InspectorTab;
+    nonce: number;
+  } | null>(null);
+  const officeSessionKey = `${c.runSessionId}:${mp.mpRoom?.id ?? 'solo'}`;
+  const officeTier = useMonotonicOfficeTier(officeSessionKey, game);
+  const openInspectorTab = (tab: InspectorTab) => {
+    setInspectorRequest((prev) => ({ tab, nonce: (prev?.nonce ?? 0) + 1 }));
+    c.setActiveView('dashboard');
+    c.setMobileSection('market');
+  };
   const ipoTarget =
     game.difficulty === 'hard'
       ? HARD_EXIT_THRESHOLDS.minValuation
@@ -508,11 +527,20 @@ export default function App() {
                       }
                       onOpenMultiplayer={() => c.setModal('multiplayer', true)}
                       onLeaveRoom={mp.handleLeaveRoom}
+                      requestedTab={inspectorRequest?.tab}
+                      requestNonce={inspectorRequest?.nonce}
                     />
                   </div>
                 ) : (
                   <div className="mx-auto grid h-full min-h-0 max-w-[1440px] grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_330px]">
-                    <div className="flex min-h-0 flex-col gap-2.5 lg:overflow-y-auto lg:pr-1">
+                    <div
+                      className={`flex min-h-0 flex-col gap-2.5 ${
+                        c.mobileSection === 'overview' &&
+                        overviewMode === 'office'
+                          ? 'lg:overflow-hidden'
+                          : 'lg:overflow-y-auto lg:pr-1'
+                      }`}
+                    >
                       <RunwayOnboardingBanner
                         runwayWarning={c.runwayWarning}
                         moraleWarning={c.moraleWarning}
@@ -579,21 +607,94 @@ export default function App() {
                       )}
 
                       {c.mobileSection === 'overview' && (
-                        <div className="space-y-2.5">
-                          <KpiGrid
-                            cash={game.cash}
-                            revenue={game.revenue}
-                            burnRate={game.lastQuarterBurn}
-                            valuation={game.valuation}
-                            productScore={game.productScore}
-                            users={game.users}
-                            morale={game.morale}
-                            techDebt={game.techDebt}
-                            delta={game.lastQuarterDelta}
-                            history={game.history}
-                          />
-                          <FinancialChart history={game.history} />
-                          <QuarterLog history={game.history} />
+                        <div className="flex min-h-0 flex-1 flex-col gap-2">
+                          <div className="flex shrink-0 items-center justify-between gap-2">
+                            <div
+                              role="group"
+                              aria-label="Chế độ xem tổng quan"
+                              className="inline-flex rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5"
+                            >
+                              <button
+                                type="button"
+                                aria-pressed={overviewMode === 'office'}
+                                onClick={() => setOverviewMode('office')}
+                                className={`inline-flex cursor-pointer items-center gap-1.5 rounded px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)] ${
+                                  overviewMode === 'office'
+                                    ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
+                                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                }`}
+                              >
+                                <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Văn phòng 2D</span>
+                              </button>
+                              <button
+                                type="button"
+                                aria-pressed={overviewMode === 'analytics'}
+                                onClick={() => setOverviewMode('analytics')}
+                                className={`inline-flex cursor-pointer items-center gap-1.5 rounded px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)] ${
+                                  overviewMode === 'analytics'
+                                    ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
+                                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                }`}
+                              >
+                                <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Chỉ số &amp; Biểu đồ</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          {overviewMode === 'office' ? (
+                            <OfficeScene2D
+                              tier={officeTier}
+                              quarter={game.quarter}
+                              maxQuarters={game.maxQuarters}
+                              gameMode={game.gameMode}
+                              hasIpoed={game.hasIpoed}
+                              ipoTicker={game.ipoTicker}
+                              canIpo={c.canIpo}
+                              fundingRound={game.fundingRound}
+                              executives={game.executives}
+                              departments={game.departments}
+                              users={game.users}
+                              revenue={game.revenue}
+                              marketSentiment={game.marketSentiment}
+                              onOpenExecutives={() =>
+                                openInspectorTab('executives')
+                              }
+                              onOpenMarket={() =>
+                                openInspectorTab('competitors')
+                              }
+                              onOpenActions={() => {
+                                c.setActiveView('dashboard');
+                                c.setMobileSection('actions');
+                              }}
+                              onOpenIpoOrQuarter={() => {
+                                if (!game.hasIpoed) {
+                                  c.setModal('ipo', true);
+                                } else {
+                                  c.setActiveView('dashboard');
+                                  c.setMobileSection('actions');
+                                }
+                              }}
+                            />
+                          ) : (
+                            <div className="space-y-2.5">
+                              <KpiGrid
+                                cash={game.cash}
+                                revenue={game.revenue}
+                                burnRate={game.lastQuarterBurn}
+                                valuation={game.valuation}
+                                productScore={game.productScore}
+                                users={game.users}
+                                morale={game.morale}
+                                techDebt={game.techDebt}
+                                delta={game.lastQuarterDelta}
+                                history={game.history}
+                              />
+                              <FinancialChart history={game.history} />
+                              <QuarterLog history={game.history} />
+                            </div>
+                          )}
                         </div>
                       )}
 
@@ -649,6 +750,8 @@ export default function App() {
                         }
                         onOpenMultiplayer={() => c.setModal('multiplayer', true)}
                         onLeaveRoom={mp.handleLeaveRoom}
+                        requestedTab={inspectorRequest?.tab}
+                        requestNonce={inspectorRequest?.nonce}
                       />
                     </div>
                   </div>

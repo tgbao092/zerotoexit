@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Briefcase, FileSpreadsheet, Radio, Swords, Users } from 'lucide-react';
+import { Users } from 'lucide-react';
 import type {
   Competitor,
   DepartmentHeadcount,
@@ -41,6 +41,8 @@ interface RightInspectorPanelProps {
   onOpenMpAuctionModal?: () => void;
   onOpenMultiplayer: () => void;
   onLeaveRoom: () => void;
+  requestedTab?: InspectorTab;
+  requestNonce?: number;
 }
 
 export function RightInspectorPanel({
@@ -67,9 +69,13 @@ export function RightInspectorPanel({
   onOpenMpAuctionModal,
   onOpenMultiplayer,
   onLeaveRoom,
+  requestedTab,
+  requestNonce,
 }: RightInspectorPanelProps) {
-  const [activeTab, setActiveTab] = useState<InspectorTab>('competitors');
   const isRoomActive = Boolean(room && room.status !== 'lobby');
+  const [activeTab, setActiveTab] = useState<InspectorTab>(
+    () => requestedTab ?? (isRoomActive ? 'multiplayer' : 'competitors'),
+  );
 
   useEffect(() => {
     if (isRoomActive) {
@@ -77,13 +83,19 @@ export function RightInspectorPanel({
     }
   }, [isRoomActive]);
 
+  useEffect(() => {
+    if (requestedTab && requestNonce) {
+      setActiveTab(requestedTab);
+    }
+  }, [requestedTab, requestNonce]);
+
   return (
     <aside
       className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
       aria-label="Bảng theo dõi thị trường và phòng chơi"
     >
       <div
-        className="grid shrink-0 grid-cols-2 gap-1 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1 text-xs sm:grid-cols-4"
+        className="grid shrink-0 grid-cols-2 gap-0.5 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1 text-[11px] sm:grid-cols-4"
         role="tablist"
         aria-label="Ngăn thông tin phụ"
       >
@@ -91,14 +103,14 @@ export function RightInspectorPanel({
           type="button"
           role="tab"
           aria-selected={activeTab === 'competitors'}
+          title="Đối thủ & Thị trường"
           onClick={() => setActiveTab('competitors')}
-          className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded px-2 py-1.5 font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)] ${
+          className={`inline-flex min-w-0 cursor-pointer items-center justify-center gap-1 rounded px-1 py-1.5 font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)] ${
             activeTab === 'competitors'
               ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
               : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <Swords className="h-3.5 w-3.5 shrink-0 text-[var(--status-warning)]" aria-hidden="true" />
           <span className="truncate">Đối thủ</span>
         </button>
 
@@ -106,14 +118,14 @@ export function RightInspectorPanel({
           type="button"
           role="tab"
           aria-selected={activeTab === 'executives'}
+          title="Quản trị C-Level & Phòng ban"
           onClick={() => setActiveTab('executives')}
-          className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded px-2 py-1.5 font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)] ${
+          className={`inline-flex min-w-0 cursor-pointer items-center justify-center gap-1 rounded px-1 py-1.5 font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)] ${
             activeTab === 'executives'
               ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
               : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <Briefcase className="h-3.5 w-3.5 shrink-0 text-[var(--status-positive)]" aria-hidden="true" />
           <span className="truncate">C-Level</span>
         </button>
 
@@ -121,36 +133,35 @@ export function RightInspectorPanel({
           type="button"
           role="tab"
           aria-selected={activeTab === 'multiplayer'}
+          title="Multiplayer Realtime"
           onClick={() => setActiveTab('multiplayer')}
-          className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded px-2 py-1.5 font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)] ${
+          className={`inline-flex min-w-0 cursor-pointer items-center justify-center gap-1 rounded px-1 py-1.5 font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)] ${
             activeTab === 'multiplayer'
               ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
               : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
           }`}
         >
-          {isRoomActive ? (
-            <Radio
-              className="h-3.5 w-3.5 shrink-0 animate-pulse text-[var(--status-info)]"
+          {isRoomActive && (
+            <span
+              className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[var(--status-info)]"
               aria-hidden="true"
             />
-          ) : (
-            <Users className="h-3.5 w-3.5 shrink-0 text-[var(--status-info)]" aria-hidden="true" />
           )}
-          <span className="truncate">Realtime</span>
+          <span className="truncate">Live</span>
         </button>
 
         <button
           type="button"
           role="tab"
           aria-selected={activeTab === 'log'}
+          title="Nhật ký quý"
           onClick={() => setActiveTab('log')}
-          className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded px-2 py-1.5 font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)] ${
+          className={`inline-flex min-w-0 cursor-pointer items-center justify-center gap-1 rounded px-1 py-1.5 font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-primary)] ${
             activeTab === 'log'
               ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-xs'
               : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-[var(--status-valuation)]" aria-hidden="true" />
           <span className="truncate">Nhật ký</span>
         </button>
       </div>

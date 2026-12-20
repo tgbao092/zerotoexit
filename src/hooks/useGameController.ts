@@ -105,6 +105,7 @@ interface ControllerState {
   syncError: string | null;
   savedRun: SavedRunSnapshot | null;
   loadingSavedRun: boolean;
+  runSessionId: number;
   modals: Record<ModalKey, boolean>;
 }
 
@@ -156,6 +157,7 @@ function createInitialControllerState(): ControllerState {
     syncError: null,
     savedRun: null,
     loadingSavedRun: true,
+    runSessionId: 1,
     modals: {
       setup: false,
       auth: false,
@@ -214,6 +216,7 @@ function gameControllerReducer(
     case 'START_FRESH_GAME':
       return {
         ...state,
+        runSessionId: state.runSessionId + 1,
         runProfile: action.profile,
         game: action.game,
         selectedActions: [],
@@ -233,6 +236,7 @@ function gameControllerReducer(
     case 'RESUME_SAVED_RUN':
       return {
         ...state,
+        runSessionId: state.runSessionId + 1,
         runProfile: action.profile,
         game: action.game,
         selectedActions: [],
